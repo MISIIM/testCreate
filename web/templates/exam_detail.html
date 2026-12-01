@@ -3,13 +3,13 @@
 {{$e := $d.Exam}}
 
 {{if eq $e.Status "published"}}
-<div class="p-alert ok" style="margin-bottom:1.25rem">
+<div class="p-alert ok">
   آزمون منتشر شده است. لینک شرکت را برای شرکت‌کنندگان بفرست:
   <strong dir="ltr" style="display:inline-block;margin-top:.35rem">{{$d.PublicURL}}</strong>
 </div>
 {{end}}
 
-<div class="p-grid cols-4" style="margin-bottom:1.25rem">
+<div class="p-grid cols-4">
   <div class="p-card p-stat">
     <span class="p-stat-label">وضعیت</span>
     <span style="margin-top:.2rem"><span class="b {{$e.Badge}}">{{$e.StatusLabel}}</span></span>
@@ -28,7 +28,7 @@
   </div>
 </div>
 
-<div class="p-card" style="margin-bottom:1.25rem">
+<div class="p-card">
   <div class="p-card-head">
     <h2>اطلاعات آزمون</h2>
     <div style="display:flex;gap:.5rem;flex-wrap:wrap">

@@ -10,83 +10,172 @@
 }
 
 /* ---------- ساختار ---------- */
-/* چیدمان ساده و بدون ستون کنارِ گرید: یک نوار بالا + محتوا.
-   اگر هر استایلی هم بارگذاری نشود، ترتیب طبیعی بلوک‌ها خوانا می‌ماند. */
+/* دسکتاپ: ستون عمودی سمت راست + محتوا.
+   با flex ساخته می‌شود نه grid؛ در RTL اولین فرزند سمت راست می‌افتد و
+   ستون هرگز نمی‌تواند به صفر برسد یا فرزندانش روی هم بریزند.
+   موبایل: نوار باریک بالا + منوی همبرگری که از راست باز می‌شود. */
 .p-shell { display: block; }
 
-.p-side {                      /* نوار بالای پنل */
+/* ---------- نوار بالای موبایل ---------- */
+.p-bar {
   position: sticky;
   top: 0;
-  z-index: 50;
+  z-index: 70;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
-  padding: 10px var(--gutter);
-  background: color-mix(in srgb, var(--surface) 94%, transparent);
-  backdrop-filter: saturate(160%) blur(12px);
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
+.p-bar .p-brand { margin-inline-end: auto; }
+.p-bar-actions { display: flex; align-items: center; gap: 8px; }
 
+.p-burger {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.p-burger:hover { background: var(--surface-2); }
+.p-burger:active { transform: scale(.96); }
+
+/* ---------- منو: کشوی راست روی موبایل، ستون ثابت روی دسکتاپ ---------- */
+.p-side {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  z-index: 90;
+  width: min(84vw, 304px);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 16px 14px calc(16px + env(safe-area-inset-bottom, 0px));
+  background: var(--surface);
+  border-inline-start: 1px solid var(--border);
+  box-shadow: -20px 0 48px rgba(2, 6, 23, .22);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  transform: translateX(105%);
+  visibility: hidden;
+  transition: transform .26s var(--ease), visibility .26s;
+}
+html.nav-open .p-side { transform: none; visibility: visible; }
+@media (max-width: 979px) {
+  html.nav-open,
+  html.nav-open body { overflow: hidden; }
+}
+
+.p-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(2, 6, 23, .52);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .24s var(--ease), visibility .24s;
+}
+html.nav-open .p-scrim { opacity: 1; visibility: visible; }
+
+.p-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 2px 0;
+}
+.p-side-close {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--r-full);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.p-side-close:hover { background: var(--surface-2); color: var(--text); }
+
+/* ---------- برند ---------- */
 .p-brand {
   display: flex;
   align-items: center;
-  gap: var(--sp-2);
-  flex: none;
+  gap: 9px;
+  min-width: 0;
   color: var(--text);
 }
+.p-brand-text {
+  display: flex;
+  flex-direction: column;
+  font-weight: 700;
+  font-size: 15.5px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.p-brand-text small {
+  font-weight: 500;
+  font-size: 11px;
+  color: var(--muted);
+}
 
+/* ---------- منو ---------- */
 .p-nav {
   display: flex;
-  align-items: center;
-  gap: 4px;
-  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 3px;
   min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding-block: 2px;
 }
-.p-nav::-webkit-scrollbar { display: none; }
-
 .p-nav-item {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 8px 13px;
-  border-radius: var(--r-full);
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid transparent;
   color: var(--text-2);
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 500;
   line-height: 1.6;
   white-space: nowrap;
-  flex: none;
-  border: 1px solid transparent;
-  transition: background .18s var(--ease), color .18s var(--ease), border-color .18s var(--ease);
+  transition: background .16s var(--ease), color .16s var(--ease), border-color .16s var(--ease);
 }
 .p-nav-item:hover { background: var(--surface-2); color: var(--text); }
 .p-nav-item.is-active {
   background: var(--brand-50);
+  border-color: color-mix(in srgb, var(--brand-500) 20%, transparent);
   color: var(--brand-600);
-  border-color: color-mix(in srgb, var(--brand-500) 22%, transparent);
   font-weight: 600;
 }
 html[data-theme="dark"] .p-nav-item.is-active {
   background: var(--brand-100);
+  border-color: transparent;
   color: var(--brand-300);
 }
-.p-nav-item svg { flex: none; opacity: .85; }
+.p-nav-item svg { flex: none; opacity: .9; }
+.p-nav-item span { overflow: hidden; text-overflow: ellipsis; }
 
+/* ---------- پایین منو ---------- */
 .p-side-foot {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-inline-start: auto;
-  flex: none;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
 }
-
 .p-user { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 .p-avatar {
-  width: 34px; height: 34px;
+  width: 36px;
+  height: 36px;
   flex: none;
   display: grid;
   place-items: center;
@@ -102,66 +191,93 @@ html[data-theme="dark"] .p-avatar { background: var(--brand-200); color: #fff; }
 .p-user-info span { color: var(--muted); font-size: 12px; direction: ltr; text-align: right; }
 
 .p-plan {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 11px;
-  border-radius: var(--r-full);
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: 11px;
   background: var(--surface-2);
   border: 1px solid var(--border-2);
-  font-size: 12px;
-  white-space: nowrap;
+  font-size: 12.5px;
 }
 .p-plan-name { font-weight: 600; }
 .p-plan-link { color: var(--brand-600); font-weight: 600; }
 
+.p-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
 .p-theme {
-  width: 38px; height: 38px;
+  width: 40px;
+  height: 40px;
+  flex: none;
   display: grid;
   place-items: center;
-  border-radius: var(--r-sm);
+  border-radius: 11px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-2);
   cursor: pointer;
-  flex: none;
 }
 .p-theme:hover { background: var(--surface-2); color: var(--text); }
 
 .p-ver {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--muted);
   direction: ltr;
-  opacity: .6;
+  opacity: .7;
   white-space: nowrap;
-  display: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-@media (min-width: 1100px) { .p-ver { display: inline; } }
 
 .p-logout { margin: 0; display: flex; }
 .p-logout-btn {
-  border: 0;
+  width: 100%;
+  border: 1px solid transparent;
   background: transparent;
   cursor: pointer;
   font-family: inherit;
   color: var(--danger);
-  padding: 8px 11px;
 }
-.p-logout-btn:hover { background: rgba(220, 38, 38, .08); color: var(--danger); }
+.p-logout-btn:hover { background: rgba(220, 38, 38, .08); border-color: rgba(220, 38, 38, .16); }
 
-/* روی صفحه‌های باریک فقط آواتار و آیکن خروج می‌ماند */
-@media (max-width: 720px) {
-  .p-brand .p-brand-text small { display: none; }
-  .p-user-info { display: none; }
-  .p-logout-btn span { display: none; }
-  .p-logout-btn { padding: 8px; min-height: 40px; }
-  .p-plan { display: none; }
-}
-@media (max-width: 460px) {
-  .p-brand .p-brand-text { display: none; }
+/* ---------- دسکتاپ: ستون راست ثابت ---------- */
+@media (min-width: 980px) {
+  .p-bar { display: none; }
+  .p-scrim { display: none; }
+  .p-side-close { display: none; }
+
+  .p-shell {
+    display: flex;
+    align-items: flex-start;
+    min-height: 100vh;
+  }
+
+  .p-side {
+    position: sticky;
+    top: 0;
+    right: auto;
+    flex: 0 0 268px;
+    width: 268px;
+    height: 100vh;
+    z-index: 40;
+    padding: 22px 16px;
+    transform: none;
+    visibility: visible;
+    box-shadow: none;
+    border-inline-start: 0;
+    border-inline-end: 1px solid var(--border);
+  }
 }
 
 /* ---------- ناحیه اصلی ---------- */
+/* ریتم عمودی: هر بلوک از بلوک بالایی فاصله می‌گیرد (جای margin دستی) */
+.p-main > * + * { margin-top: clamp(16px, 2vw, 22px); }
+
 .p-main {
   width: 100%;
   max-width: 1160px;
@@ -175,7 +291,6 @@ html[data-theme="dark"] .p-avatar { background: var(--brand-200); color: #fff; }
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--sp-3);
-  margin-bottom: var(--sp-5);
   flex-wrap: wrap;
 }
 .p-title {
@@ -206,10 +321,10 @@ html[data-theme="dark"] .p-avatar { background: var(--brand-200); color: #fff; }
 .p-theme:hover { background: var(--surface-2); color: var(--text); }
 
 /* ---------- شبکه و کارت ---------- */
-.p-grid { display: grid; gap: clamp(12px, 2.2vw, 16px); }
-.p-grid.cols-4 { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
-.p-grid.cols-3 { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
-.p-grid.cols-2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.p-grid { display: grid; gap: clamp(14px, 1.8vw, 18px); }
+.p-grid.cols-4 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+.p-grid.cols-3 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+.p-grid.cols-2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
 
 .p-card {
   background: var(--surface);
@@ -233,7 +348,7 @@ html[data-theme="dark"] .p-avatar { background: var(--brand-200); color: #fff; }
   margin: 0;
 }
 
-.p-stat { display: flex; flex-direction: column; gap: 4px; }
+.p-stat { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .p-stat-label { font-size: 12.5px; color: var(--muted); }
 .p-stat-value {
   font-size: clamp(22px, 4vw, 27px);
@@ -242,7 +357,7 @@ html[data-theme="dark"] .p-avatar { background: var(--brand-200); color: #fff; }
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
 }
-.p-stat-hint { font-size: 12px; color: var(--muted); line-height: 1.6; }
+.p-stat-hint { font-size: 12px; color: var(--muted); line-height: 1.6; margin-top: auto; }
 
 /* ---------- نشان ---------- */
 .b {
@@ -300,13 +415,16 @@ html[data-theme="dark"] .b-blue { color: var(--brand-300); }
 .p-num { font-variant-numeric: tabular-nums; }
 
 /* ---------- نوار مصرف ---------- */
-.p-meter { display: flex; flex-direction: column; gap: 6px; }
+.p-meter { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
 .p-meter-top {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
-  gap: var(--sp-2);
+  flex-wrap: wrap;
+  gap: 4px var(--sp-2);
   font-size: 12.5px;
   color: var(--muted);
+  min-width: 0;
 }
 .p-meter-top strong { color: var(--text); font-variant-numeric: tabular-nums; font-weight: 600; }
 .p-meter-bar {
@@ -437,10 +555,14 @@ html[data-theme="dark"] .b-blue { color: var(--brand-300); }
 /* ---------- نشانگر اسکرول افقی جدول ---------- */
 .p-table-wrap::after { display: none; }
 
-/* ---------- دسکتاپ ---------- */
 /* ---------- صفحه‌های بزرگ ---------- */
-@media (min-width: 900px) {
-  .p-grid.cols-4 { grid-template-columns: repeat(4, 1fr); }
-  .p-grid.cols-2 { grid-template-columns: repeat(2, 1fr); }
-  .p-top { margin-bottom: var(--sp-6); }
+@media (min-width: 980px) {
+  .p-title { font-size: 24px; }
+  .p-grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* در موبایل کارت‌های آماری دو-دو چیده شوند تا قدِ لاغرِ ۴ستونه نگیرند */
+@media (max-width: 700px) {
+  .p-grid.cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .p-grid.cols-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

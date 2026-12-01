@@ -47,6 +47,38 @@
     });
   }
 
+  /* --- منوی همبرگری پنل (موبایل) --- */
+  (function () {
+    var root = document.documentElement;
+    var openers = document.querySelectorAll("[data-nav-toggle]");
+    var closers = document.querySelectorAll("[data-nav-close]");
+    var side = document.getElementById("p-side");
+    if (!openers.length || !side) return;
+
+    function setNav(open) {
+      root.classList.toggle("nav-open", open);
+      Array.prototype.forEach.call(openers, function (b) {
+        b.setAttribute("aria-expanded", open ? "true" : "false");
+      });
+    }
+    Array.prototype.forEach.call(openers, function (b) {
+      b.addEventListener("click", function () { setNav(!root.classList.contains("nav-open")); });
+    });
+    Array.prototype.forEach.call(closers, function (c) {
+      c.addEventListener("click", function () { setNav(false); });
+    });
+    side.addEventListener("click", function (e) {
+      if (e.target.closest("a")) setNav(false);
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") setNav(false);
+    });
+    var wide = window.matchMedia("(min-width: 980px)");
+    (wide.addEventListener ? wide.addEventListener.bind(wide) : wide.addListener.bind(wide))("change", function (e) {
+      if (e.matches) setNav(false);
+    });
+  })();
+
   /* --- نمایش تدریجی بخش‌ها --- */
   var items = document.querySelectorAll(".reveal");
   if (items.length) {

@@ -1,7 +1,7 @@
 {{define "content"}}
 {{$d := .Data}}
 
-<div style="display:flex;gap:.6rem;flex-wrap:wrap;margin-bottom:1.25rem">
+<div style="display:flex;gap:.6rem;flex-wrap:wrap">
   <a class="p-btn sm" href="/app/exams/{{$d.Exam.ID}}">بازگشت به آزمون</a>
   {{if $d.CanExport}}
   <a class="p-btn sm" href="/app/exams/{{$d.Exam.ID}}/results.csv">دانلود CSV</a>
@@ -10,7 +10,7 @@
   {{end}}
 </div>
 
-<div class="p-grid cols-4" style="margin-bottom:1.25rem">
+<div class="p-grid cols-4">
   <div class="p-card p-stat">
     <span class="p-stat-label">شرکت‌کننده</span>
     <span class="p-stat-value">{{fa $d.Count}}</span>
