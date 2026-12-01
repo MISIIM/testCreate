@@ -25,6 +25,7 @@ type Config struct {
 	IdleTimeout    time.Duration
 	ShutdownGrace  time.Duration
 	TrustedProxies bool // اگر پشت Caddy است، X-Forwarded-* را باور کن
+	AutoRoles      bool // ساخت خودکار نقش‌های دیتابیس هنگام شروع (فقط توسعه)
 }
 
 // Load تنظیمات را می‌سازد. اگر متغیر حیاتی نبود، خطای صریح می‌دهد.
@@ -42,6 +43,7 @@ func Load() (*Config, error) {
 		IdleTimeout:    120 * time.Second,
 		ShutdownGrace:  20 * time.Second,
 		TrustedProxies: envBool("TRUST_PROXY", true),
+		AutoRoles:      envBool("AUTO_ROLES", true),
 	}
 
 	if c.DatabaseURL == "" {

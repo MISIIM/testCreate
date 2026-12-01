@@ -245,6 +245,9 @@ if [ "$DRY_RUN" = "0" ] && [ -f "$ENV_FILE" ]; then
   if ! grep -q '^DB_SET_ROLE=' "$ENV_FILE"; then
     echo "DB_SET_ROLE=exam_app" >> "$ENV_FILE"
   fi
+  if ! grep -q '^AUTO_ROLES=' "$ENV_FILE"; then
+    echo "AUTO_ROLES=false" >> "$ENV_FILE"
+  fi
   ok "تنظیمات موجود به‌روز شد (کلید امنیتی دست‌نخورده ماند)"
 else
   APP_SECRET="$(openssl rand -hex 32)"
@@ -262,6 +265,8 @@ DATABASE_URL=postgres://${DB_USER}:${DB_PASS}@127.0.0.1:5432/${DB_NAME}?sslmode=
 # اپ با کاربر مالک وصل می‌شود تا مهاجرت‌ها را اجرا کند، ولی هر تراکنش را
 # به نقش محدود exam_app سوییچ می‌کند تا Row Level Security واقعاً اعمال شود.
 DB_SET_ROLE=exam_app
+# نقش‌ها را نصب‌کننده با کاربر postgres می‌سازد (کاربر اپ مجوز CREATE ROLE ندارد)
+AUTO_ROLES=false
 
 DB_MAX_OPEN=12
 DB_MAX_IDLE=4
@@ -277,7 +282,9 @@ fi
 # ---------------------------------------------------------------
 # ۶) مهاجرت
 # ---------------------------------------------------------------
-step "اجرای مهاجرت‌های دیتابیس"
+# ۶) مهاجرت و نقش‌های دیتابیس
+# ---------------------------------------------------------------
+step "اجرای مهاجرت‌های دیتابیس و تنظیم نقش‌ها"
 
 if [ "$DRY_RUN" = "0" ]; then
   set -a
@@ -288,6 +295,34 @@ if [ "$DRY_RUN" = "0" ]; then
     ok "ساختار دیتابیس به‌روز است"
   else
     die "مهاجرت ناموفق بود. لاگ بالا را ببینید."
+  fi
+
+  # نقش‌ها باید با کاربر مدیر ساخته شوند؛ کاربر اپ مجوز CREATE ROLE ندارد.
+  if sudo -u postgres psql -v ON_ERROR_STOP=1 -q -d "$DB_NAME" >/dev/null <<SQL
+DO \$\$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'exam_owner') THEN
+    CREATE ROLE exam_owner NOLOGIN;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'exam_app') THEN
+    CREATE ROLE exam_app LOGIN NOBYPASSRLS;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'exam_admin') THEN
+    CREATE ROLE exam_admin LOGIN BYPASSRLS;
+  END IF;
+END
+\$\$;
+
+GRANT exam_app TO ${DB_USER};
+GRANT USAGE ON SCHEMA public TO exam_app, exam_admin;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO exam_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO exam_app;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO exam_admin;
+SQL
+  then
+    ok "نقش exam_app ساخته شد و دسترسی‌ها تنظیم شدند"
+  else
+    warn "تنظیم نقش‌ها ناموفق بود — برنامه اجرا می‌شود ولی جداسازی داده تضمین نمی‌شود!"
   fi
 else
   run "$DIRECTORY/$APP" -migrate
@@ -345,21 +380,37 @@ ok "سرویس ${APP} فعال شد"
 if [ "$NO_CADDY" = "0" ] && [ -n "$DOMAIN" ]; then
   step "تنظیم Caddy و SSL برای $DOMAIN"
 
-  if ! command -v caddy >/dev/null 2>&1; then
-    if [ "$DRY_RUN" = "0" ]; then
-      run apt-get install -y -qq debian-keyring debian-archive-keyring apt-transport-https >/dev/null
-      run curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
-      run curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' -o /etc/apt/sources.list.d/caddy-stable.list
-      run apt-get update -qq
-      run apt-get install -y -qq caddy >/dev/null
+  case "$DOMAIN" in
+    *example.com*|*example.ir*|*example.org*|localhost|127.*)
+      warn "دامنه «$DOMAIN» واقعی نیست؛ SSL گرفته نمی‌شود."
+      warn "بعداً با دامنه واقعی دوباره اجرا کن: bash install.sh --domain <دامنه> --email <ایمیل>"
+      NO_CADDY=1
+      ;;
+  esac
+
+  if [ "$NO_CADDY" = "0" ] && ! command -v caddy >/dev/null 2>&1 && [ "$DRY_RUN" = "0" ]; then
+    apt-get install -y -qq debian-keyring debian-archive-keyring apt-transport-https gnupg >/dev/null 2>&1 || true
+
+    # کلید باید dearmor شود، وگرنه apt آن را نمی‌شناسد (NO_PUBKEY).
+    if curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' \
+         | gpg --dearmor --yes -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg 2>/dev/null \
+       && curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' \
+            -o /etc/apt/sources.list.d/caddy-stable.list \
+       && apt-get update -qq >/dev/null 2>&1 \
+       && apt-get install -y -qq caddy >/dev/null 2>&1; then
+      ok "Caddy نصب شد"
     else
-      run apt-get install -y caddy
+      warn "نصب Caddy ناموفق بود؛ نصب ادامه می‌یابد (Caddy اختیاری است)."
+      rm -f /etc/apt/sources.list.d/caddy-stable.list /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+      apt-get update -qq >/dev/null 2>&1 || true
+      NO_CADDY=1
     fi
   fi
 
-  [ -n "$ACME_EMAIL" ] || die "با --domain باید --email هم بدهید (برای Let's Encrypt)"
+  if [ "$NO_CADDY" = "0" ]; then
+    [ -n "$ACME_EMAIL" ] || warn "بهتر است --email هم بدهید (برای Let's Encrypt)"
 
-  run tee /etc/caddy/Caddyfile >/dev/null <<EOF
+    run tee /etc/caddy/Caddyfile >/dev/null <<EOF
 {
     email ${ACME_EMAIL}
 }
@@ -374,24 +425,23 @@ ${DOMAIN} {
         -Server
     }
 
+    @sse path /dashboard/exams/*/live /superadmin/monitor/*
+    reverse_proxy @sse 127.0.0.1:${PORT} {
+        flush_interval -1
+    }
+
     reverse_proxy 127.0.0.1:${PORT} {
         flush_interval 5s
     }
 }
-
-# پایش وضعیت (فقط از داخل سرور)
-http://localhost:${PORT} {
-    respond /healthz 200
-}
 EOF
 
-  run systemctl enable caddy >/dev/null 2>&1 || true
-  run systemctl reload caddy 2>/dev/null || run systemctl restart caddy
-  ok "Caddy تنظیم شد — گواهی SSL خودکار گرفته می‌شود"
+    run systemctl enable caddy >/dev/null 2>&1 || true
+    systemctl reload caddy 2>/dev/null || systemctl restart caddy 2>/dev/null || true
+    ok "Caddy تنظیم شد — گواهی SSL خودکار گرفته می‌شود"
+  fi
 fi
 
-# ---------------------------------------------------------------
-# ۹) بررسی سلامت
 # ---------------------------------------------------------------
 step "بررسی سلامت سرویس"
 

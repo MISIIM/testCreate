@@ -83,9 +83,13 @@ func run(log *slog.Logger, migrateOnly bool) error {
 		migCancel()
 		return err
 	}
-	if err := database.EnsureRoles(migCtx); err != nil {
-		// در production معمولاً نقش‌ها از قبل ساخته شده‌اند؛ نبود دسترسی نباید اجرا را متوقف کند.
-		log.Warn("تنظیم نقش‌های دیتابیس انجام نشد (قابل چشم‌پوشی اگر از قبل تنظیم شده)", "err", err)
+	if cfg.AutoRoles {
+		// فقط در توسعه. در production نصب‌کننده نقش‌ها را با کاربر postgres می‌سازد،
+		// چون کاربر اپ عمداً مجوز CREATE ROLE ندارد.
+		if err := database.EnsureRoles(migCtx); err != nil {
+			log.Warn("تنظیم نقش‌های دیتابیس انجام نشد", "err", err,
+				"hint", "با کاربر postgres یک‌بار بسازید یا AUTO_ROLES=false بگذارید")
+		}
 	}
 	migCancel()
 	log.Info("ساختار دیتابیس به‌روز است")
