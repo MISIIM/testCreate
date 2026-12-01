@@ -236,6 +236,7 @@ func run(log *slog.Logger, migrateOnly bool) error {
 		return s.Open, s.InUse, s.Idle, s.MaxOpen, s.WaitN
 	}
 
+	web.SetVersion(version)
 	renderer := web.NewRenderer()
 	srv := newServer(cfg, log, database, renderer, m)
 

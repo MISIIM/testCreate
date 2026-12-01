@@ -1,9 +1,12 @@
 package web
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"html/template"
 	"io"
+	"io/fs"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +23,40 @@ type Page struct {
 	Flash     string
 	User      any
 	CSRF      string
+}
+
+// assetVersion در انتهای URL دارایی‌های استاتیک می‌آید تا کش یک‌ساله مرورگر
+// باطل شود. بدون آن، کاربر نسخه قدیمی CSS را می‌بیند. مقدار پیش‌فرض از روی
+// محتوای خود فایل‌ها ساخته می‌شود؛ پس هر تغییر CSS/JS خودکار نسخه را عوض می‌کند.
+var (
+	assetVersion = "dev"
+)
+
+func init() { assetVersion = staticHash() }
+
+// SetVersion نسخه برنامه را کنار هش دارایی‌ها می‌گذارد (از main فراخوانی می‌شود).
+func SetVersion(v string) {
+	if v != "" {
+		assetVersion = v + "-" + staticHash()
+	}
+}
+
+// staticHash هش کوتاه CSS و JS جاسازی‌شده را می‌سازد.
+func staticHash() string {
+	h := sha256.New()
+	_ = fs.WalkDir(assets, "static", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		if !strings.HasSuffix(p, ".css") && !strings.HasSuffix(p, ".js") {
+			return nil
+		}
+		if b, err := assets.ReadFile(p); err == nil {
+			h.Write(b)
+		}
+		return nil
+	})
+	return hex.EncodeToString(h.Sum(nil))[:10]
 }
 
 // Renderer قالب‌ها را یک‌بار در راه‌اندازی کامپایل می‌کند (نه در هر درخواست).
@@ -64,6 +101,9 @@ func NewRenderer() *Renderer {
 				return ""
 			},
 			"now": time.Now,
+			"asset": func(path string) string {
+				return path + "?v=" + assetVersion
+			},
 		},
 	}
 }
