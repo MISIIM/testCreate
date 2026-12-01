@@ -24,6 +24,8 @@ type Page struct {
 	User      any
 	CSRF      string
 	Theme     string // "dark" یا "light" — از کوکی خوانده می‌شود
+	// Workspaces فهرست فضاهای کاری کاربر برای انتخابگر کنار منو.
+	Workspaces any
 }
 
 // assetVersion در انتهای URL دارایی‌های استاتیک می‌آید تا کش یک‌ساله مرورگر
@@ -121,6 +123,17 @@ func NewRenderer() *Renderer {
 			// کاربر کدام بیلد را می‌بیند (رفع سردرگمی کش قدیمی).
 			"version": func() string { return VersionLabel() },
 			"build":   func() Build { return BuildInfo() },
+			// percent درصد مصرف را برای نوارها می‌سازد (۰ تا ۱۰۰).
+			"percent": func(used, max int) int {
+				if max <= 0 {
+					return 0
+				}
+				p := used * 100 / max
+				if p > 100 {
+					return 100
+				}
+				return p
+			},
 			// planName کد پلن را به نام فارسی تبدیل می‌کند.
 			"planName": func(code string) string {
 				switch code {

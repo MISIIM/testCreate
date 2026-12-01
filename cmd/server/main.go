@@ -502,6 +502,17 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	mux.Handle("GET /app/billing", user(http.HandlerFunc(pnl.Billing)))
 	mux.Handle("POST /app/billing/request", user(http.HandlerFunc(pnl.RequestUpgrade)))
 
+	// --- دسترسی: اعضا، دعوت، سوییچ فضای کاری ---
+	mux.Handle("GET /app/members", user(http.HandlerFunc(pnl.Members)))
+	mux.Handle("POST /app/members/invite", user(http.HandlerFunc(pnl.InviteMember)))
+	mux.Handle("POST /app/members/add", user(http.HandlerFunc(pnl.AddMember)))
+	mux.Handle("POST /app/members/{id}/role", user(http.HandlerFunc(pnl.SetMemberRole)))
+	mux.Handle("POST /app/members/{id}/remove", user(http.HandlerFunc(pnl.RemoveMember)))
+	mux.Handle("POST /app/members/invites/{id}/revoke", user(http.HandlerFunc(pnl.RevokeInvite)))
+	mux.Handle("POST /app/workspace", user(http.HandlerFunc(pnl.SwitchWorkspace)))
+	mux.Handle("POST /app/workspace/organize", user(http.HandlerFunc(pnl.Organize)))
+	mux.Handle("GET /join/{token}", http.HandlerFunc(pnl.Join))
+
 	// --- پنل مدیر ---
 	adm := &admin.App{DB: database, Log: log, R: r, Env: cfg.Env, Addr: cfg.Addr}
 	super := authSvc.RequireSuper

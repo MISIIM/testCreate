@@ -75,7 +75,7 @@ func (a *App) Dashboard(w http.ResponseWriter, r *http.Request) {
 	d.Limits = lim
 	d.MaxActiveExams = lim.MaxActiveExams
 	d.MaxStorageMB = lim.MaxStorageMB
-	d.CanCreate = lim.CanWrite()
+	d.CanCreate = lim.CanWrite() && u != nil && u.CanOperate()
 
 	_ = a.DB.InScope(ctx, db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
 		_ = tx.QueryRowContext(ctx, `
@@ -121,7 +121,7 @@ func (a *App) Exams(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	lim, _ := a.LimitsOf(ctx, u.TenantID)
 	d := examsData{Limits: lim, Filter: r.URL.Query().Get("status")}
-	d.CanCreate = lim.CanWrite()
+	d.CanCreate = lim.CanWrite() && u != nil && u.CanOperate()
 	_ = a.DB.InScope(ctx, db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
 		d.Exams = queryExams(ctx, tx, u.TenantID, 100)
 		return nil
@@ -174,6 +174,9 @@ func (a *App) NewExamForm(w http.ResponseWriter, r *http.Request) {
 	if u == nil {
 		return
 	}
+	if !a.requireRole(w, r, "ساخت آزمون", u.CanOperate()) {
+		return
+	}
 	lim, _ := a.LimitsOf(r.Context(), u.TenantID)
 	if !lim.CanWrite() {
 		a.fail(w, http.StatusForbidden, "پلن فعلی اجازه ساخت آزمون جدید نمی‌دهد.")
@@ -194,6 +197,9 @@ func (a *App) NewExamForm(w http.ResponseWriter, r *http.Request) {
 func (a *App) CreateExam(w http.ResponseWriter, r *http.Request) {
 	u := a.need(w, r)
 	if u == nil {
+		return
+	}
+	if !a.requireRole(w, r, "ساخت آزمون", u.CanOperate()) {
 		return
 	}
 	ctx := r.Context()
@@ -416,6 +422,9 @@ func (a *App) NewQuestionForm(w http.ResponseWriter, r *http.Request) {
 	if u == nil {
 		return
 	}
+	if !a.requireRole(w, r, "افزودن سؤال", u.CanOperate()) {
+		return
+	}
 	id, ok := pathID(r, "id")
 	if !ok {
 		a.fail(w, 404, "آزمون یافت نشد.")
@@ -443,6 +452,9 @@ func (a *App) NewQuestionForm(w http.ResponseWriter, r *http.Request) {
 func (a *App) CreateQuestion(w http.ResponseWriter, r *http.Request) {
 	u := a.need(w, r)
 	if u == nil {
+		return
+	}
+	if !a.requireRole(w, r, "افزودن سؤال", u.CanOperate()) {
 		return
 	}
 	id, ok := pathID(r, "id")
@@ -558,6 +570,9 @@ func (a *App) CreateQuestion(w http.ResponseWriter, r *http.Request) {
 func (a *App) Publish(w http.ResponseWriter, r *http.Request) {
 	u := a.need(w, r)
 	if u == nil {
+		return
+	}
+	if !a.requireRole(w, r, "انتشار آزمون", u.CanOperate()) {
 		return
 	}
 	id, ok := pathID(r, "id")
@@ -935,6 +950,9 @@ func (a *App) Billing(w http.ResponseWriter, r *http.Request) {
 	if u == nil {
 		return
 	}
+	if !a.requireRole(w, r, "مدیریت اشتراک و صورت‌حساب", u.CanManageWorkspace()) {
+		return
+	}
 	ctx := r.Context()
 	lim, err := a.LimitsOf(ctx, u.TenantID)
 	if err != nil {
@@ -1010,6 +1028,9 @@ func (a *App) Billing(w http.ResponseWriter, r *http.Request) {
 func (a *App) RequestUpgrade(w http.ResponseWriter, r *http.Request) {
 	u := a.need(w, r)
 	if u == nil {
+		return
+	}
+	if !a.requireRole(w, r, "مدیریت اشتراک و صورت‌حساب", u.CanManageWorkspace()) {
 		return
 	}
 	code := strings.TrimSpace(r.FormValue("plan"))

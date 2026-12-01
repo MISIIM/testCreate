@@ -1,0 +1,225 @@
+{{define "content"}}
+{{$d := .Data}}
+
+{{if $d.OK}}
+<div class="p-alert ok">
+  {{if eq $d.OK "invited"}}لینک دعوت ساخته شد؛ آن را برای همکارت بفرست.{{end}}
+  {{if eq $d.OK "added"}}عضو جدید اضافه شد.{{end}}
+  {{if eq $d.OK "role"}}نقش عضو به‌روزرسانی شد.{{end}}
+  {{if eq $d.OK "removed"}}عضو حذف شد.{{end}}
+  {{if eq $d.OK "revoked"}}دعوت لغو شد.{{end}}
+  {{if eq $d.OK "organized"}}فضای کاری به سازمانی تبدیل شد.{{end}}
+</div>
+{{end}}
+{{if $d.Err}}
+<div class="p-alert err">
+  {{if eq $d.Err "seats"}}سقف اعضای پلن پر شده است. برای افزودن عضو، پلن را ارتقا بده.{{end}}
+  {{if eq $d.Err "mobile"}}شماره موبایل معتبر نیست (۰۹ و ۹ رقم بعد از آن).{{end}}
+  {{if eq $d.Err "role"}}برای این کار دسترسی نداری.{{end}}
+  {{if eq $d.Err "self"}}نمی‌توانی نقش یا عضویت خودت را تغییر بدهی.{{end}}
+  {{if eq $d.Err "owner"}}مالک فضای کاری قابل حذف یا تغییر نقش نیست.{{end}}
+  {{if eq $d.Err "input"}}ورودی نامعتبر است؛ رمز باید حداقل ۸ نویسه باشد.{{end}}
+  {{if eq $d.Err "invite"}}ساخت دعوت ناموفق بود.{{end}}
+  {{if eq $d.Err "organize"}}تبدیل به سازمان ناموفق بود.{{end}}
+</div>
+{{end}}
+
+<div class="p-card p-model">
+  <div class="p-card-head">
+    <h2>مدل دسترسی</h2>
+    <span class="b b-gray">شخصی یا سازمانی</span>
+  </div>
+  <div class="p-model-grid">
+    <div class="p-model-item {{if eq $d.Kind "personal"}}is-on{{end}}">
+      <h3>دسترسی شخصی</h3>
+      <p>یک نفر پلن می‌خرد و فقط خودش از آن استفاده می‌کند. یک صندلی، یک کاربر.</p>
+    </div>
+    <div class="p-model-item {{if eq $d.Kind "organization"}}is-on{{end}}">
+      <h3>دسترسی سازمانی</h3>
+      <p>سازمان پلن را می‌خرد و صندلی‌ها را بین اعضایش پخش می‌کند؛ هر عضو با نقش خودش وارد همان فضا می‌شود.</p>
+    </div>
+  </div>
+  <p class="p-note">
+    نقش‌ها: <strong>مالک</strong> همه‌کاره (صورت‌حساب، اعضا، آزمون) ·
+    <strong>مدیر</strong> اعضا و آزمون‌ها، بدون صورت‌حساب ·
+    <strong>مجری</strong> ساخت و اجرای آزمون، بدون دسترسی به اعضا ·
+    <strong>بیننده</strong> فقط دیدن نتایج.
+  </p>
+  {{if eq $d.Kind "personal"}}
+  <p class="p-note">این فضا الآن شخصی است؛ اگر می‌خواهی صندلی به چند نفر بدهی، از کارت «فضای کاری» آن را سازمانی کن.</p>
+  {{end}}
+</div>
+
+<div class="p-grid cols-2">
+
+  {{/* ---------- وضعیت فضای کاری ---------- */}}
+  <div class="p-card">
+    <div class="p-card-head">
+      <h2>فضای کاری</h2>
+      <span class="b {{if eq $d.Kind "organization"}}b-green{{else}}b-gray{{end}}">{{$d.KindText}}</span>
+    </div>
+    <dl class="p-kv">
+      <div><dt>نقش شما</dt><dd>{{$d.RoleText}}</dd></div>
+      <div><dt>اعضای فعال</dt><dd class="p-num">{{fa $d.Used}} از {{fa $d.Max}}</dd></div>
+    </dl>
+    <div class="p-seat-bar" role="img" aria-label="صندلی‌های مصرف‌شده">
+      <div class="p-seat-fill" style="width:{{if $d.Max}}{{percent $d.Used $d.Max}}{{else}}0{{end}}%"></div>
+    </div>
+    <p class="p-note">
+      «صندلی» یعنی حداکثر تعداد کاربری که می‌توانند در این فضا کار کنند. فقط عضوهایی که
+      دعوت را پذیرفته‌اند شمرده می‌شوند.
+    </p>
+
+    {{if and (eq $d.Kind "personal") $d.IsOwner}}
+    <form method="post" action="/app/workspace/organize" class="p-field-sm" style="margin-top:14px">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      <label class="p-field-label" for="org-name">نام سازمان (برای فضای سازمانی)</label>
+      <div class="p-field-row">
+        <input class="p-input sm" id="org-name" name="name" placeholder="مثلاً آموزشگاه آفتاب" maxlength="80">
+        <button class="p-btn sm primary" type="submit">تبدیل به سازمان</button>
+      </div>
+    </form>
+    {{end}}
+  </div>
+
+  {{/* ---------- دعوت با لینک ---------- */}}
+  <div class="p-card">
+    <div class="p-card-head">
+      <h2>دعوت با لینک</h2>
+      <span class="b b-gray">{{fa $d.Max}} صندلی</span>
+    </div>
+    {{if $d.CanManage}}
+    <form method="post" action="/app/members/invite" class="p-field-sm">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      <div class="p-field-row">
+        <div class="p-field-grow">
+          <label class="p-field-label" for="inv-mobile">شماره موبایل</label>
+          <input class="p-input sm" id="inv-mobile" name="mobile" dir="ltr" inputmode="numeric"
+                 placeholder="09123456789" required>
+        </div>
+        <div>
+          <label class="p-field-label" for="inv-role">نقش</label>
+          <select class="p-select sm" id="inv-role" name="role">
+            <option value="admin">مدیر</option>
+            <option value="operator" selected>مجری</option>
+            <option value="viewer">بیننده</option>
+          </select>
+        </div>
+        <button class="p-btn sm primary" type="submit">ساخت لینک</button>
+      </div>
+    </form>
+    {{else}}
+    <p class="p-note" style="margin-top:0">فقط مالک و مدیر می‌توانند عضو دعوت کنند.</p>
+    {{end}}
+
+    {{if $d.Invites}}
+    <div class="p-invites">
+      {{range $d.Invites}}
+      <div class="p-invite">
+        <div class="p-invite-main">
+          <span class="mono">{{.Mobile}}</span>
+          <span class="b b-blue">{{.RoleText}}</span>
+          <span class="p-invite-date">تا {{.Expires}}</span>
+        </div>
+        <input class="p-input sm mono p-invite-link" readonly value="{{.Link}}" aria-label="لینک دعوت">
+        {{if $d.CanManage}}
+        <form method="post" action="/app/members/invites/{{.ID}}/revoke">
+          <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+          <button class="p-btn sm ghost" type="submit">لغو</button>
+        </form>
+        {{end}}
+      </div>
+      {{end}}
+    </div>
+    {{else}}
+    <p class="p-note">دعوت بازی وجود ندارد.</p>
+    {{end}}
+  </div>
+</div>
+
+{{/* ---------- اعضای فعلی ---------- */}}
+<div class="p-card">
+  <div class="p-card-head">
+    <h2>اعضای فعلی</h2>
+    <span class="b b-gray">{{fa $d.Used}} نفر</span>
+  </div>
+
+  <div class="p-list">
+    {{range $d.Members}}
+    <div class="p-member">
+      <div class="p-member-id">
+        <span class="p-member-name">{{.Name}}{{if .IsMe}} <span class="b b-gray">شما</span>{{end}}</span>
+        <span class="mono p-member-mobile">{{.Mobile}}</span>
+      </div>
+      <div class="p-member-role">
+        {{if or .IsOwner (not $d.CanManage)}}
+        <span class="b {{if .IsOwner}}b-blue{{else}}b-gray{{end}}">{{.RoleText}}</span>
+        {{else}}
+        <form method="post" action="/app/members/{{.UserID}}/role" class="p-field-row">
+          <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+          <select class="p-select sm" name="role" aria-label="نقش {{.Name}}">
+            <option value="admin"    {{if eq .Role "admin"}}selected{{end}}>مدیر</option>
+            <option value="operator" {{if eq .Role "operator"}}selected{{end}}>مجری</option>
+            <option value="viewer"   {{if eq .Role "viewer"}}selected{{end}}>بیننده</option>
+          </select>
+          <button class="p-btn sm" type="submit">ذخیره</button>
+        </form>
+        {{end}}
+      </div>
+      <div class="p-member-actions">
+        {{if and $d.CanManage (not .IsOwner) (not .IsMe)}}
+        <form method="post" action="/app/members/{{.UserID}}/remove"
+              data-confirm="این عضو از فضای کاری حذف شود؟">
+          <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+          <button class="p-btn sm ghost danger" type="submit">حذف</button>
+        </form>
+        {{else}}
+        <span class="p-member-date">{{.Joined}}</span>
+        {{end}}
+      </div>
+    </div>
+    {{end}}
+  </div>
+</div>
+
+{{/* ---------- افزودن مستقیم ---------- */}}
+{{if $d.CanManage}}
+<div class="p-card">
+  <div class="p-card-head">
+    <h2>افزودن مستقیم عضو</h2>
+    <span class="b b-gray">با رمز موقت</span>
+  </div>
+  <p class="p-note" style="margin-top:0">
+    اگر نمی‌خواهی منتظر پذیرش دعوت بمانی، عضو را همین‌جا با نام و رمز موقت بساز؛
+    می‌تواند با همان شماره و رمز وارد شود و بعداً رمز را عوض کند.
+  </p>
+  <form method="post" action="/app/members/add" class="p-form-grid">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <div class="p-field-sm">
+      <label class="p-field-label" for="add-name">نام و نام خانوادگی</label>
+      <input class="p-input sm" id="add-name" name="full_name" required>
+    </div>
+    <div class="p-field-sm">
+      <label class="p-field-label" for="add-mobile">موبایل</label>
+      <input class="p-input sm" id="add-mobile" name="mobile" dir="ltr" inputmode="numeric"
+             placeholder="09123456789" required>
+    </div>
+    <div class="p-field-sm">
+      <label class="p-field-label" for="add-pass">رمز موقت</label>
+      <input class="p-input sm" id="add-pass" name="password" type="text" minlength="8" required>
+    </div>
+    <div class="p-field-sm">
+      <label class="p-field-label" for="add-role">نقش</label>
+      <select class="p-select sm" id="add-role" name="role">
+        <option value="admin">مدیر</option>
+        <option value="operator" selected>مجری</option>
+        <option value="viewer">بیننده</option>
+      </select>
+    </div>
+    <div class="p-field-sm p-form-submit">
+      <button class="p-btn primary" type="submit">افزودن عضو</button>
+    </div>
+  </form>
+</div>
+{{end}}
+{{end}}

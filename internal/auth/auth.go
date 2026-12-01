@@ -38,10 +38,42 @@ type User struct {
 	TenantSlug string
 	PlanCode   string
 	PlanState  string
+
+	// WorkspaceRole نقش کاربر در فضای کاری فعال است: owner | admin | operator | viewer
+	WorkspaceRole string
+	TenantKind    string // personal | organization
+	MaxMembers    int
+	UsedMembers   int
 }
 
 // IsSuper نشان می‌دهد کاربر مدیر کل است یا نه.
 func (u *User) IsSuper() bool { return u != nil && u.Role == "super_admin" }
+
+// Can نشان می‌دهد کاربر یکی از نقش‌های خواسته‌شده در فضای کاری را دارد یا نه.
+// مدیر کل همیشه مجاز است؛ کاربر بدون عضویت هیچ‌کاری نمی‌تواند بکند.
+func (u *User) Can(roles ...string) bool {
+	if u == nil {
+		return false
+	}
+	if u.Role == "super_admin" {
+		return true
+	}
+	for _, r := range roles {
+		if u.WorkspaceRole == r {
+			return true
+		}
+	}
+	return false
+}
+
+// CanManageWorkspace اجازه مدیریت اعضا و پلن را می‌دهد.
+func (u *User) CanManageWorkspace() bool { return u.Can("owner", "admin") }
+
+// CanOperate اجازه ساخت و اجرای آزمون را می‌دهد.
+func (u *User) CanOperate() bool { return u.Can("owner", "admin", "operator") }
+
+// WorkspaceCookie نام کوکی «فضای کاری فعال» است.
+const WorkspaceCookie = "of_ws"
 
 type ctxKey int
 
@@ -125,6 +157,12 @@ func (s *Service) Middleware(next http.Handler) http.Handler {
 			clearCookie(w, s.Secure, sessionCookie)
 			next.ServeHTTP(w, r)
 			return
+		}
+		// اگر کاربر بین فضاهای کاری سوییچ کرده باشد، نشست را برای همان فضا می‌خوانیم.
+		if ws := workspaceCookie(r); ws != 0 && ws != u.TenantID {
+			if alt, e := s.loadFor(r.Context(), u.ID, ws); e == nil && alt != nil && alt.WorkspaceRole != "" {
+				u = alt
+			}
 		}
 		next.ServeHTTP(w, r.WithContext(WithUser(r.Context(), u)))
 	})
@@ -272,13 +310,21 @@ func (s *Service) load(ctx context.Context, token string) (*User, error) {
 		if p.TID == 0 {
 			return nil
 		}
-		return tx.QueryRowContext(ctx, `
-			SELECT t.name, t.slug, COALESCE(p.code,'free'), COALESCE(v.state,'free')
+		if err := tx.QueryRowContext(ctx, `
+			SELECT t.name, t.slug, COALESCE(p.code,'free'), COALESCE(v.state,'free'), t.kind,
+			       COALESCE(p.max_members,1) + COALESCE(t.extra_seats,0)
 			  FROM tenants t
 			  LEFT JOIN plans p ON p.id = t.plan_id
 			  LEFT JOIN v_tenant_effective_plan v ON v.tenant_id = t.id
 			 WHERE t.id = $1`, p.TID).
-			Scan(&u.TenantName, &u.TenantSlug, &u.PlanCode, &u.PlanState)
+			Scan(&u.TenantName, &u.TenantSlug, &u.PlanCode, &u.PlanState, &u.TenantKind, &u.MaxMembers); err != nil {
+			return err
+		}
+		_ = tx.QueryRowContext(ctx,
+			`SELECT role FROM tenant_members WHERE tenant_id = $1 AND user_id = $2`,
+			p.TID, p.UID).Scan(&u.WorkspaceRole)
+		return tx.QueryRowContext(ctx,
+			`SELECT count(*) FROM tenant_members WHERE tenant_id = $1`, p.TID).Scan(&u.UsedMembers)
 	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -386,4 +432,93 @@ func ClientIP(r *http.Request) string {
 		return r.RemoteAddr
 	}
 	return host
+}
+
+// workspaceCookie شناسه فضای کاری انتخاب‌شده را از کوکی می‌خواند.
+func workspaceCookie(r *http.Request) int64 {
+	c, err := r.Cookie(WorkspaceCookie)
+	if err != nil {
+		return 0
+	}
+	var id int64
+	for _, ch := range c.Value {
+		if ch < '0' || ch > '9' {
+			return 0
+		}
+		id = id*10 + int64(ch-'0')
+	}
+	return id
+}
+
+// loadFor کاربر را در فضای کاری مشخص بار می‌کند (فقط اگر عضو باشد).
+func (s *Service) loadFor(ctx context.Context, uid, tid int64) (*User, error) {
+	u := &User{ID: uid, TenantID: tid}
+	err := s.DB.InScope(ctx, db.Scope{TenantID: tid, UserID: uid}, func(ctx context.Context, tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, `
+			SELECT id, role, full_name, mobile FROM users
+			 WHERE id = $1 AND is_active AND deleted_at IS NULL`, uid).
+			Scan(&u.ID, &u.Role, &u.FullName, &u.Mobile); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx,
+			`SELECT role FROM tenant_members WHERE tenant_id = $1 AND user_id = $2`,
+			tid, uid).Scan(&u.WorkspaceRole); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, `
+			SELECT t.name, t.slug, COALESCE(p.code,'free'), COALESCE(v.state,'free'), t.kind,
+			       COALESCE(p.max_members,1) + COALESCE(t.extra_seats,0)
+			  FROM tenants t
+			  LEFT JOIN plans p ON p.id = t.plan_id
+			  LEFT JOIN v_tenant_effective_plan v ON v.tenant_id = t.id
+			 WHERE t.id = $1`, tid).
+			Scan(&u.TenantName, &u.TenantSlug, &u.PlanCode, &u.PlanState, &u.TenantKind, &u.MaxMembers); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(ctx,
+			`SELECT count(*) FROM tenant_members WHERE tenant_id = $1`, tid).Scan(&u.UsedMembers)
+	})
+	if err != nil {
+		return nil, err
+	}
+	if u.Role == "super_admin" || (s.SuperPhone != "" && u.Mobile == s.SuperPhone) {
+		u.Role = "super_admin"
+	}
+	return u, nil
+}
+
+// Memberships فهرست فضاهای کاری کاربر برای انتخابگر فضا.
+type Membership struct {
+	TenantID  int64
+	Name      string
+	Slug      string
+	Role      string
+	Kind      string
+	PlanCode  string
+}
+
+// MembershipsOf همه فضاهای کاری کاربر را برمی‌گرداند.
+func (s *Service) MembershipsOf(ctx context.Context, uid int64) []Membership {
+	var out []Membership
+	_ = s.DB.InScope(ctx, db.Scope{UserID: uid}, func(ctx context.Context, tx *sql.Tx) error {
+		rows, e := tx.QueryContext(ctx, `
+			SELECT t.id, t.name, t.slug, m.role, t.kind, COALESCE(p.code,'free')
+			  FROM tenant_members m
+			  JOIN tenants t ON t.id = m.tenant_id AND t.deleted_at IS NULL
+			  LEFT JOIN plans p ON p.id = t.plan_id
+			 WHERE m.user_id = $1
+			 ORDER BY m.created_at`, uid)
+		if e != nil {
+			return e
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var m Membership
+			if e := rows.Scan(&m.TenantID, &m.Name, &m.Slug, &m.Role, &m.Kind, &m.PlanCode); e == nil {
+				out = append(out, m)
+			}
+		}
+		return nil
+	})
+	return out
 }

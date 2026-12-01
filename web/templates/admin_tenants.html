@@ -17,6 +17,8 @@
       </div>
       <div class="p-list-badges">
         <span class="b b-blue">{{planName .PlanCode}}</span>
+        {{if eq .Kind "organization"}}<span class="b b-violet">سازمانی</span>
+        {{else}}<span class="b b-gray">شخصی</span>{{end}}
         {{if eq .Status "active"}}<span class="b b-green">فعال</span>
         {{else if eq .Status "read_only"}}<span class="b b-amber">فقط‌خواندنی</span>
         {{else}}<span class="b b-red">مسدود</span>{{end}}
@@ -28,6 +30,7 @@
       <div><dt>موبایل</dt><dd class="mono">{{.Mobile}}</dd></div>
       <div><dt>آزمون</dt><dd class="p-num">{{fa .Exams}}</dd></div>
       <div><dt>شرکت‌کننده</dt><dd class="p-num">{{fa .Attempts}}</dd></div>
+      <div><dt>اعضا</dt><dd class="p-num">{{fa .Members}} از {{fa .Seats}}</dd></div>
       <div><dt>تاریخ ثبت</dt><dd class="mono">{{.CreatedAt}}</dd></div>
     </dl>
 

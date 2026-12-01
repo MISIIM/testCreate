@@ -76,6 +76,9 @@ type TenantRow struct {
 	Status    string
 	Exams     int
 	Attempts  int
+	Kind      string
+	Members   int
+	Seats     int
 	CreatedAt string
 }
 
@@ -140,6 +143,9 @@ func queryTenants(ctx context.Context, tx *sql.Tx, limit int) []TenantRow {
 		       COALESCE(p.code,'—'), COALESCE(v.state,'—'), t.status,
 		       (SELECT count(*) FROM exams e WHERE e.tenant_id=t.id AND e.deleted_at IS NULL),
 		       (SELECT count(*) FROM attempts a WHERE a.tenant_id=t.id AND a.deleted_at IS NULL),
+		       t.kind,
+		       (SELECT count(*) FROM tenant_members m WHERE m.tenant_id=t.id),
+		       COALESCE(p.max_members, 1) + COALESCE(t.extra_seats, 0),
 		       to_char(t.created_at, 'YYYY-MM-DD')
 		  FROM tenants t
 		  LEFT JOIN users u ON u.id = t.owner_user_id
@@ -156,7 +162,8 @@ func queryTenants(ctx context.Context, tx *sql.Tx, limit int) []TenantRow {
 	for rows.Next() {
 		var t TenantRow
 		if err := rows.Scan(&t.ID, &t.Name, &t.Slug, &t.Owner, &t.Mobile, &t.PlanCode,
-			&t.State, &t.Status, &t.Exams, &t.Attempts, &t.CreatedAt); err != nil {
+			&t.State, &t.Status, &t.Exams, &t.Attempts, &t.Kind, &t.Members, &t.Seats,
+			&t.CreatedAt); err != nil {
 			return out
 		}
 		out = append(out, t)

@@ -33,14 +33,19 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, layout, page, title
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	var b strings.Builder
+	var workspaces []auth.Membership
+	if u := auth.From(r.Context()); u != nil && a.Auth != nil {
+		workspaces = a.Auth.MembershipsOf(r.Context(), u.ID)
+	}
 	err := a.R.RenderLayout(&b, layout, page, web.Page{
-		Theme: web.ThemeFor(r),
-		Title: title,
-		Desc:  desc,
-		Path:  r.URL.Path,
-		User:  auth.From(r.Context()),
-		CSRF:  auth.CSRFFor(r),
-		Data:  data,
+		Theme:      web.ThemeFor(r),
+		Workspaces: workspaces,
+		Title:      title,
+		Desc:       desc,
+		Path:       r.URL.Path,
+		User:       auth.From(r.Context()),
+		CSRF:       auth.CSRFFor(r),
+		Data:       data,
 	})
 	if err != nil {
 		a.Log.Error("رندر ناموفق", "page", page, "err", err)
@@ -203,6 +208,16 @@ func (a *App) need(w http.ResponseWriter, r *http.Request) *auth.User {
 		return nil
 	}
 	return u
+}
+
+// requireRole اگر نقش کاربر برای این کار کافی نباشد ۴۰۳ می‌دهد و false برمی‌گرداند.
+func (a *App) requireRole(w http.ResponseWriter, r *http.Request, what string, ok bool) bool {
+	if ok {
+		return true
+	}
+	a.fail(w, http.StatusForbidden,
+		"برای «"+what+"» نقش بالاتری لازم است؛ با مالک یا مدیر فضای کاری تماس بگیر.")
+	return false
 }
 
 // fail صفحه خطای ساده با کد وضعیت می‌نویسد.

@@ -100,7 +100,7 @@
       </li>
     </ol>
     {{if $d.CanCreate}}
-    <a class="p-btn primary" href="/app/exams/new">ساخت آزمون جدید</a>
+    {{if .User}}{{if .User.CanOperate}}<a class="p-btn primary" href="/app/exams/new">ساخت آزمون جدید</a>{{end}}{{end}}
     {{else}}
     <a class="p-btn" href="/app/billing">ارتقای پلن</a>
     {{end}}

@@ -1,0 +1,9 @@
+{{define "content"}}
+<div class="p-card" style="max-width:560px;margin-inline:auto;text-align:center">
+  <img src="{{asset "/static/img/empty-exams.png"}}" alt="" width="180" height="161"
+       style="display:block;margin:0 auto 14px;opacity:.9">
+  <h2 style="margin:0 0 8px;font-size:18px">{{.Title}}</h2>
+  <p style="color:var(--muted);line-height:1.9;margin:0 0 18px">{{.Desc}}</p>
+  <a class="p-btn primary" href="/app">رفتن به میزکار</a>
+</div>
+{{end}}
