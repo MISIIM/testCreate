@@ -111,10 +111,14 @@ func (d *DB) EnsureRoles(ctx context.Context) error {
 		// توجه: exam_app عمداً عضو exam_owner نیست، وگرنه مالک جدول‌ها می‌شد
 		// و از سیاست‌های RLS جداول غیر-FORCE (tenants/tenant_members) عبور می‌کرد.
 		`GRANT exam_app TO CURRENT_USER`,
+		// پنل مدیر با SET LOCAL ROLE exam_admin کار می‌کند؛ بدون این مجوز،
+		// /admin با «permission denied to set role» شکست می‌خورد.
+		`GRANT exam_admin TO CURRENT_USER`,
 		`GRANT USAGE ON SCHEMA public TO exam_app, exam_admin`,
 		`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO exam_app`,
 		`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO exam_app`,
-		`GRANT SELECT ON ALL TABLES IN SCHEMA public TO exam_admin`,
+		`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO exam_admin`,
+		`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO exam_admin`,
 	}
 	for _, s := range stmts {
 		if _, err := d.sql.ExecContext(ctx, s); err != nil {

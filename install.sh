@@ -653,11 +653,16 @@ BEGIN
 END
 \$\$;
 
-GRANT exam_app TO ${DB_USER};
+-- اپ در هر تراکنش به یکی از این دو نقش سوییچ می‌کند؛ بدون این دو GRANT
+-- دستور SET LOCAL ROLE با «permission denied to set role» شکست می‌خورد.
+GRANT exam_app   TO ${DB_USER};
+GRANT exam_admin TO ${DB_USER};
 GRANT USAGE ON SCHEMA public TO exam_app, exam_admin;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO exam_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO exam_app;
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO exam_admin;
+-- پنل مدیر باید پلن و وضعیت را تغییر دهد، پس فقط SELECT کافی نیست.
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO exam_admin;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO exam_admin;
 SQL
   then
     ok "نقش exam_app ساخته شد و دسترسی‌ها تنظیم شدند"
@@ -800,6 +805,14 @@ if [ "$DRY_RUN" = "0" ]; then
   if sudo -u postgres psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='exam_app'" -d "${DB_NAME}" 2>/dev/null | grep -q 1; then
     ok "نقش امنیتی exam_app (RLS) فعال است"; R_ROLES=1
   else warn "نقش exam_app وجود ندارد — جداسازی داده تضمین نمی‌شود"; fi
+
+  # پنل مدیر با SET ROLE exam_admin کار می‌کند؛ بدون عضویت، /admin خطا می‌دهد.
+  if sudo -u postgres psql -tAc \
+      "SELECT pg_has_role('${DB_USER}','exam_admin','MEMBER')" 2>/dev/null | grep -q t; then
+    ok "دسترسی پنل مدیر (exam_admin) برقرار است"
+  else
+    warn "کاربر ${DB_USER} عضو نقش exam_admin نیست — پنل /admin خطا می‌دهد"
+  fi
 
   if systemctl is-active --quiet "$APP"; then ok "سرویس ${APP} در حال اجرا"; R_SVC=1
   else warn "سرویس ${APP} اجرا نمی‌شود"; fi

@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"html"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -104,7 +105,7 @@ func (a *App) Home(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		a.Log.Error("آمار مدیر ناموفق", "err", err)
-		http.Error(w, "خطا در خواندن آمار", 500)
+		a.fail(w, err)
 		return
 	}
 	a.render(w, r, "admin_home", "پنل مدیر — OmegaForm", "آمار کل سامانه.", d)
@@ -119,7 +120,7 @@ func (a *App) Tenants(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		a.Log.Error("فهرست مشتریان ناموفق", "err", err)
-		http.Error(w, "خطا در خواندن مشتریان", 500)
+		a.fail(w, err)
 		return
 	}
 	a.render(w, r, "admin_tenants", "مشتریان — پنل مدیر", "مدیریت پلن و وضعیت مشتریان.",
@@ -228,6 +229,39 @@ func (a *App) SetStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/admin/tenants?ok=status", http.StatusSeeOther)
+}
+
+// fail صفحه خطای قابل‌فهم می‌سازد. پیام خام دیتابیس را پنهان نمی‌کند،
+// چون بدون آن عیب‌یابی روی سرور تقریباً ناممکن است و این صفحه فقط برای
+// مدیر کل نمایش داده می‌شود.
+func (a *App) fail(w http.ResponseWriter, err error) {
+	msg := err.Error()
+	hint := ""
+	switch {
+	case strings.Contains(msg, "permission denied to set role"):
+		hint = `نقش مدیر به کاربر دیتابیس داده نشده است. روی سرور این را اجرا کن:
+			<pre dir="ltr" style="text-align:left;background:var(--surface-2);padding:.8rem;border-radius:10px;overflow:auto">sudo -u postgres psql -d omegaform -c "GRANT exam_admin TO omegaform;"</pre>
+			یا فقط نصب‌کننده را دوباره اجرا کن: <code>sudo bash install.sh</code>`
+	case strings.Contains(msg, "does not exist"):
+		hint = `نقش‌های دیتابیس ساخته نشده‌اند. نصب‌کننده را دوباره اجرا کن: <code>sudo bash install.sh</code>`
+	case strings.Contains(msg, "نقش مدیر تنظیم نشده"):
+		hint = `متغیر <code>DB_ADMIN_ROLE</code> در <code>/etc/omegaform/env</code> تنظیم نشده است.`
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusInternalServerError)
+	_, _ = w.Write([]byte(`<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8">
+	<meta name="viewport" content="width=device-width,initial-scale=1"><title>خطا در پنل مدیر</title>
+	<link rel="stylesheet" href="/static/css/app.css">
+	<link rel="stylesheet" href="/static/css/forms.css"></head>
+	<body style="display:grid;place-items:center;min-height:100vh;padding:1rem">
+	<div style="max-width:560px">
+	  <h1 style="font-size:1.2rem;margin-bottom:.5rem">خطا در خواندن آمار</h1>
+	  <p style="color:var(--muted);font-size:.88rem;line-height:1.9;margin-bottom:1rem">
+	    دسترسی پنل مدیر به دیتابیس برقرار نشد.</p>
+	  <div class="p-alert err" style="margin-bottom:1rem;word-break:break-word" dir="auto">` +
+		html.EscapeString(msg) + `</div>` + hint + `
+	  <p style="margin-top:1.5rem"><a class="p-btn" href="/app">بازگشت به پنل مشتری</a></p>
+	</div></body></html>`))
 }
 
 func formatToman(v int64) string {
