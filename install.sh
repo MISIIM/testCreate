@@ -261,6 +261,14 @@ if [ -z "$DOMAIN" ] && [ "$DOCTOR" = "1" ] && [ -f "$CONFIG_DIR/env" ]; then
   esac
 fi
 
+# اگر نصب قبلی وجود دارد، همان رمز دیتابیس را نگه می‌داریم
+if [ -z "$DB_PASS" ] && [ -f "$CONFIG_DIR/env" ]; then
+  _url="$(grep -m1 '^DATABASE_URL=' "$CONFIG_DIR/env" 2>/dev/null | cut -d= -f2-)"
+  if [ -n "$_url" ]; then
+    DB_PASS="$(printf '%s' "$_url" | sed -n 's|^postgres://[^:]*:\([^@]*\)@.*|\1|p')"
+  fi
+fi
+
 if [ -z "$DB_PASS" ]; then
   DB_PASS="$(openssl rand -hex 16 2>/dev/null || head -c 32 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9' | head -c 32)"
 fi
@@ -408,9 +416,6 @@ step "نوشتن فایل تنظیمات"
 ENV_FILE="$CONFIG_DIR/env"
 if [ "$DRY_RUN" = "0" ] && [ -f "$ENV_FILE" ]; then
   # رمز واقعی دیتابیس را از فایل موجود برمی‌داریم تا رمز عوض نشود
-  if [ -n "${DB_PASS_FROM_ENV:-}" ]; then
-    DB_PASS="$DB_PASS_FROM_ENV"
-  fi
   # تنظیمات موجود را بازنویسی نمی‌کنیم؛ فقط رمز دیتابیس هم‌گام می‌شود.
   if grep -q '^DATABASE_URL=' "$ENV_FILE"; then
     sed -i "s|^DATABASE_URL=.*|DATABASE_URL=postgres://${DB_USER}:${DB_PASS}@127.0.0.1:5432/${DB_NAME}?sslmode=disable|" "$ENV_FILE"
