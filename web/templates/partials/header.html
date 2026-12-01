@@ -1,0 +1,29 @@
+{{define "header"}}
+<header class="site-header" id="siteHeader">
+  <div class="container">
+    <nav class="nav" aria-label="ناوبری اصلی">
+      <a href="/" class="brand" aria-label="OmegaForm — صفحه اصلی">
+        <span class="brand-mark" aria-hidden="true">Ω</span>
+        <span>OmegaForm</span>
+      </a>
+
+      <div class="nav-links">
+        <a href="#features">قابلیت‌ها</a>
+        <a href="#how">چطور کار می‌کند</a>
+        <a href="#pricing">تعرفه</a>
+        <a href="#faq">سوالات</a>
+      </div>
+
+      <div class="nav-actions">
+        <button class="icon-btn" id="themeToggle" type="button" aria-label="تغییر حالت روشن و تاریک">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/>
+          </svg>
+        </button>
+        <a href="/login" class="btn btn-ghost">ورود</a>
+        <a href="/signup" class="btn btn-primary">شروع رایگان</a>
+      </div>
+    </nav>
+  </div>
+</header>
+{{end}}

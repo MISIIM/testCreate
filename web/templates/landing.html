@@ -1,0 +1,265 @@
+{{define "content"}}
+{{template "header" .}}
+
+<main>
+  <!-- ============ هیرو ============ -->
+  <section class="hero">
+    <div class="container">
+      <div class="hero-grid">
+        <div>
+          <span class="eyebrow"><span class="dot"></span> آماده برای آزمون‌های چند هزار نفره</span>
+
+          <h1>
+            آزمون آنلاین برگزار کن،
+            <span class="grad">نتیجه را همان لحظه</span>
+            ببین.
+          </h1>
+
+          <p class="hero-lead">
+            از ساخت سوال تا کارنامه تحلیلی، همه‌چیز در یک پنل. سوال‌ها را از اکسل وارد کن،
+            لینک آزمون را بفرست، و پیشرفت شرکت‌کننده‌ها را زنده ببین — بدون نصب، بدون کاغذ.
+          </p>
+
+          <div class="hero-cta">
+            <a href="/signup" class="btn btn-primary btn-lg">
+              یک آزمون ۳۰ نفره رایگان
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+            </a>
+            <a href="#how" class="btn btn-lg">چطور کار می‌کند؟</a>
+          </div>
+
+          <div class="hero-note">
+            <span>
+              <svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+              بدون کارت بانکی
+            </span>
+            <span>
+              <svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+              ذخیره خودکار پاسخ‌ها
+            </span>
+            <span>
+              <svg class="tick" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+              روی موبایل هم بی‌نقص
+            </span>
+          </div>
+        </div>
+
+        <!-- نمایش آزمون -->
+        <div class="demo-card reveal" aria-hidden="true">
+          <div class="demo-top">
+            <div>
+              <div class="demo-title">آزمون ریاضی — فصل ۳</div>
+              <div class="demo-sub">پایه دهم · ۴۲ نفر حاضر</div>
+            </div>
+            <span class="timer">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+              ۲۴:۱۸
+            </span>
+          </div>
+
+          <div class="q-badge">سوال ۷ از ۲۰ · تک‌گزینه‌ای</div>
+          <div class="q-text">حاصل عبارت <b>۲<sup>۵</sup> + ۳<sup>۲</sup></b> کدام است؟</div>
+
+          <div class="option"><span class="box"></span> ۳۵</div>
+          <div class="option is-correct"><span class="box"></span> ۴۱</div>
+          <div class="option"><span class="box"></span> ۴۵</div>
+          <div class="option"><span class="box"></span> ۵۰</div>
+
+          <div class="demo-foot">
+            <span>پاسخ‌ها روی سرور ذخیره می‌شوند</span>
+            <span class="saved-pill"><span class="dot"></span> ذخیره شد</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ قابلیت‌ها ============ -->
+  <section class="section" id="features">
+    <div class="container">
+      <div class="section-head">
+        <h2>هر چیزی که برای یک آزمون حرفه‌ای لازم داری</h2>
+        <p>بدون افزونه، بدون سرویس جانبی. همه‌چیز داخل یک سامانه، طراحی‌شده برای شرایط واقعی ایران.</p>
+      </div>
+
+      <div class="grid grid-3">
+        <article class="card reveal">
+          <div class="f-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3"/><path d="M12 18v3"/><circle cx="12" cy="12" r="4"/><path d="M3 12h3"/><path d="M18 12h3"/></svg>
+          </div>
+          <h3>ذخیره خودکار پاسخ‌ها</h3>
+          <p>با هر انتخاب، پاسخ بلافاصله روی سرور ثبت می‌شود. اینترنت قطع شد؟ برگشتی، از همان‌جا ادامه می‌دهی.</p>
+        </article>
+
+        <article class="card reveal">
+          <div class="f-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M8 4v16"/></svg>
+          </div>
+          <h3>ایمپورت سوال از اکسل</h3>
+          <p>بانک سوال هزارتایی‌ات را یک‌جا وارد کن. دیگر لازم نیست سوالی سوالی تایپ کنی.</p>
+        </article>
+
+        <article class="card reveal">
+          <div class="f-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 14 4-4 3 3 5-6"/></svg>
+          </div>
+          <h3>کارنامه تحلیلی</h3>
+          <p>نمره، رتبه، ضریب دشواری هر سوال و پاسخنامه تشریحی — آماده برای ارائه به والدین و مدرسه.</p>
+        </article>
+
+        <article class="card reveal">
+          <div class="f-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+          </div>
+          <h3>پایش زنده آزمون</h3>
+          <p>همان لحظه ببین چه کسی وارد شده، چند سوال پاسخ داده و چه کسی از صفحه خارج شده است.</p>
+        </article>
+
+        <article class="card reveal">
+          <div class="f-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
+          </div>
+          <h3>ضد تقلب و تک‌نشستی</h3>
+          <p>هر شرکت‌کننده یک نشست فعال. خروج از صفحه ثبت و گزارش می‌شود؛ زمان آزمون همیشه از سرور است.</p>
+        </article>
+
+        <article class="card reveal">
+          <div class="f-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 20h8"/><path d="M12 18v2"/></svg>
+          </div>
+          <h3>ساخته‌شده برای موبایل</h3>
+          <p>بیشتر شرکت‌کننده‌ها با گوشی می‌آیند. رابط آزمون سبک، ساده و بدون استرس طراحی شده است.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ چطور کار می‌کند ============ -->
+  <section class="section" id="how" style="background: var(--surface-2);">
+    <div class="container">
+      <div class="section-head center">
+        <h2>سه قدم تا آزمون</h2>
+        <p>از ثبت‌نام تا کارنامه، کمتر از ۱۰ دقیقه.</p>
+      </div>
+
+      <div class="steps">
+        <div class="step reveal">
+          <h3>سوال‌ها را بساز</h3>
+          <p>دستی تایپ کن یا فایل اکسل را آپلود کن. سوال‌ها در بانک سوال می‌مانند تا دفعه بعد هم استفاده کنی.</p>
+        </div>
+        <div class="step reveal">
+          <h3>آزمون را منتشر کن</h3>
+          <p>مدت، بازه، نمره منفی و ترتیب تصادفی را تعیین کن. یک کد کوتاه و یک لینک می‌گیری.</p>
+        </div>
+        <div class="step reveal">
+          <h3>نتیجه را ببین</h3>
+          <p>کارنامه همان لحظه صادر می‌شود. تحلیل سوال‌ها و خروجی اکسل، یک کلیک فاصله دارند.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ تعرفه ============ -->
+  <section class="section" id="pricing">
+    <div class="container">
+      <div class="section-head center">
+        <h2>تعرفه شفاف، بدون شرط پنهان</h2>
+        <p>با پلن رایگان شروع کن. هر وقت بزرگ‌تر شدی، ارتقا بده — داده‌هایت دست‌نخورده می‌ماند.</p>
+      </div>
+
+      <div class="pricing">
+        <div class="price reveal">
+          <h3>رایگان</h3>
+          <div class="amount">۰ <small>تومان / همیشه</small></div>
+          <p class="desc">برای امتحان کردن و آزمون‌های کوچک کلاسی.</p>
+          <ul>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> ۱ آزمون فعال هم‌زمان</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> تا ۳۰ شرکت‌کننده در هر آزمون</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> بانک سوال و ایمپورت اکسل</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> کارنامه فوری</li>
+            <li class="off"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg> خروجی اکسل و تحلیل</li>
+          </ul>
+          <a href="/signup" class="btn btn-block">شروع رایگان</a>
+        </div>
+
+        <div class="price featured reveal">
+          <span class="price-tag">پیشنهاد ما</span>
+          <h3>حرفه‌ای</h3>
+          <div class="amount">۲٬۴۹۰٬۰۰۰ <small>تومان / ماه</small></div>
+          <p class="desc">برای آموزشگاه‌ها و مدارسی که هر ماه آزمون دارند.</p>
+          <ul>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> تا ۲۰ آزمون فعال هم‌زمان</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> تا ۲٬۰۰۰ شرکت‌کننده</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> پایش زنده و تحلیل سوال</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> خروجی اکسل و پاسخنامه</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> ۱۰ گیگابایت فضا</li>
+          </ul>
+          <a href="/signup" class="btn btn-primary btn-block">۱۴ روز آزمایش رایگان</a>
+        </div>
+
+        <div class="price reveal">
+          <h3>سازمانی</h3>
+          <div class="amount">تماس <small>قیمت اختصاصی</small></div>
+          <p class="desc">برای آزمون‌های سراسری و چند موسسه زیر یک سامانه.</p>
+          <ul>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> سقف آزمون و شرکت‌کننده نامحدود</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> زیردامنه و برند اختصاصی</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> چند کاربر با سطح دسترسی</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> پیامک اعلان</li>
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> پشتیبانی روز آزمون</li>
+          </ul>
+          <a href="/signup" class="btn btn-block">درخواست مشاوره</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ سوالات متداول ============ -->
+  <section class="section" id="faq">
+    <div class="container">
+      <div class="section-head center">
+        <h2>سوال‌های پرتکرار</h2>
+      </div>
+
+      <div class="faq">
+        <details>
+          <summary>اگر اینترنت شرکت‌کننده وسط آزمون قطع شود چه می‌شود؟</summary>
+          <p>پاسخ‌هایی که تا آن لحظه داده، روی سرور ذخیره شده است. با برگشت اینترنت، همان‌جا ادامه می‌دهد و زمان از دست نمی‌رود — تایمر روی سرور محاسبه می‌شود، نه در مرورگر.</p>
+        </details>
+        <details>
+          <summary>چند نفر هم‌زمان می‌توانند در آزمون باشند؟</summary>
+          <p>سامانه برای آزمون‌های چند هزار نفره طراحی شده است. برای آزمون‌های بزرگ‌تر از سقف پلن، با ما تماس بگیرید تا ظرفیت لازم اختصاص داده شود.</p>
+        </details>
+        <details>
+          <summary>می‌توانم سوال‌هایم را از اکسل وارد کنم؟</summary>
+          <p>بله. یک قالب اکسل ساده داریم؛ سوال، گزینه‌ها، پاسخ صحیح و بارم را پر می‌کنید و یک‌جا آپلود می‌کنید. این قابلیت حتی در پلن رایگان هم باز است.</p>
+        </details>
+        <details>
+          <summary>کارنامه چه چیزهایی دارد؟</summary>
+          <p>نمره، درصد، رتبه، پاسخنامه تشریحی و تحلیل هر سوال (چند درصد شرکت‌کننده‌ها آن را درست زده‌اند). خروجی اکسل هم برای ثبت در سیستم مدرسه آماده است.</p>
+        </details>
+        <details>
+          <summary>اگر اشتراکم تمام شود، داده‌هایم چه می‌شود؟</summary>
+          <p>هیچ داده‌ای حذف نمی‌شود. فقط امکان ساخت آزمون جدید بسته می‌شود؛ آزمون‌های قبلی، کارنامه‌ها و خروجی‌ها در دسترس می‌مانند. آزمونی هم که در حال اجراست، هرگز قطع نمی‌شود.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ CTA ============ -->
+  <section class="section" style="padding-top: 0;">
+    <div class="container">
+      <div class="cta-band">
+        <h2>همین امروز اولین آزمون را برگزار کن</h2>
+        <p>ثبت‌نام در چند ثانیه. یک آزمون ۳۰ نفره رایگان، بدون کارت بانکی.</p>
+        <div class="hero-cta" style="justify-content: center; margin-bottom: 0;">
+          <a href="/signup" class="btn btn-lg">شروع رایگان</a>
+          <a href="/login" class="btn btn-ghost btn-lg">ورود به پنل</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+{{template "footer" .}}
+{{end}}

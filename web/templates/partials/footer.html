@@ -1,0 +1,32 @@
+{{define "footer"}}
+<footer class="site-footer">
+  <div class="container">
+    <div class="footer-grid">
+      <div>
+        <a href="/" class="brand">
+          <span class="brand-mark" aria-hidden="true">Ω</span>
+          <span>OmegaForm</span>
+        </a>
+        <p>سامانه برگزاری آزمون آنلاین برای موسسات آموزشی، مدارس و آموزشگاه‌ها. سریع، پایدار و ساده.</p>
+      </div>
+      <div class="footer-col">
+        <h4>محصول</h4>
+        <a href="#features">قابلیت‌ها</a>
+        <a href="#pricing">تعرفه‌ها</a>
+        <a href="#how">نحوه کار</a>
+        <a href="#faq">سوالات متداول</a>
+      </div>
+      <div class="footer-col">
+        <h4>حساب</h4>
+        <a href="/signup">ثبت‌نام</a>
+        <a href="/login">ورود</a>
+        <a href="/exam">ورود به آزمون</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>© {{.Year}} OmegaForm — همه حقوق محفوظ است.</span>
+      <span>ساخته‌شده با Go، PostgreSQL و صبر زیاد.</span>
+    </div>
+  </div>
+</footer>
+{{end}}

@@ -1,0 +1,97 @@
+// Package config تمام تنظیمات برنامه را از متغیرهای محیطی می‌خواند و
+// در زمان راه‌اندازی اعتبارسنجی می‌کند (fail fast — نه خطای نیمه‌راه).
+package config
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"os"
+	"strconv"
+	"time"
+)
+
+type Config struct {
+	Env            string // production | development
+	Addr           string // آدرس شنود، مثلاً 127.0.0.1:8080
+	DatabaseURL    string // postgres://...
+	DBSetRole      string // فقط برای توسعه: نقشی که هر تراکنش به آن سوییچ می‌کند
+	DBMaxOpen      int    // سقف اتصال pool
+	DBMaxIdle      int
+	Secret         []byte // کلید امضای کوکی‌ها و توکن شرکت‌کننده
+	BaseURL        string // برای لینک‌های مطلق (بازگشت از درگاه، ایمیل)
+	ReadTimeout    time.Duration
+	WriteTimeout   time.Duration
+	IdleTimeout    time.Duration
+	ShutdownGrace  time.Duration
+	TrustedProxies bool // اگر پشت Caddy است، X-Forwarded-* را باور کن
+}
+
+// Load تنظیمات را می‌سازد. اگر متغیر حیاتی نبود، خطای صریح می‌دهد.
+func Load() (*Config, error) {
+	c := &Config{
+		Env:            env("APP_ENV", "production"),
+		Addr:           env("APP_ADDR", "127.0.0.1:8080"),
+		DatabaseURL:    os.Getenv("DATABASE_URL"),
+		DBSetRole:      os.Getenv("DB_SET_ROLE"),
+		DBMaxOpen:      envInt("DB_MAX_OPEN", 12),
+		DBMaxIdle:      envInt("DB_MAX_IDLE", 4),
+		BaseURL:        env("APP_BASE_URL", "http://localhost:8080"),
+		ReadTimeout:    15 * time.Second,
+		WriteTimeout:   0, // صفر لازم است تا SSE کشته نشود؛ محافظتش با deadline هر نوشتن است
+		IdleTimeout:    120 * time.Second,
+		ShutdownGrace:  20 * time.Second,
+		TrustedProxies: envBool("TRUST_PROXY", true),
+	}
+
+	if c.DatabaseURL == "" {
+		return nil, fmt.Errorf("config: DATABASE_URL الزامی است")
+	}
+
+	if s := os.Getenv("APP_SECRET"); s != "" {
+		if len(s) < 32 {
+			return nil, fmt.Errorf("config: APP_SECRET باید حداقل ۳۲ کاراکتر باشد")
+		}
+		c.Secret = []byte(s)
+	} else {
+		if c.Env == "production" {
+			return nil, fmt.Errorf("config: در محیط production متغیر APP_SECRET الزامی است")
+		}
+		// در توسعه یک کلید موقت می‌سازیم تا نیازی به تنظیم دستی نباشد.
+		b := make([]byte, 32)
+		if _, err := rand.Read(b); err != nil {
+			return nil, err
+		}
+		c.Secret = []byte(hex.EncodeToString(b))
+	}
+
+	if c.DBMaxOpen < 2 {
+		return nil, fmt.Errorf("config: DB_MAX_OPEN باید حداقل ۲ باشد")
+	}
+	return c, nil
+}
+
+func env(k, def string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return def
+}
+
+func envInt(k string, def int) int {
+	if v := os.Getenv(k); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			return n
+		}
+	}
+	return def
+}
+
+func envBool(k string, def bool) bool {
+	if v := os.Getenv(k); v != "" {
+		if b, err := strconv.ParseBool(v); err == nil {
+			return b
+		}
+	}
+	return def
+}
