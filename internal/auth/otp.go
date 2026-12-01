@@ -261,25 +261,36 @@ func equalBytes(a, b []byte) bool {
 
 // LoginData داده قالب ورود است.
 type LoginData struct {
-	Step    string // mobile | code
-	Mobile  string
-	DevCode string
-	Error   string
-	Next    string
+	// Step: password | signup | mobile | code
+	Step string
+	// Tab: password | otp  (تب فعال)
+	Tab          string
+	Mobile       string
+	FullName     string
+	DevCode      string
+	Error        string
+	Next         string
+	OTPAvailable bool
 }
 
 // Renderer یک تابع رندر تزریق‌شده است تا این بسته به لایه نمایش وابسته نشود.
 type Renderer func(w http.ResponseWriter, r *http.Request, layout, page string, data any, title string)
 
-// LoginGet فرم ورود را نشان می‌دهد.
+// LoginGet فرم ورود را نشان می‌دهد. پیش‌فرض: ورود با رمز عبور.
 func (s *Service) LoginGet(render Renderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if u := From(r.Context()); u != nil {
 			s.redirectAfterLogin(w, r, u)
 			return
 		}
-		render(w, r, "layout", "login", LoginData{Step: "mobile", Next: r.URL.Query().Get("next")},
-			"ورود به OmegaForm")
+		d := LoginData{
+			Step: "password", Tab: "password",
+			Next: r.URL.Query().Get("next"), OTPAvailable: s.OTPAvailable(),
+		}
+		if r.URL.Query().Get("tab") == "otp" && d.OTPAvailable {
+			d.Step, d.Tab = "mobile", "otp"
+		}
+		render(w, r, "layout", "login", d, "ورود به OmegaForm")
 	}
 }
 
@@ -289,23 +300,26 @@ func (s *Service) LoginSend(render Renderer) http.HandlerFunc {
 		mobile := NormalizeMobile(r.FormValue("mobile"))
 		next := r.FormValue("next")
 		if !ValidMobile(mobile) {
-			render(w, r, "layout", "login", LoginData{Step: "mobile", Error: "شماره موبایل معتبر نیست (مثال: ۰۹۱۲۳۴۵۶۷۸۹).", Next: next},
+			render(w, r, "layout", "login", LoginData{Step: "mobile", Tab: "otp", Mobile: mobile,
+				Error: "شماره موبایل معتبر نیست (مثال: ۰۹۱۲۳۴۵۶۷۸۹).", Next: next, OTPAvailable: true},
 				"ورود به OmegaForm")
 			return
 		}
 		if !s.allow("otp:ip:"+ClientIP(r), 20, 10*time.Minute) || !s.allow("otp:ph:"+mobile, 5, 10*time.Minute) {
-			render(w, r, "layout", "login", LoginData{Step: "code", Mobile: mobile, Error: "درخواست‌های زیاد. چند دقیقه بعد دوباره تلاش کن.", Next: next},
+			render(w, r, "layout", "login", LoginData{Step: "code", Tab: "otp", Mobile: mobile,
+				Error: "درخواست‌های زیاد. چند دقیقه بعد دوباره تلاش کن.", Next: next, OTPAvailable: true},
 				"ورود به OmegaForm")
 			return
 		}
 		code, err := s.SendOTP(r.Context(), mobile)
 		if err != nil {
 			s.Log.Error("ارسال کد ناموفق", "err", err)
-			render(w, r, "layout", "login", LoginData{Step: "mobile", Mobile: mobile, Error: "ارسال کد ناموفق بود. دوباره تلاش کن.", Next: next},
+			render(w, r, "layout", "login", LoginData{Step: "mobile", Tab: "otp", Mobile: mobile,
+				Error: "ارسال کد ناموفق بود. دوباره تلاش کن.", Next: next, OTPAvailable: true},
 				"ورود به OmegaForm")
 			return
 		}
-		d := LoginData{Step: "code", Mobile: mobile, Next: next}
+		d := LoginData{Step: "code", Tab: "otp", Mobile: mobile, Next: next, OTPAvailable: true}
 		if s.ExposeOTP {
 			d.DevCode = code
 		}
@@ -325,7 +339,7 @@ func (s *Service) LoginVerify(render Renderer) http.HandlerFunc {
 		if err != nil || !ok {
 			s.Log.Warn("ورود ناموفق", "mobile", mobile, "err", err)
 			render(w, r, "layout", "login", LoginData{
-				Step: "code", Mobile: mobile, Next: next, Error: msg,
+				Step: "code", Tab: "otp", Mobile: mobile, Next: next, Error: msg, OTPAvailable: true,
 			}, "ورود به OmegaForm")
 			return
 		}
@@ -334,7 +348,8 @@ func (s *Service) LoginVerify(render Renderer) http.HandlerFunc {
 		if err != nil {
 			s.Log.Error("ساخت حساب ناموفق", "err", err)
 			render(w, r, "layout", "login", LoginData{
-				Step: "code", Mobile: mobile, Next: next, Error: "ساخت حساب ناموفق بود. دوباره تلاش کن.",
+				Step: "code", Tab: "otp", Mobile: mobile, Next: next,
+				Error: "ساخت حساب ناموفق بود. دوباره تلاش کن.", OTPAvailable: true,
 			}, "ورود به OmegaForm")
 			return
 		}

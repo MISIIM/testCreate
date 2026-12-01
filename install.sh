@@ -469,6 +469,9 @@ if [ "$DRY_RUN" = "0" ] && [ -f "$ENV_FILE" ]; then
   if ! grep -q '^EXPOSE_OTP=' "$ENV_FILE"; then
     echo "EXPOSE_OTP=false" >> "$ENV_FILE"
   fi
+  if ! grep -q '^SMS_ENABLED=' "$ENV_FILE"; then
+    echo "SMS_ENABLED=false" >> "$ENV_FILE"
+  fi
   # شماره مدیر کل: با ورود این شماره، نقش super_admin داده می‌شود و /admin باز می‌شود.
   if [ -n "$ADMIN_PHONE" ]; then
     if grep -q '^SUPER_ADMIN_PHONE=' "$ENV_FILE"; then
@@ -515,8 +518,10 @@ LOG_FORMAT=json
 
 # ورود با شماره موبایل و کد یک‌بارمصرف است. این شماره نقش مدیر کل می‌گیرد.
 SUPER_ADMIN_PHONE=${ADMIN_PHONE}
-# در production کد پیامکی به کاربر می‌رود و در صفحه نمایش داده نمی‌شود.
-# تا وقتی سرویس پیامک وصل نشده، برای ورود اضطراری می‌توانی true کنی.
+# ورود پیش‌فرض با «شماره موبایل + رمز عبور» است؛ به پیامک نیازی ندارد.
+# پس از اتصال سرویس پیامک، SMS_ENABLED را true کن تا ورود با کد هم فعال شود.
+SMS_ENABLED=false
+# در production کد پیامکی در صفحه نمایش داده نمی‌شود.
 EXPOSE_OTP=false
 EOF
   run chown root:"$SERVICE_USER" "$ENV_FILE"

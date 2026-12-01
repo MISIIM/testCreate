@@ -170,6 +170,8 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	authSvc := auth.New(database, log, cfg.Secret, secureCookies)
 	authSvc.ExposeOTP = cfg.ExposeOTP || cfg.Env == "development"
 	authSvc.SuperPhone = cfg.SuperAdminPhone
+	// ورود با کد پیامکی فقط وقتی سرویس پیامک وصل باشد (یا در محیط توسعه).
+	authSvc.OTPEnabled = cfg.SMSEnabled || authSvc.ExposeOTP
 
 	renderAuth := func(w http.ResponseWriter, req *http.Request, layout, page string, data any, title string) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -187,7 +189,9 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	}
 
 	mux.HandleFunc("GET /login", authSvc.LoginGet(renderAuth))
-	mux.HandleFunc("POST /login", authSvc.LoginSend(renderAuth))
+	mux.HandleFunc("POST /login", authSvc.PasswordLogin(renderAuth))
+	mux.HandleFunc("POST /login/new", authSvc.PasswordCreate(renderAuth))
+	mux.HandleFunc("POST /login/code", authSvc.LoginSend(renderAuth))
 	mux.HandleFunc("POST /login/verify", authSvc.LoginVerify(renderAuth))
 	mux.HandleFunc("POST /logout", authSvc.LogoutHandler)
 

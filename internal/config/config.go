@@ -29,6 +29,7 @@ type Config struct {
 	DBAdminRole     string // نقش BYPASSRLS برای پنل مدیر
 	SuperAdminPhone string // شماره‌ای که با ورودش نقش مدیر کل می‌گیرد
 	ExposeOTP       bool   // نمایش کد ورود در صفحه (فقط توسعه/بدون پیامک)
+	SMSEnabled      bool   // سرویس پیامک وصل است → ورود با کد فعال می‌شود
 }
 
 // Load تنظیمات را می‌سازد. اگر متغیر حیاتی نبود، خطای صریح می‌دهد.
@@ -50,6 +51,7 @@ func Load() (*Config, error) {
 		DBAdminRole:     env("DB_ADMIN_ROLE", "exam_admin"),
 		SuperAdminPhone: os.Getenv("SUPER_ADMIN_PHONE"),
 		ExposeOTP:       envBool("EXPOSE_OTP", false),
+		SMSEnabled:      envBool("SMS_ENABLED", false),
 	}
 
 	if c.DatabaseURL == "" {

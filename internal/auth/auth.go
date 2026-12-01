@@ -83,6 +83,7 @@ type Service struct {
 	Secret     []byte
 	Secure     bool // کوکی‌ها فقط روی HTTPS
 	ExposeOTP  bool // کد را در پاسخ برگردان (فقط توسعه)
+	OTPEnabled bool // ورود با کد پیامکی اصلاً در دسترس است (نیازمند سرویس پیامک)
 	SuperPhone string
 	Sender     Sender
 
