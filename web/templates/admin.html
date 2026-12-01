@@ -43,6 +43,7 @@
           </div>
         </div>
         {{end}}
+        <div class="p-ver" title="نسخه اجراشده">v{{version}}</div>
         <form method="post" action="/logout" class="p-logout">
           <input type="hidden" name="_csrf" value="{{.CSRF}}">
           <button type="submit" class="p-nav-item p-logout-btn"><span>خروج</span></button>

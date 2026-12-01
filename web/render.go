@@ -104,6 +104,9 @@ func NewRenderer() *Renderer {
 			"asset": func(path string) string {
 				return path + "?v=" + assetVersion
 			},
+			// نسخه روی خود صفحه چاپ می‌شود تا از اسکرین‌شات معلوم باشد
+			// کاربر کدام بیلد را می‌بیند (رفع سردرگمی کش قدیمی).
+			"version": func() string { return assetVersion },
 		},
 	}
 }
