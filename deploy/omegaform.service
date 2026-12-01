@@ -5,6 +5,10 @@
 
 [Unit]
 Description=OmegaForm — آزمون آنلاین
+# هرگز به‌خاطر چند شکست پشت‌سرهم تسلیم نشو: اگر دیتابیس دیر بالا بیاید
+# یا مهاجرت لحظه‌ای قفل باشد، سرویس باید خودش دوباره تلاش کند، نه اینکه
+# برای همیشه «failed» بماند و سایت از دسترس خارج شود.
+StartLimitIntervalSec=0
 After=network-online.target postgresql.service
 Wants=network-online.target
 
@@ -17,7 +21,7 @@ Environment=GOMEMLIMIT=1GiB
 WorkingDirectory=/var/lib/omegaform
 ExecStart=/opt/omegaform/omegaform
 Restart=always
-RestartSec=1
+RestartSec=2
 TimeoutStopSec=25
 
 # سخت‌سازی: کمترین دسترسی ممکن

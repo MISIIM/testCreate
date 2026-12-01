@@ -149,6 +149,30 @@ func setPassword(log *slog.Logger, mobileRaw string) error {
 	return nil
 }
 
+// waitForDB تا رسیدن دیتابیس صبر می‌کند (حداکثر deadline).
+func waitForDB(ctx context.Context, log *slog.Logger, database *db.DB, deadline time.Duration) error {
+	start := time.Now()
+	var lastErr error
+	for {
+		pingCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		lastErr = database.Ping(pingCtx)
+		cancel()
+		if lastErr == nil {
+			return nil
+		}
+		if time.Since(start) >= deadline {
+			return fmt.Errorf("اتصال به دیتابیس برقرار نشد پس از %s: %w", deadline, lastErr)
+		}
+		log.Warn("دیتابیس در دسترس نیست؛ تلاش دوباره", "err", lastErr,
+			"elapsed", time.Since(start).Round(time.Second).String())
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+	}
+}
+
 func newLogger() *slog.Logger {
 	level := slog.LevelInfo
 	if os.Getenv("APP_ENV") == "development" {
@@ -179,10 +203,10 @@ func run(log *slog.Logger, migrateOnly bool) error {
 	defer database.Close()
 	database.SetAdminRole(cfg.DBAdminRole)
 
-	pingCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	if err := database.Ping(pingCtx); err != nil {
-		return fmt.Errorf("اتصال به دیتابیس برقرار نشد: %w", err)
+	// اگر PostgreSQL در حال ری‌استارت باشد، بلافاصله خارج نمی‌شویم؛
+	// چند ده ثانیه صبر می‌کنیم تا سرویس در حلقه شکست نیفتد.
+	if err := waitForDB(ctx, log, database, 60*time.Second); err != nil {
+		return err
 	}
 	log.Info("اتصال به دیتابیس برقرار شد")
 

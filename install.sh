@@ -40,6 +40,7 @@ APT_BROKEN=0
 NO_FIREWALL=0
 BIN_SRC=""
 SET_ADMIN_PASSWORD=0
+STATUS=0
 
 C_RESET=$'\033[0m'; C_DIM=$'\033[2m'; C_RED=$'\033[31m'
 C_GRN=$'\033[32m'; C_YEL=$'\033[33m'; C_BLU=$'\033[34m'; C_BLD=$'\033[1m'
@@ -237,6 +238,7 @@ ${C_BLD}OmegaForm installer${C_RESET}
   --binary <path>    استفاده از باینری آماده
   --no-caddy         بدون نصب/تنظیم Caddy
   --doctor           عیب‌یابی و تعمیر خودکار نصب موجود
+  --status           نمایش وضعیت سرویس و آخرین خطاها (برای عیب‌یابی) و خروج
   --set-admin-password  تعیین/تغییر رمز عبور مدیر کل و خروج
   --no-firewall      تنظیم فایروال انجام نشود
   --verbose          نمایش کامل دستورات (برای عیب‌یابی)
@@ -265,10 +267,66 @@ while [ $# -gt 0 ]; do
     --verbose)  set -x; shift ;;
     --no-firewall) NO_FIREWALL=1; shift ;;
     --set-admin-password) SET_ADMIN_PASSWORD=1; shift ;;
+    --status)   STATUS=1; shift ;;
     -h|--help)  usage; exit 0 ;;
     *) die "گزینه ناشناخته: $1" ;;
   esac
 done
+
+# ---------------------------------------------------------------
+#  حالت ویژه: گزارش وضعیت (بدون تغییر چیزی)
+# ---------------------------------------------------------------
+if [ "$STATUS" = "1" ]; then
+  line() { printf '%s\n' "-------------------------------------------------------------"; }
+  printf '\n%s  وضعیت OmegaForm%s\n' "$C_BLD" "$C_RESET"; line
+
+  printf '%sسرویس‌ها%s\n' "$C_BLD" "$C_RESET"
+  for svc in "$APP" caddy postgresql; do
+    st="$(systemctl is-active "$svc" 2>/dev/null || true)"
+    [ -z "$st" ] && st="نصب‌نشده"
+    printf '  %-12s %s\n' "$svc" "$st"
+  done
+  line
+
+  printf '%sپورت‌ها%s\n' "$C_BLD" "$C_RESET"
+  ss -ltnp 2>/dev/null | grep -E ':80 |:443 |:'"$PORT"' ' || echo "  هیچ‌کدام از 80/443/${PORT} باز نیست"
+  line
+
+  printf '%sپاسخ محلی%s\n' "$C_BLD" "$C_RESET"
+  CODE="$(curl -s -o /dev/null -m 3 -w '%{http_code}' "http://127.0.0.1:${PORT}/healthz" 2>/dev/null || true)"
+  printf '  http://127.0.0.1:%s/healthz → %s\n' "$PORT" "${CODE:-بی‌پاسخ}"
+  if [ -f "$CONFIG_DIR/env" ]; then
+    D="$(grep -m1 '^APP_BASE_URL=' "$CONFIG_DIR/env" 2>/dev/null | cut -d= -f2- | tr -d '"')"
+    [ -n "$D" ] && printf '  %s → %s\n' "$D" \
+      "$(curl -s -o /dev/null -m 8 -w '%{http_code}' "$D" 2>/dev/null || echo بی‌پاسخ)"
+  fi
+  line
+
+  printf '%sمنطقه زمانی و فضا%s\n' "$C_BLD" "$C_RESET"
+  printf '  زمان سرور: %s\n' "$(date '+%Y-%m-%d %H:%M:%S %Z')"
+  df -h / | awk 'NR==2{printf "  دیسک ریشه: %s از %s آزاد (%s)\n",$4,$2,$5}'
+  line
+
+  printf '%sآخرین خطوط لاگ سرویس %s%s\n' "$C_BLD" "$APP" "$C_RESET"
+  journalctl -u "$APP" -n 30 --no-pager -o cat 2>/dev/null || echo "  لاگی نیست"
+  line
+
+  printf '%sآخرین خطوط لاگ Caddy%s\n' "$C_BLD" "$C_RESET"
+  journalctl -u caddy -n 15 --no-pager -o cat 2>/dev/null || echo "  لاگی نیست"
+  line
+
+  printf '%sتنظیمات (بدون نمایش رمزها)%s\n' "$C_BLD" "$C_RESET"
+  if [ -f "$CONFIG_DIR/env" ]; then
+    grep -vE '^(APP_SECRET|DATABASE_URL)=' "$CONFIG_DIR/env" || true
+    grep -q '^APP_SECRET=' "$CONFIG_DIR/env" && echo "APP_SECRET=<مخفی، $(grep -m1 '^APP_SECRET=' "$CONFIG_DIR/env" | wc -c) بایت>"
+    grep -m1 '^DATABASE_URL=' "$CONFIG_DIR/env" | sed -E 's#(://[^:]+:)[^@]*@#\1***@#' || true
+  else
+    echo "  فایل تنظیمات نیست: $CONFIG_DIR/env"
+  fi
+  line
+  printf '\nاین خروجی را برای پشتیبانی بفرست.\n\n'
+  exit 0
+fi
 
 # ---------------------------------------------------------------
 #  حالت ویژه: تعیین رمز عبور مدیر کل
@@ -682,6 +740,10 @@ SERVICE_FILE="/etc/systemd/system/${APP}.service"
 run tee "$SERVICE_FILE" >/dev/null <<EOF
 [Unit]
 Description=OmegaForm — آزمون آنلاین
+# هرگز به‌خاطر چند شکست پشت‌سرهم تسلیم نشو: اگر دیتابیس دیر بالا بیاید
+# یا مهاجرت لحظه‌ای قفل باشد، سرویس باید خودش دوباره تلاش کند، نه اینکه
+# برای همیشه «failed» بماند و سایت از دسترس خارج شود.
+StartLimitIntervalSec=0
 Documentation=https://github.com/${GITHUB_REPO}
 After=network-online.target postgresql.service
 Wants=network-online.target
@@ -695,7 +757,7 @@ Environment=GOMEMLIMIT=1GiB
 WorkingDirectory=${DATA_DIR}
 ExecStart=${DIRECTORY}/${APP}
 Restart=always
-RestartSec=1
+RestartSec=2
 TimeoutStopSec=25
 
 # سخت‌سازی
