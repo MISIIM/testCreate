@@ -13,7 +13,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"math/big"
 	"net/http"
@@ -912,5 +911,3 @@ func nullIP(ip string) any {
 	}
 	return ip
 }
-
-var _ = fmt.Sprintf

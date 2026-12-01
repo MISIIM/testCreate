@@ -20,8 +20,12 @@
             <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/>
           </svg>
         </button>
+        {{if .User}}
+        <a href="/app" class="btn btn-primary">میزکار من</a>
+        {{else}}
         <a href="/login" class="btn btn-ghost">ورود</a>
-        <a href="/signup" class="btn btn-primary">شروع رایگان</a>
+        <a href="/login" class="btn btn-primary">شروع رایگان</a>
+        {{end}}
       </div>
     </nav>
   </div>
