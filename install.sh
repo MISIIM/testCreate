@@ -282,6 +282,35 @@ if [ "$SET_ADMIN_PASSWORD" = "1" ]; then
   PHONE="${ADMIN_PHONE:-$ENV_PHONE}"
 
   printf '\n%s  تعیین رمز مدیر کل%s\n\n' "$C_BLD" "$C_RESET"
+
+  # --- باینری نصب‌شده باید این پرچم را بشناسد ---
+  # اگر از نسخه قدیمی باشد (مثلاً پیش از افزوده‌شدن -set-password)، اول از
+  # سورس بازسازی می‌شود؛ وگرنه با «flag provided but not defined» شکست مي‌خورد.
+  bin_supports() {
+    [ -x "$DIRECTORY/$APP" ] || return 1
+    "$DIRECTORY/$APP" -h 2>&1 | grep -q -- '-set-password'
+  }
+
+  if ! bin_supports; then
+    SRC="${SOURCE_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)}"
+    printf '  %s!%s باینری نصب‌شده قدیمی است؛ از سورس بازسازی می‌شود…\n' "$C_YEL" "$C_RESET"
+    [ -n "$SRC" ] && [ -f "$SRC/go.mod" ] || die "سورس پیدا نشد. مخزن را به‌روز کن: git pull"
+
+    if ! command -v go >/dev/null 2>&1; then
+      printf '  %s·%s نصب Go (یک‌بار)…\n' "$C_DIM" "$C_RESET"
+      apt-get install -y -qq golang-go >/dev/null 2>&1 || true
+    fi
+    command -v go >/dev/null 2>&1 || die "Go در دسترس نیست. اجرا کن: apt install golang-go"
+
+    VER="$(git -C "$SRC" describe --tags --always --dirty 2>/dev/null || echo dev)"
+    ( cd "$SRC" && go build -mod=vendor -trimpath \
+        -ldflags "-s -w -X main.version=${VER}" -o "${DIRECTORY}/.${APP}.new" ./cmd/server ) \
+      || die "بازسازی باینری ناموفق بود."
+    install -m 0755 "${DIRECTORY}/.${APP}.new" "$DIRECTORY/$APP"
+    rm -f "${DIRECTORY}/.${APP}.new"
+    printf '  %s✓%s باینری بازسازی شد (%s)\n' "$C_GRN" "$C_RESET" "$VER"
+  fi
+
   read -r -p "  شماره موبایل مدیر کل [${PHONE}]: " _in || true
   if [ -n "${_in:-}" ]; then PHONE="$_in"; fi
   if [ -z "$PHONE" ]; then die "شماره را وارد کن."; fi
@@ -304,13 +333,23 @@ if [ "$SET_ADMIN_PASSWORD" = "1" ]; then
     echo "SUPER_ADMIN_PHONE=${PHONE}" >> "$CONFIG_DIR/env"
   fi
 
-  (
-    set -a
-    # shellcheck disable=SC1090
-    . "$CONFIG_DIR/env"
-    set +a
-    printf '%s' "$PW" | "$DIRECTORY/$APP" -set-password "$PHONE"
-  )
+  # فایل env را source نمی‌کنیم: اگر مقدارها کوتیشن نداشته باشند و کاراکتر
+  # ویژه داشته باشند (مثل & در رشته اتصال)، source کردن کل فایل را می‌شکند.
+  env_val() {
+    grep -m1 "^$1=" "$CONFIG_DIR/env" 2>/dev/null | cut -d= -f2- \
+      | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//"
+  }
+
+  printf '%s' "$PW" | \
+    APP_ENV="$(env_val APP_ENV)" \
+    APP_ADDR="$(env_val APP_ADDR)" \
+    APP_SECRET="$(env_val APP_SECRET)" \
+    DATABASE_URL="$(env_val DATABASE_URL)" \
+    DB_SET_ROLE="$(env_val DB_SET_ROLE)" \
+    AUTO_ROLES="$(env_val AUTO_ROLES)" \
+    SUPER_ADMIN_PHONE="$(env_val SUPER_ADMIN_PHONE)" \
+    LOG_FORMAT=text \
+    "$DIRECTORY/$APP" -set-password "$PHONE"
 
   systemctl restart "$APP" 2>/dev/null || true
   printf '\n%s  ✓ آماده است%s\n  ورود: https://<دامنه>/login با شماره %s\n\n' \
@@ -509,7 +548,7 @@ if [ "$DRY_RUN" = "0" ] && [ -f "$ENV_FILE" ]; then
   # رمز واقعی دیتابیس را از فایل موجود برمی‌داریم تا رمز عوض نشود
   # تنظیمات موجود را بازنویسی نمی‌کنیم؛ فقط رمز دیتابیس هم‌گام می‌شود.
   if grep -q '^DATABASE_URL=' "$ENV_FILE"; then
-    sed -i "s|^DATABASE_URL=.*|DATABASE_URL=postgres://${DB_USER}:${DB_PASS}@127.0.0.1:5432/${DB_NAME}?sslmode=disable|" "$ENV_FILE"
+    sed -i "s|^DATABASE_URL=.*|DATABASE_URL=\"postgres://${DB_USER}:${DB_PASS}@127.0.0.1:5432/${DB_NAME}?sslmode=disable\"|" "$ENV_FILE"
   fi
   if ! grep -q '^DB_SET_ROLE=' "$ENV_FILE"; then
     echo "DB_SET_ROLE=exam_app" >> "$ENV_FILE"
@@ -552,8 +591,8 @@ else
 APP_ENV=production
 APP_ADDR=127.0.0.1:${PORT}
 APP_BASE_URL=${BASE_URL}
-APP_SECRET=${APP_SECRET}
-DATABASE_URL=postgres://${DB_USER}:${DB_PASS}@127.0.0.1:5432/${DB_NAME}?sslmode=disable
+APP_SECRET="${APP_SECRET}"
+DATABASE_URL="postgres://${DB_USER}:${DB_PASS}@127.0.0.1:5432/${DB_NAME}?sslmode=disable"
 
 # اپ با کاربر مالک وصل می‌شود تا مهاجرت‌ها را اجرا کند، ولی هر تراکنش را
 # به نقش محدود exam_app سوییچ می‌کند تا Row Level Security واقعاً اعمال شود.
