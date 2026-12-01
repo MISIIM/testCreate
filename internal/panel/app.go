@@ -34,6 +34,7 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, layout, page, title
 	w.Header().Set("Cache-Control", "no-store")
 	var b strings.Builder
 	err := a.R.RenderLayout(&b, layout, page, web.Page{
+		Theme: web.ThemeFor(r),
 		Title: title,
 		Desc:  desc,
 		Path:  r.URL.Path,

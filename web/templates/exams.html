@@ -47,9 +47,8 @@
 </div>
 {{else}}
 <div class="p-empty">
-  <div class="p-empty-icon">
-    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 5h6a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M9 3h6v4H9z"/><path d="M9 12h6M9 16h4"/></svg>
-  </div>
+  <img class="p-empty-img" src="{{asset "/static/img/empty-exams.png"}}"
+       alt="" width="200" height="179" loading="lazy" decoding="async">
   <h3>فهرست آزمون‌ها خالی است</h3>
   <p>با ساخت اولین آزمون شروع کن؛ سوال‌ها را بعداً هم می‌توانی اضافه کنی.</p>
   <a class="p-btn primary" href="/app/exams/new">ساخت آزمون</a>

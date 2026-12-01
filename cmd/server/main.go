@@ -461,6 +461,7 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 		w.Header().Set("Cache-Control", "no-store")
 		var b strings.Builder
 		if err := r.RenderLayout(&b, layout, page, web.Page{
+			Theme: web.ThemeFor(req),
 			Title: title, Path: req.URL.Path,
 			User: auth.From(req.Context()), CSRF: auth.CSRFFor(req), Data: data,
 		}); err != nil {
@@ -523,6 +524,7 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 			Canonical: cfg.BaseURL,
 			User:      auth.From(req.Context()),
 			CSRF:      auth.CSRFFor(req),
+			Theme:     web.ThemeFor(req),
 		})
 	})
 
@@ -532,6 +534,7 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 			Title: "صفحه پیدا نشد — OmegaForm",
 			Desc:  "صفحه مورد نظر وجود ندارد.",
 			Path:  req.URL.Path,
+			Theme: web.ThemeFor(req),
 		})
 	})
 

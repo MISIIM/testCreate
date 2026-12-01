@@ -28,6 +28,7 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, page, title, desc s
 	w.Header().Set("Cache-Control", "no-store")
 	var b strings.Builder
 	if err := a.R.RenderLayout(&b, "admin", page, web.Page{
+		Theme: web.ThemeFor(r),
 		Title: title, Desc: desc, Path: r.URL.Path,
 		User: auth.From(r.Context()), CSRF: auth.CSRFFor(r), Data: data,
 	}); err != nil {

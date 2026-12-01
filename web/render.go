@@ -23,6 +23,7 @@ type Page struct {
 	Flash     string
 	User      any
 	CSRF      string
+	Theme     string // "dark" یا "light" — از کوکی خوانده می‌شود
 }
 
 // assetVersion در انتهای URL دارایی‌های استاتیک می‌آید تا کش یک‌ساله مرورگر
@@ -140,6 +141,9 @@ func (r *Renderer) RenderLayout(w io.Writer, layout, page string, data Page) err
 	}
 	if data.Path == "" {
 		data.Path = "/"
+	}
+	if data.Theme != "dark" {
+		data.Theme = "light"
 	}
 	return t.ExecuteTemplate(w, layout, data)
 }

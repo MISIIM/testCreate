@@ -82,11 +82,23 @@
   <div class="p-card">
     <div class="p-card-head">
       <h2>شروع سریع</h2>
+      <span class="b b-gray">{{if $d.ExamsPublished}}۳ از ۳{{else if $d.ExamsTotal}}۲ از ۳{{else}}۱ از ۳{{end}}</span>
     </div>
-    <p style="color:var(--muted);font-size:.86rem;line-height:1.8;margin:0 0 1rem">
-      با سه قدم آزمون آماده می‌شود: آزمون بساز، سوال اضافه کن، منتشر کن.
-      لینک شرکت را برای شرکت‌کنندگان بفرست.
-    </p>
+    <div class="p-progress-line"><div class="p-progress-fill" style="width:{{if $d.ExamsPublished}}100{{else if $d.ExamsTotal}}66{{else}}33{{end}}%"></div></div>
+    <ol class="p-steps">
+      <li class="p-step {{if $d.ExamsTotal}}is-done{{end}}">
+        <span class="p-step-dot">{{if $d.ExamsTotal}}✓{{else}}۱{{end}}</span>
+        <span><strong>آزمون بساز</strong> — عنوان، مدت و بازه برگزاری.</span>
+      </li>
+      <li class="p-step {{if $d.ExamsTotal}}is-done{{end}}">
+        <span class="p-step-dot">{{if $d.ExamsTotal}}✓{{else}}۲{{end}}</span>
+        <span><strong>سوال اضافه کن</strong> — چهارگزینه‌ای یا تشریحی.</span>
+      </li>
+      <li class="p-step {{if $d.ExamsPublished}}is-done{{end}}">
+        <span class="p-step-dot">{{if $d.ExamsPublished}}✓{{else}}۳{{end}}</span>
+        <span><strong>منتشر کن</strong> — لینک شرکت را بفرست.</span>
+      </li>
+    </ol>
     {{if $d.CanCreate}}
     <a class="p-btn primary" href="/app/exams/new">ساخت آزمون جدید</a>
     {{else}}

@@ -2,17 +2,40 @@
 (function () {
   "use strict";
 
-  /* --- تم --- */
+  /* --- تم ---
+     تم در سه جا ذخیره می‌شود تا با جابه‌جایی بین صفحه‌ها برنگردد:
+     کوکی (سرور همان را در HTML می‌نویسد)، localStorage، و خود DOM.
+     شنونده روی document است تا اگر چند دکمه در صفحه باشد، هیچ‌کدام
+     دو بار ثبت نشود. */
   var root = document.documentElement;
-  var toggles = document.querySelectorAll("#themeToggle, [data-theme-toggle]");
-  Array.prototype.forEach.call(toggles, function (toggle) {
-    toggle.addEventListener("click", function () {
-      var next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
-      root.setAttribute("data-theme", next);
-      root.style.colorScheme = next;
-      try { localStorage.setItem("of-theme", next); } catch (e) {}
+
+  function syncThemeButtons(theme) {
+    var list = document.querySelectorAll("[data-theme-toggle], #themeToggle");
+    Array.prototype.forEach.call(list, function (b) {
+      b.setAttribute("aria-pressed", theme === "dark" ? "true" : "false");
+      b.setAttribute("title", theme === "dark" ? "حالت روشن" : "حالت تاریک");
     });
+  }
+
+  function applyTheme(next) {
+    root.setAttribute("data-theme", next);
+    root.style.colorScheme = next;
+    try { localStorage.setItem("of-theme", next); } catch (e) {}
+    try {
+      document.cookie = "of_theme=" + next + "; path=/; max-age=31536000; samesite=lax" +
+        (location.protocol === "https:" ? "; secure" : "");
+    } catch (e) {}
+    syncThemeButtons(next);
+  }
+
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest ? e.target.closest("[data-theme-toggle], #themeToggle") : null;
+    if (!btn) return;
+    e.preventDefault();
+    applyTheme(root.getAttribute("data-theme") === "dark" ? "light" : "dark");
   });
+
+  syncThemeButtons(root.getAttribute("data-theme") || "light");
 
   /* --- سایه هدر در اسکرول --- */
   var header = document.getElementById("siteHeader");

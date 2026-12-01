@@ -235,6 +235,10 @@ html[data-theme="dark"] .p-avatar { background: var(--brand-200); color: #fff; }
   cursor: pointer;
 }
 .p-theme:hover { background: var(--surface-2); color: var(--text); }
+.p-theme .i-sun { display: none; }
+html[data-theme="dark"] .p-theme .i-sun { display: grid; place-items: center; }
+html[data-theme="dark"] .p-theme .i-moon { display: none; }
+
 
 .p-ver {
   font-size: 11px;
@@ -389,6 +393,58 @@ html[data-theme="dark"] .p-stat-icon.is-violet { background: rgba(124, 58, 237, 
   font-variant-numeric: tabular-nums;
 }
 .p-stat-hint { font-size: 12px; color: var(--muted); line-height: 1.6; margin-top: auto; }
+
+/* ---------- چک‌لیست شروع سریع ---------- */
+.p-progress-line {
+  height: 6px;
+  border-radius: var(--r-full);
+  background: var(--bg-soft);
+  overflow: hidden;
+  margin: 0 0 var(--sp-4);
+}
+.p-progress-fill {
+  height: 100%;
+  border-radius: var(--r-full);
+  background: linear-gradient(90deg, var(--success), #34d399);
+  transition: width .45s var(--ease);
+}
+.p-steps {
+  list-style: none;
+  margin: 0 0 var(--sp-4);
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.p-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 13.5px;
+  line-height: 1.75;
+  color: var(--text-2);
+}
+.p-step strong { font-weight: 600; color: var(--text); }
+.p-step.is-done { color: var(--muted); }
+.p-step.is-done strong { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--border); }
+.p-step-dot {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  margin-top: 1px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+.p-step.is-done .p-step-dot {
+  background: var(--success);
+  border-color: var(--success);
+  color: #fff;
+}
 
 /* ---------- نشان ---------- */
 .b {
