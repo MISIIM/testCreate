@@ -7,52 +7,59 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"regexp"
 	"strconv"
+	"strings"
 	"time"
 )
 
 type Config struct {
-	Env             string // production | development
-	Addr            string // آدرس شنود، مثلاً 127.0.0.1:8080
-	DatabaseURL     string // postgres://...
-	DBSetRole       string // فقط برای توسعه: نقشی که هر تراکنش به آن سوییچ می‌کند
-	DBMaxOpen       int    // سقف اتصال pool
-	DBMaxIdle       int
-	Secret          []byte // کلید امضای کوکی‌ها و توکن شرکت‌کننده
-	BaseURL         string // برای لینک‌های مطلق (بازگشت از درگاه، ایمیل)
-	ReadTimeout     time.Duration
-	WriteTimeout    time.Duration
-	IdleTimeout     time.Duration
-	ShutdownGrace   time.Duration
-	TrustedProxies  bool   // اگر پشت Caddy است، X-Forwarded-* را باور کن
-	AutoRoles       bool   // ساخت خودکار نقش‌های دیتابیس هنگام شروع (فقط توسعه)
-	DBAdminRole     string // نقش BYPASSRLS برای پنل مدیر
-	SuperAdminPhone string // شماره‌ای که با ورودش نقش مدیر کل می‌گیرد
-	ExposeOTP       bool   // نمایش کد ورود در صفحه (فقط توسعه/بدون پیامک)
-	SMSEnabled      bool   // سرویس پیامک وصل است → ورود با کد فعال می‌شود
+	Env                string // production | development
+	Addr               string // آدرس شنود، مثلاً 127.0.0.1:8080
+	DatabaseURL        string // postgres://...
+	DBSetRole          string // فقط برای توسعه: نقشی که هر تراکنش به آن سوییچ می‌کند
+	DBMaxOpen          int    // سقف اتصال pool
+	DBMaxIdle          int
+	Secret             []byte // کلید امضای کوکی‌ها و توکن شرکت‌کننده
+	BaseURL            string // برای لینک‌های مطلق (بازگشت از درگاه، ایمیل)
+	ReadTimeout        time.Duration
+	WriteTimeout       time.Duration
+	IdleTimeout        time.Duration
+	ShutdownGrace      time.Duration
+	TrustedProxies     bool   // اگر پشت Caddy است، X-Forwarded-* را باور کن
+	AutoRoles          bool   // ساخت خودکار نقش‌های دیتابیس هنگام شروع (فقط توسعه)
+	DBAdminRole        string // نقش BYPASSRLS برای پنل مدیر
+	SuperAdminPhone    string // شماره‌ای که با ورودش نقش مدیر کل می‌گیرد (یکدست‌شده)
+	SuperAdminPhoneRaw string // همان مقدار، پیش از یکدست‌سازی (برای پیام خطا)
+	ExposeOTP          bool   // نمایش کد ورود در صفحه (فقط توسعه/بدون پیامک)
+	SMSEnabled         bool   // سرویس پیامک وصل است → ورود با کد فعال می‌شود
 }
 
 // Load تنظیمات را می‌سازد. اگر متغیر حیاتی نبود، خطای صریح می‌دهد.
 func Load() (*Config, error) {
 	c := &Config{
-		Env:             env("APP_ENV", "production"),
-		Addr:            env("APP_ADDR", "127.0.0.1:8080"),
-		DatabaseURL:     os.Getenv("DATABASE_URL"),
-		DBSetRole:       os.Getenv("DB_SET_ROLE"),
-		DBMaxOpen:       envInt("DB_MAX_OPEN", 12),
-		DBMaxIdle:       envInt("DB_MAX_IDLE", 4),
-		BaseURL:         env("APP_BASE_URL", "http://localhost:8080"),
-		ReadTimeout:     15 * time.Second,
-		WriteTimeout:    0, // صفر لازم است تا SSE کشته نشود؛ محافظتش با deadline هر نوشتن است
-		IdleTimeout:     120 * time.Second,
-		ShutdownGrace:   20 * time.Second,
-		TrustedProxies:  envBool("TRUST_PROXY", true),
-		AutoRoles:       envBool("AUTO_ROLES", true),
-		DBAdminRole:     env("DB_ADMIN_ROLE", "exam_admin"),
-		SuperAdminPhone: os.Getenv("SUPER_ADMIN_PHONE"),
-		ExposeOTP:       envBool("EXPOSE_OTP", false),
-		SMSEnabled:      envBool("SMS_ENABLED", false),
+		Env:                env("APP_ENV", "production"),
+		Addr:               env("APP_ADDR", "127.0.0.1:8080"),
+		DatabaseURL:        os.Getenv("DATABASE_URL"),
+		DBSetRole:          os.Getenv("DB_SET_ROLE"),
+		DBMaxOpen:          envInt("DB_MAX_OPEN", 12),
+		DBMaxIdle:          envInt("DB_MAX_IDLE", 4),
+		BaseURL:            env("APP_BASE_URL", "http://localhost:8080"),
+		ReadTimeout:        15 * time.Second,
+		WriteTimeout:       0, // صفر لازم است تا SSE کشته نشود؛ محافظتش با deadline هر نوشتن است
+		IdleTimeout:        120 * time.Second,
+		ShutdownGrace:      20 * time.Second,
+		TrustedProxies:     envBool("TRUST_PROXY", true),
+		AutoRoles:          envBool("AUTO_ROLES", true),
+		DBAdminRole:        env("DB_ADMIN_ROLE", "exam_admin"),
+		SuperAdminPhoneRaw: strings.TrimSpace(os.Getenv("SUPER_ADMIN_PHONE")),
+		ExposeOTP:          envBool("EXPOSE_OTP", false),
+		SMSEnabled:         envBool("SMS_ENABLED", false),
 	}
+
+	// شماره مدیر کل با همان قاعده‌ای یکدست می‌شود که ورودی فرم ورود؛ وگرنه
+	// «+98912…» یا «0912… » در فایل env هرگز با شماره کاربر برابر نمی‌شود.
+	c.SuperAdminPhone = normalizeMobile(c.SuperAdminPhoneRaw)
 
 	if c.DatabaseURL == "" {
 		return nil, fmt.Errorf("config: DATABASE_URL الزامی است")
@@ -105,3 +112,31 @@ func envBool(k string, def bool) bool {
 	}
 	return def
 }
+
+var (
+	nonDigits = regexp.MustCompile(`[^0-9]`)
+	mobileRe  = regexp.MustCompile(`^09[1-9][0-9]{8}$`)
+)
+
+// normalizeMobile ارقام فارسی را به لاتین برمی‌گرداند و پیش‌شماره‌های
+// 0098/98/+98 و قالب ۹ رقمی بدون صفر را به شکل استاندارد 09xxxxxxxxx درمی‌آورد.
+func normalizeMobile(in string) string {
+	in = strings.NewReplacer(
+		"۰", "0", "۱", "1", "۲", "2", "۳", "3", "۴", "4",
+		"۵", "5", "۶", "6", "۷", "7", "۸", "8", "۹", "9",
+	).Replace(in)
+	in = nonDigits.ReplaceAllString(in, "")
+	switch {
+	case strings.HasPrefix(in, "0098"):
+		in = "0" + in[4:]
+	case strings.HasPrefix(in, "98") && len(in) == 12:
+		in = "0" + in[2:]
+	case strings.HasPrefix(in, "9") && len(in) == 10:
+		in = "0" + in
+	}
+	return in
+}
+
+// ValidMobile شماره موبایل ایران را می‌سنجد: ۱۱ رقم، با 09 شروع شود و رقم
+// سوم صفر نباشد (۰۹۰… شماره موبایل نیست).
+func ValidMobile(m string) bool { return mobileRe.MatchString(m) }

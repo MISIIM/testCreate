@@ -117,5 +117,5 @@ sudo bash install.sh --set-admin-password
 
 ```bash
 read -r -s -p "رمز جدید: " P; echo
-printf '%s' "$P" | ( set -a; . /etc/omegaform/env; set +a; /opt/omegaform/omegaform -set-password 0915786514 )
+printf '%s' "$P" | ( set -a; . /etc/omegaform/env; set +a; /opt/omegaform/omegaform -set-password 09121234567 )
 ```

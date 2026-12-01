@@ -58,6 +58,23 @@ ok()   { printf "  %s✓%s %s\n" "$C_GRN" "$C_RESET" "$*"; }
 warn() { printf "  %s!%s %s\n" "$C_YEL" "$C_RESET" "$*"; }
 die()  { printf "\n%s✗ %s%s\n\n" "$C_RED" "$*" "$C_RESET" >&2; exit 1; }
 
+# یکدست‌سازی شماره موبایل: ارقام فارسی، فاصله/خط تیره و پیش‌شماره‌های
+# +98، 0098، 98 و قالب ۹ رقمی بدون صفر را به شکل 09xxxxxxxxx درمی‌آورد.
+norm_phone() {
+  printf '%s' "${1:-}" |
+    sed -e 's/۰/0/g; s/۱/1/g; s/۲/2/g; s/۳/3/g; s/۴/4/g' \
+        -e 's/۵/5/g; s/۶/6/g; s/۷/7/g; s/۸/8/g; s/۹/9/g' \
+        -e 's/[^0-9]//g' |
+    awk '{ p=$0
+           if (substr(p,1,4)=="0098") p = "0" substr(p,5)
+           else if (substr(p,1,2)=="98" && length(p)==12) p = "0" substr(p,3)
+           else if (substr(p,1,1)=="9" && length(p)==10) p = "0" p
+           print p }'
+}
+
+# شماره موبایل ایران: ۱۱ رقم، با 09 شروع و رقم سوم غیر صفر.
+valid_phone() { printf '%s' "${1:-}" | grep -qE '^09[1-9][0-9]{8}$'; }
+
 # run: اجرای دستور با پشتیبانی از --dry-run
 run() {
   if [ "$DRY_RUN" = "1" ]; then
@@ -273,6 +290,17 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+# شماره مدیر کل پیش از هر تغییری بررسی می‌شود تا مقدار خراب در env نوشته نشود.
+if [ -n "$ADMIN_PHONE" ]; then
+  RAW_PHONE="$ADMIN_PHONE"
+  ADMIN_PHONE="$(norm_phone "$RAW_PHONE")"
+  if ! valid_phone "$ADMIN_PHONE"; then
+    die "شماره مدیر کل نامعتبر است: «${RAW_PHONE}»
+   باید ۱۱ رقم و به شکل 09xxxxxxxxx باشد (مثال: 09121234567)."
+  fi
+  [ "$ADMIN_PHONE" != "$RAW_PHONE" ] && warn "شماره یکدست شد: ${RAW_PHONE} → ${ADMIN_PHONE}"
+fi
+
 # ---------------------------------------------------------------
 #  حالت ویژه: گزارش وضعیت (بدون تغییر چیزی)
 # ---------------------------------------------------------------
@@ -296,9 +324,38 @@ if [ "$STATUS" = "1" ]; then
   CODE="$(curl -s -o /dev/null -m 3 -w '%{http_code}' "http://127.0.0.1:${PORT}/healthz" 2>/dev/null || true)"
   printf '  http://127.0.0.1:%s/healthz → %s\n' "$PORT" "${CODE:-بی‌پاسخ}"
   if [ -f "$CONFIG_DIR/env" ]; then
-    D="$(grep -m1 '^APP_BASE_URL=' "$CONFIG_DIR/env" 2>/dev/null | cut -d= -f2- | tr -d '"')"
-    [ -n "$D" ] && printf '  %s → %s\n' "$D" \
-      "$(curl -s -o /dev/null -m 8 -w '%{http_code}' "$D" 2>/dev/null || echo بی‌پاسخ)"
+    D="$(grep -m1 '^APP_BASE_URL=' "$CONFIG_DIR/env" 2>/dev/null | cut -d= -f2- | tr -d '"' || true)"
+    if [ -n "$D" ]; then
+      printf '  %s → %s\n' "$D" \
+        "$(curl -s -o /dev/null -m 8 -w '%{http_code}' "$D" 2>/dev/null || echo بی‌پاسخ)"
+    fi
+  fi
+  line
+
+  printf '%sمدیر کل (دسترسی /admin)%s\n' "$C_BLD" "$C_RESET"
+  if [ -f "$CONFIG_DIR/env" ]; then
+    SP="$(grep -m1 '^SUPER_ADMIN_PHONE=' "$CONFIG_DIR/env" 2>/dev/null | cut -d= -f2- || true)"
+    SP="$(norm_phone "$SP")"
+    if [ -z "$SP" ]; then
+      echo "  تعیین نشده — بده: sudo bash install.sh --admin-phone 09xxxxxxxxx"
+    elif valid_phone "$SP"; then
+      echo "  ✓ ${SP}"
+    else
+      echo "  ✗ «${SP}» شماره موبایل معتبر نیست (۱۱ رقم و به شکل 09xxxxxxxxx لازم است)"
+      echo "    با این مقدار هیچ‌کس نقش مدیر کل نمی‌گیرد و /admin «دسترسی ندارید» می‌دهد."
+      echo "    رفع: sudo bash install.sh --admin-phone 09xxxxxxxxx"
+      echo "    یا:  sudo sed -i 's|^SUPER_ADMIN_PHONE=.*|SUPER_ADMIN_PHONE=09xxxxxxxxx|' /etc/omegaform/env && sudo systemctl restart $APP"
+    fi
+  else
+    echo "  فایل تنظیمات نیست: $CONFIG_DIR/env"
+  fi
+  line
+
+  printf '%sنسخه نصب‌شده%s\n' "$C_BLD" "$C_RESET"
+  if [ -x "$DIRECTORY/$APP" ]; then
+    echo "  $("$DIRECTORY/$APP" -version 2>/dev/null || echo ناشناخته)"
+  else
+    echo "  باینری نیست: $DIRECTORY/$APP"
   fi
   line
 
@@ -383,9 +440,20 @@ if [ "$SET_ADMIN_PASSWORD" = "1" ]; then
     printf '  %s✓%s باینری بازسازی شد (%s)\n' "$C_GRN" "$C_RESET" "$VER"
   fi
 
-  read -r -p "  شماره موبایل مدیر کل [${PHONE}]: " _in || true
-  if [ -n "${_in:-}" ]; then PHONE="$_in"; fi
-  if [ -z "$PHONE" ]; then die "شماره را وارد کن."; fi
+  PHONE="$(norm_phone "$PHONE")"
+  while :; do
+    if [ -n "${PHONE_TYPED:-0}" ] && [ "$PHONE_TYPED" = "1" ]; then
+      read -r -p "  شماره موبایل مدیر کل: " _in || true
+    else
+      read -r -p "  شماره موبایل مدیر کل [${PHONE}]: " _in || true
+    fi
+    if [ -n "${_in:-}" ]; then PHONE="$(norm_phone "$_in")"; fi
+    if [ -z "$PHONE" ]; then die "شماره را وارد کن."; fi
+    if valid_phone "$PHONE"; then break; fi
+    printf '  %s✗ شماره نامعتبر: «%s» — باید ۱۱ رقم و به شکل 09xxxxxxxxx باشد (مثال: 09121234567)%s\n' \
+      "$C_RED" "$PHONE" "$C_RESET" >&2
+    PHONE_TYPED=1
+  done
 
   read -r -s -p "  رمز جدید (حداقل ۸ کاراکتر): " PW || true
   echo

@@ -342,12 +342,16 @@ func NormalizeMobile(in string) string {
 	return in
 }
 
+// validMobileRe شماره موبایل ایران: ۱۱ رقم، با 09 شروع و رقم سوم غیر صفر
+// (۰۹۰۱… و ۰۹۹۹… در واقع شماره موبایل نیستند و قبلاً پذیرفته می‌شدند).
+var validMobileRe = regexp.MustCompile(`^09[1-9][0-9]{8}$`)
+
 // ValidMobile شماره موبایل ایران را می‌سنجد.
 func ValidMobile(m string) bool {
 	if len(m) != 11 || !strings.HasPrefix(m, "09") {
 		return false
 	}
-	return regexp.MustCompile(`^09[0-9]{9}$`).MatchString(m)
+	return validMobileRe.MatchString(m)
 }
 
 // allow محدودکننده نرخ ساده و درون‌حافظه‌ای است.

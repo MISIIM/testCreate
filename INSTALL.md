@@ -168,9 +168,20 @@ sudo bash install.sh --set-admin-password
 شماره و رمز جدید را می‌پرسد، حساب را می‌سازد (یا رمز را عوض می‌کند)، نقش
 `super_admin` می‌دهد و سرویس را ری‌استارت می‌کند.
 
+قالب شماره **الزامی** است: ۱۱ رقم و به شکل `09xxxxxxxxx` (رقم سوم صفر نباشد).
+قالب‌های `+98…`، `0098…`، ارقام فارسی و شماره بدون صفر ابتدایی خودکار یکدست
+می‌شوند، ولی شماره‌ای مثل `0901…` یا ۱۰ رقمی رد می‌شود. بررسی وضعیت:
+
+```bash
+sudo bash install.sh --status     # بخش «مدیر کل (دسترسی /admin)»
+```
+
+اگر این بخش `✗` بدهد، با همان شماره هیچ‌کس نقش مدیر کل نمی‌گیرد و `/admin`
+«دسترسی ندارید» می‌دهد.
+
 معادل دستی:
 
 ```bash
 read -r -s -p "رمز جدید: " P; echo
-printf '%s' "$P" | ( set -a; . /etc/omegaform/env; set +a; /opt/omegaform/omegaform -set-password 0915786514 )
+printf '%s' "$P" | ( set -a; . /etc/omegaform/env; set +a; /opt/omegaform/omegaform -set-password 09121234567 )
 ```

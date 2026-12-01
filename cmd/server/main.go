@@ -53,10 +53,34 @@ func main() {
 		}
 		return
 	}
+	// هشدار درباره شماره مدیر کل، پیش از هر کاری: اگر قالب شماره غلط باشد،
+	// هیچ کاربری با آن شماره نقش مدیر کل نمی‌گیرد و کاربر فقط «دسترسی ندارید»
+	// می‌بیند؛ پس بهتر است همین‌جا و با دستور رفع گفته شود.
+	warnSuperPhone(log)
+
 	if err := run(log, *migrateOnly); err != nil {
 		log.Error("شروع ناموفق", "err", err)
 		os.Exit(1)
 	}
+}
+
+// warnSuperPhone قالب SUPER_ADMIN_PHONE را بررسی و نتیجه را اعلام می‌کند.
+func warnSuperPhone(log *slog.Logger) {
+	cfg, err := config.Load()
+	if err != nil || cfg.SuperAdminPhone == "" {
+		return
+	}
+	if config.ValidMobile(cfg.SuperAdminPhone) {
+		if cfg.SuperAdminPhone != cfg.SuperAdminPhoneRaw {
+			log.Info("شماره مدیر کل یکدست شد", "env", cfg.SuperAdminPhoneRaw, "استفاده‌شده", cfg.SuperAdminPhone)
+		}
+		log.Info("مدیر کل", "mobile", cfg.SuperAdminPhone)
+		return
+	}
+	log.Warn("SUPER_ADMIN_PHONE معتبر نیست؛ با این مقدار هیچ‌کس نقش مدیر کل نمی‌گیرد",
+		"مقدار", cfg.SuperAdminPhoneRaw,
+		"قالب_درست", "09xxxxxxxxx — ۱۱ رقم، با 09 شروع شود",
+		"رفع", "sudo sed -i 's|^SUPER_ADMIN_PHONE=.*|SUPER_ADMIN_PHONE=09xxxxxxxxx|' /etc/omegaform/env && sudo systemctl restart omegaform")
 }
 
 // setPassword رمز عبور یک شماره را تعیین می‌کند. اگر حساب نباشد، به‌عنوان
