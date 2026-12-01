@@ -40,6 +40,7 @@ APT_BROKEN=0
 NO_FIREWALL=0
 BIN_SRC=""
 SET_ADMIN_PASSWORD=0
+FORCE_PASSWORD=0
 STATUS=0
 
 C_RESET=$'\033[0m'; C_DIM=$'\033[2m'; C_RED=$'\033[31m'
@@ -72,8 +73,8 @@ norm_phone() {
            print p }'
 }
 
-# شماره موبایل ایران: ۱۱ رقم، با 09 شروع و رقم سوم غیر صفر.
-valid_phone() { printf '%s' "${1:-}" | grep -qE '^09[1-9][0-9]{8}$'; }
+# شماره موبایل ایران: ۱۱ رقم که با 09 شروع شود.
+valid_phone() { printf '%s' "${1:-}" | grep -qE '^09[0-9]{9}$'; }
 
 # run: اجرای دستور با پشتیبانی از --dry-run
 run() {
@@ -256,7 +257,8 @@ ${C_BLD}OmegaForm installer${C_RESET}
   --no-caddy         بدون نصب/تنظیم Caddy
   --doctor           عیب‌یابی و تعمیر خودکار نصب موجود
   --status           نمایش وضعیت سرویس و آخرین خطاها (برای عیب‌یابی) و خروج
-  --set-admin-password  تعیین/تغییر رمز عبور مدیر کل و خروج
+  --set-admin-password  تعیین رمز مدیر کل (اگر رمز دارد، دست‌نخورده می‌ماند) و خروج
+  --force            همراه --set-admin-password: رمز را حتی اگر وجود دارد عوض کن
   --no-firewall      تنظیم فایروال انجام نشود
   --verbose          نمایش کامل دستورات (برای عیب‌یابی)
   --dry-run          فقط نمایش دستورات، بدون اجرا
@@ -284,6 +286,7 @@ while [ $# -gt 0 ]; do
     --verbose)  set -x; shift ;;
     --no-firewall) NO_FIREWALL=1; shift ;;
     --set-admin-password) SET_ADMIN_PASSWORD=1; shift ;;
+    --force)    FORCE_PASSWORD=1; shift ;;
     --status)   STATUS=1; shift ;;
     -h|--help)  usage; exit 0 ;;
     *) die "گزینه ناشناخته: $1" ;;
@@ -415,12 +418,12 @@ if [ "$SET_ADMIN_PASSWORD" = "1" ]; then
   # --- باینری نصب‌شده باید این پرچم را بشناسد ---
   # اگر از نسخه قدیمی باشد (مثلاً پیش از افزوده‌شدن -set-password)، اول از
   # سورس بازسازی می‌شود؛ وگرنه با «flag provided but not defined» شکست مي‌خورد.
-  bin_supports() {
+  bin_supports_flag() {
     [ -x "$DIRECTORY/$APP" ] || return 1
-    "$DIRECTORY/$APP" -h 2>&1 | grep -q -- '-set-password'
+    "$DIRECTORY/$APP" -h 2>&1 | grep -q -- "$1"
   }
 
-  if ! bin_supports; then
+  if ! bin_supports_flag '-set-password'; then
     SRC="${SOURCE_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)}"
     printf '  %s!%s باینری نصب‌شده قدیمی است؛ از سورس بازسازی می‌شود…\n' "$C_YEL" "$C_RESET"
     [ -n "$SRC" ] && [ -f "$SRC/go.mod" ] || die "سورس پیدا نشد. مخزن را به‌روز کن: git pull"
@@ -440,20 +443,66 @@ if [ "$SET_ADMIN_PASSWORD" = "1" ]; then
     printf '  %s✓%s باینری بازسازی شد (%s)\n' "$C_GRN" "$C_RESET" "$VER"
   fi
 
+  # فایل env را source نمی‌کنیم: اگر مقدارها کوتیشن نداشته باشند و کاراکتر
+  # ویژه داشته باشند (مثل & در رشته اتصال)، source کردن کل فایل را می‌شکند.
+  env_val() {
+    grep -m1 "^$1=" "$CONFIG_DIR/env" 2>/dev/null | cut -d= -f2- \
+      | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//"
+  }
+
+  # اجرای باینری با همان تنظیمات سرویس (برای -has-password / -set-password)
+  run_admin_cmd() {
+    APP_ENV="$(env_val APP_ENV)" \
+    APP_ADDR="$(env_val APP_ADDR)" \
+    APP_SECRET="$(env_val APP_SECRET)" \
+    DATABASE_URL="$(env_val DATABASE_URL)" \
+    DB_SET_ROLE="$(env_val DB_SET_ROLE)" \
+    AUTO_ROLES="$(env_val AUTO_ROLES)" \
+    SUPER_ADMIN_PHONE="$(env_val SUPER_ADMIN_PHONE)" \
+    LOG_FORMAT=text \
+    "$DIRECTORY/$APP" "$@"
+  }
+
   PHONE="$(norm_phone "$PHONE")"
-  while :; do
-    if [ -n "${PHONE_TYPED:-0}" ] && [ "$PHONE_TYPED" = "1" ]; then
-      read -r -p "  شماره موبایل مدیر کل: " _in || true
-    else
-      read -r -p "  شماره موبایل مدیر کل [${PHONE}]: " _in || true
+  if [ -z "$PHONE" ] || ! valid_phone "$PHONE"; then
+    PHONE_TYPED=0
+    while :; do
+      if [ "$PHONE_TYPED" = "1" ] || [ -z "$PHONE" ]; then
+        read -r -p "  شماره موبایل مدیر کل: " _in || true
+      else
+        read -r -p "  شماره موبایل مدیر کل [${PHONE}]: " _in || true
+      fi
+      if [ -n "${_in:-}" ]; then PHONE="$(norm_phone "$_in")"; fi
+      if [ -z "$PHONE" ]; then die "شماره را وارد کن."; fi
+      if valid_phone "$PHONE"; then break; fi
+      printf '  %s✗ شماره نامعتبر: «%s» — باید ۱۱ رقم و با 09 شروع شود (مثال: 09121234567)%s\n' \
+        "$C_RED" "$PHONE" "$C_RESET" >&2
+      PHONE_TYPED=1
+    done
+  fi
+
+  # شماره در فایل تنظیمات ثبت می‌شود تا با ورود همان شماره پنل مدیر باز شود.
+  if grep -q '^SUPER_ADMIN_PHONE=' "$CONFIG_DIR/env"; then
+    sed -i "s|^SUPER_ADMIN_PHONE=.*|SUPER_ADMIN_PHONE=${PHONE}|" "$CONFIG_DIR/env"
+  else
+    echo "SUPER_ADMIN_PHONE=${PHONE}" >> "$CONFIG_DIR/env"
+  fi
+
+  # اگر این شماره از قبل رمز دارد، دیگر پرسیده نمی‌شود؛ همان رمز می‌ماند و
+  # فقط نقش مدیر کل تأیید می‌شود. برای تغییر عمدی رمز: --force
+  if [ "$FORCE_PASSWORD" != "1" ] && bin_supports_flag '-has-password'; then
+    HAS_PW="$(run_admin_cmd -has-password "$PHONE" 2>/dev/null | tr -d '[:space:]' || true)"
+    if [ "${HAS_PW:-}" = "yes" ]; then
+      ok "شماره ${PHONE} از قبل رمز عبور دارد؛ همان رمز حفظ می‌شود."
+      run_admin_cmd -ensure-admin "$PHONE" || die "تأیید نقش مدیر کل ناموفق بود."
+      systemctl restart "$APP" 2>/dev/null || true
+      printf '\n%s  ✓ آماده است%s\n  ورود: /login با شماره %s و همان رمز قبلی\n' \
+        "$C_GRN" "$C_RESET" "$PHONE"
+      printf '  برای تغییر رمز: %ssudo bash install.sh --set-admin-password --force%s\n\n' \
+        "$C_DIM" "$C_RESET"
+      exit 0
     fi
-    if [ -n "${_in:-}" ]; then PHONE="$(norm_phone "$_in")"; fi
-    if [ -z "$PHONE" ]; then die "شماره را وارد کن."; fi
-    if valid_phone "$PHONE"; then break; fi
-    printf '  %s✗ شماره نامعتبر: «%s» — باید ۱۱ رقم و به شکل 09xxxxxxxxx باشد (مثال: 09121234567)%s\n' \
-      "$C_RED" "$PHONE" "$C_RESET" >&2
-    PHONE_TYPED=1
-  done
+  fi
 
   read -r -s -p "  رمز جدید (حداقل ۸ کاراکتر): " PW || true
   echo
@@ -466,30 +515,10 @@ if [ "$SET_ADMIN_PASSWORD" = "1" ]; then
     die "رمز باید حداقل ۸ کاراکتر باشد."
   fi
 
-  # شماره در فایل تنظیمات ثبت می‌شود تا با ورود همان شماره پنل مدیر باز شود.
-  if grep -q '^SUPER_ADMIN_PHONE=' "$CONFIG_DIR/env"; then
-    sed -i "s|^SUPER_ADMIN_PHONE=.*|SUPER_ADMIN_PHONE=${PHONE}|" "$CONFIG_DIR/env"
-  else
-    echo "SUPER_ADMIN_PHONE=${PHONE}" >> "$CONFIG_DIR/env"
-  fi
-
-  # فایل env را source نمی‌کنیم: اگر مقدارها کوتیشن نداشته باشند و کاراکتر
-  # ویژه داشته باشند (مثل & در رشته اتصال)، source کردن کل فایل را می‌شکند.
-  env_val() {
-    grep -m1 "^$1=" "$CONFIG_DIR/env" 2>/dev/null | cut -d= -f2- \
-      | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//"
-  }
-
-  printf '%s' "$PW" | \
-    APP_ENV="$(env_val APP_ENV)" \
-    APP_ADDR="$(env_val APP_ADDR)" \
-    APP_SECRET="$(env_val APP_SECRET)" \
-    DATABASE_URL="$(env_val DATABASE_URL)" \
-    DB_SET_ROLE="$(env_val DB_SET_ROLE)" \
-    AUTO_ROLES="$(env_val AUTO_ROLES)" \
-    SUPER_ADMIN_PHONE="$(env_val SUPER_ADMIN_PHONE)" \
-    LOG_FORMAT=text \
-    "$DIRECTORY/$APP" -set-password "$PHONE"
+  # رمز از طریق متغیر محیطی به برنامه داده می‌شود تا در فهرست پردازه‌ها دیده نشود
+  # و برنامهٔ مقصد لازم نباشد از stdin بخواند.
+  OMEGAFORM_NEW_PASSWORD="$PW" run_admin_cmd -set-password "$PHONE"
+  unset OMEGAFORM_NEW_PASSWORD
 
   systemctl restart "$APP" 2>/dev/null || true
   printf '\n%s  ✓ آماده است%s\n  ورود: https://<دامنه>/login با شماره %s\n\n' \

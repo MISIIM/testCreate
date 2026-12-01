@@ -107,7 +107,8 @@ go run ./cmd/server
 
 ```bash
 cd ~/testCreate
-sudo bash install.sh --set-admin-password
+sudo bash install.sh --set-admin-password          # اگر رمز وجود دارد، دست نمی‌خورد
+sudo bash install.sh --set-admin-password --force  # تغییر عمدی رمز
 ```
 
 شماره و رمز جدید را می‌پرسد، حساب را می‌سازد (یا رمز را عوض می‌کند)، نقش

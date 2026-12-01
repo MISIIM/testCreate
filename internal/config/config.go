@@ -115,7 +115,7 @@ func envBool(k string, def bool) bool {
 
 var (
 	nonDigits = regexp.MustCompile(`[^0-9]`)
-	mobileRe  = regexp.MustCompile(`^09[1-9][0-9]{8}$`)
+	mobileRe  = regexp.MustCompile(`^09[0-9]{9}$`)
 )
 
 // normalizeMobile ارقام فارسی را به لاتین برمی‌گرداند و پیش‌شماره‌های
@@ -137,6 +137,5 @@ func normalizeMobile(in string) string {
 	return in
 }
 
-// ValidMobile شماره موبایل ایران را می‌سنجد: ۱۱ رقم، با 09 شروع شود و رقم
-// سوم صفر نباشد (۰۹۰… شماره موبایل نیست).
+// ValidMobile شماره موبایل ایران را می‌سنجد: ۱۱ رقم و با 09 شروع شود.
 func ValidMobile(m string) bool { return mobileRe.MatchString(m) }

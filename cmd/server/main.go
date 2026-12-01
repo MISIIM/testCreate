@@ -36,6 +36,8 @@ func main() {
 	showVersion := flag.Bool("version", false, "نمایش نسخه")
 	migrateOnly := flag.Bool("migrate", false, "فقط اجرای مهاجرت‌ها و خروج")
 	setPw := flag.String("set-password", "", "تعیین رمز عبور برای این شماره موبایل و خروج")
+	hasPw := flag.String("has-password", "", "بررسی وجود رمز عبور برای این شماره (خروجی: yes|no) و خروج")
+	ensureAdm := flag.String("ensure-admin", "", "تأیید نقش مدیر کل برای این شماره بدون تغییر رمز و خروج")
 	flag.Parse()
 
 	if *showVersion {
@@ -48,6 +50,28 @@ func main() {
 	if *setPw != "" {
 		if err := setPassword(log, *setPw); err != nil {
 			log.Error("تعیین رمز ناموفق", "err", err)
+			fmt.Fprintln(os.Stderr, "خطا:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	// این دو حالت برای نصب‌کننده‌اند: قبل از پرسیدن رمز، ببینیم از قبل دارد یا نه.
+	if *hasPw != "" {
+		yes, err := hasPassword(log, *hasPw)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "خطا:", err)
+			os.Exit(2)
+		}
+		if yes {
+			fmt.Println("yes")
+		} else {
+			fmt.Println("no")
+		}
+		return
+	}
+	if *ensureAdm != "" {
+		if err := ensureAdminRole(log, *ensureAdm); err != nil {
+			log.Error("تأیید نقش مدیر کل ناموفق", "err", err)
 			fmt.Fprintln(os.Stderr, "خطا:", err)
 			os.Exit(1)
 		}
@@ -81,6 +105,102 @@ func warnSuperPhone(log *slog.Logger) {
 		"مقدار", cfg.SuperAdminPhoneRaw,
 		"قالب_درست", "09xxxxxxxxx — ۱۱ رقم، با 09 شروع شود",
 		"رفع", "sudo sed -i 's|^SUPER_ADMIN_PHONE=.*|SUPER_ADMIN_PHONE=09xxxxxxxxx|' /etc/omegaform/env && sudo systemctl restart omegaform")
+}
+
+// adminMobile شماره را یکدست و معتبر می‌کند.
+func adminMobile(raw string) (string, error) {
+	mobile := auth.NormalizeMobile(raw)
+	if !auth.ValidMobile(mobile) {
+		return "", fmt.Errorf("شماره موبایل معتبر نیست: %q (باید ۱۱ رقم و با 09 شروع شود)", raw)
+	}
+	return mobile, nil
+}
+
+// openAdminDB اتصال دیتابیس را با همان تنظیمات سرویس باز می‌کند.
+func openAdminDB() (*db.DB, context.Context, context.CancelFunc, error) {
+	cfg, err := config.Load()
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	database, err := db.Open(cfg.DatabaseURL, cfg.DBMaxOpen, cfg.DBMaxIdle, cfg.DBSetRole)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	return database, ctx, cancel, nil
+}
+
+// hasPassword می‌گوید این شماره از قبل رمز دارد یا نه (بدون تغییر چیزی).
+// نصب‌کننده با این کار جلوی پرسیدن دوباره رمز در هر به‌روزرسانی را می‌گیرد.
+func hasPassword(log *slog.Logger, mobileRaw string) (bool, error) {
+	mobile, err := adminMobile(mobileRaw)
+	if err != nil {
+		return false, err
+	}
+	database, ctx, cancel, err := openAdminDB()
+	if err != nil {
+		return false, err
+	}
+	defer cancel()
+	defer database.Close()
+
+	var one int
+	err = database.InPlainTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx,
+			`SELECT 1 FROM users WHERE mobile = $1 AND deleted_at IS NULL
+			   AND password_hash IS NOT NULL AND password_hash <> ''`, mobile).Scan(&one)
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// ensureAdminRole نقش مدیر کل را برای شماره‌ای که از قبل رمز دارد تضمین می‌کند
+// و رمز فعلی را دست نمی‌زند؛ برای اجرای دوباره نصب پس از تغییر نسخه.
+func ensureAdminRole(log *slog.Logger, mobileRaw string) error {
+	mobile, err := adminMobile(mobileRaw)
+	if err != nil {
+		return err
+	}
+	database, ctx, cancel, err := openAdminDB()
+	if err != nil {
+		return err
+	}
+	defer cancel()
+	defer database.Close()
+
+	var uid int64
+	var hasPw bool
+	err = database.InPlainTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx,
+			`SELECT id, (password_hash IS NOT NULL AND password_hash <> '')
+			   FROM users WHERE mobile = $1 AND deleted_at IS NULL`, mobile).Scan(&uid, &hasPw)
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("حسابی با شماره %s نیست؛ اول با --set-admin-password --force رمز تعیین کن", mobile)
+	}
+	if err != nil {
+		return err
+	}
+	if !hasPw {
+		return fmt.Errorf("حساب %s رمز عبور ندارد؛ با --set-admin-password --force یک رمز تعیین کن", mobile)
+	}
+	err = database.InPlainTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		_, e := tx.ExecContext(ctx,
+			`UPDATE users SET role = 'super_admin', is_active = true,
+			        locked_until = NULL, failed_logins = 0
+			  WHERE id = $1`, uid)
+		return e
+	})
+	if err != nil {
+		return err
+	}
+	fmt.Printf("✓ نقش مدیر کل برای %s تأیید شد (رمز فعلی دست‌نخورده ماند)\n", mobile)
+	return nil
 }
 
 // setPassword رمز عبور یک شماره را تعیین می‌کند. اگر حساب نباشد، به‌عنوان
