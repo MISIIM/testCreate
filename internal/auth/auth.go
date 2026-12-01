@@ -170,6 +170,10 @@ func (s *Service) CSRF(next http.Handler) http.Handler {
 				MaxAge: 86400 * 30,
 			})
 		}
+		// توکن باید در همین درخواست هم در دسترس قالب باشد؛ در بازدید اول
+		// هنوز کوکی روی مرورگر نیست، پس خواندن از r.Cookie خالی برمی‌گشت.
+		r = r.WithContext(context.WithValue(r.Context(), csrfCtxKey{}, c.Value))
+
 		switch r.Method {
 		case http.MethodGet, http.MethodHead, http.MethodOptions:
 			next.ServeHTTP(w, r)
@@ -187,8 +191,15 @@ func (s *Service) CSRF(next http.Handler) http.Handler {
 	})
 }
 
+// csrfCtxKey کلید نگه‌داشتن توکن در context درخواست است.
+type csrfCtxKey struct{}
+
 // CSRFFor توکن CSRF فعلی درخواست را برمی‌گرداند (برای فیلد مخفی فرم‌ها).
+// اول از context می‌خواند تا در همان درخواستی که توکن تازه ساخته شده هم درست کار کند.
 func CSRFFor(r *http.Request) string {
+	if v, ok := r.Context().Value(csrfCtxKey{}).(string); ok && v != "" {
+		return v
+	}
 	if c, err := r.Cookie(csrfCookie); err == nil {
 		return c.Value
 	}
