@@ -44,9 +44,10 @@ $$ LANGUAGE sql STABLE;
 CREATE TABLE users (
     id            BIGSERIAL PRIMARY KEY,
     full_name     TEXT        NOT NULL,
-    email         TEXT        NOT NULL,
-    mobile        TEXT,
-    password_hash TEXT        NOT NULL,          -- argon2id
+    mobile        TEXT        NOT NULL,          -- هویت اصلی (OTP پیامکی)
+    mobile_verified_at TIMESTAMPTZ,
+    email         TEXT,                          -- اختیاری
+    password_hash TEXT,                          -- argon2id؛ NULL اگر ورود فقط با OTP باشد
     role          TEXT        NOT NULL DEFAULT 'customer'
                               CHECK (role IN ('super_admin', 'customer')),
     is_active     BOOLEAN     NOT NULL DEFAULT true,
@@ -60,7 +61,7 @@ CREATE TABLE users (
 -- یکتایی ایمیل/موبایل به‌صورت case-insensitive و فقط روی رکوردهای حذف‌نشده
 -- (در migration واقعی می‌توان از CITEXT استفاده کرد؛ اینجا با ایندکس تابعی.)
 CREATE UNIQUE INDEX uq_users_email  ON users (lower(email)) WHERE deleted_at IS NULL;
-CREATE UNIQUE INDEX uq_users_mobile ON users (mobile)       WHERE deleted_at IS NULL AND mobile IS NOT NULL;
+CREATE UNIQUE INDEX uq_users_mobile ON users (mobile)       WHERE deleted_at IS NULL;
 
 CREATE TABLE tenants (
     id             BIGSERIAL PRIMARY KEY,
@@ -68,12 +69,14 @@ CREATE TABLE tenants (
     slug           TEXT        NOT NULL UNIQUE,
     owner_user_id  BIGINT      REFERENCES users(id) ON DELETE SET NULL,
     status         TEXT        NOT NULL DEFAULT 'active'
-                               CHECK (status IN ('active', 'grace', 'read_only', 'suspended')),
-    -- سهمیه‌ها از پلن کپی می‌شوند تا تغییر پلن، سهمیه مشتری فعلی را عوض نکند
-    max_exams                   INT NOT NULL DEFAULT 0,
-    max_participants_per_exam   INT NOT NULL DEFAULT 0,
-    max_storage_mb              INT NOT NULL DEFAULT 0,
-    max_sse_connections         INT NOT NULL DEFAULT 5,
+                               CHECK (status IN ('active', 'read_only', 'suspended')),
+    -- منبع یگانه حقیقت: سهمیه‌ها فقط در plans هستند و از همین‌جا خوانده می‌شوند
+    plan_id            INT,
+    plan_expires_at    TIMESTAMPTZ,          -- NULL برای پلن رایگان
+    -- ردپای تریال (قطعی و تغییرناپذیر)
+    trial_used_at      TIMESTAMPTZ,          -- یک‌بار برای همیشه
+    trial_ends_at      TIMESTAMPTZ,
+    trial_exams_used   INT NOT NULL DEFAULT 0,
     created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
     deleted_at     TIMESTAMPTZ
@@ -90,20 +93,69 @@ CREATE TABLE tenant_members (
 -- ---------------------------------------------------------------------
 --  بخش ۳: پلن، اشتراک، تراکنش
 -- ---------------------------------------------------------------------
+-- مدل تجاری: رایگان همیشگی + آزمایشی ۱۴ روزه + اشتراکی (هر سه فقط ردیف در همین جدول)
 CREATE TABLE plans (
     id                          SERIAL PRIMARY KEY,
+    code                        TEXT    NOT NULL UNIQUE,   -- 'free', 'trial', 'basic', 'pro', 'annual'
     title                       TEXT    NOT NULL,
-    price_toman                 BIGINT  NOT NULL CHECK (price_toman >= 0),
+    kind                        TEXT    NOT NULL
+                                CHECK (kind IN ('free', 'trial', 'paid')),
+    price_toman                 BIGINT  NOT NULL DEFAULT 0 CHECK (price_toman >= 0),
     duration_days               INT     NOT NULL CHECK (duration_days > 0),
-    max_exams                   INT     NOT NULL DEFAULT 0,
+    -- قواعد لایه آزمایشی (فقط برای kind='trial' معنا دارد)
+    trial_days                  INT     CHECK (trial_days > 0),
+    trial_max_exams             INT     CHECK (trial_max_exams > 0),
+    -- سهمیه‌ها: «فعال هم‌زمان» نه کل تاریخچه
+    max_active_exams            INT     NOT NULL DEFAULT 0,
     max_participants_per_exam   INT     NOT NULL DEFAULT 0,
     max_storage_mb              INT     NOT NULL DEFAULT 0,
     max_sse_connections         INT     NOT NULL DEFAULT 5,
+    -- دروازه‌های بولی (جدا از سهمیه عددی)
+    can_export_results          BOOLEAN NOT NULL DEFAULT false,
+    can_see_analytics           BOOLEAN NOT NULL DEFAULT false,
+    can_use_live_monitor        BOOLEAN NOT NULL DEFAULT false,
+    can_white_label             BOOLEAN NOT NULL DEFAULT false,
+    can_send_sms                BOOLEAN NOT NULL DEFAULT false,
     features                    JSONB   NOT NULL DEFAULT '{}'::jsonb,
+    is_public                   BOOLEAN NOT NULL DEFAULT true,   -- در صفحه تعرفه نمایش داده شود
     is_active                   BOOLEAN NOT NULL DEFAULT true,
     created_at                  TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at                  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+INSERT INTO plans (code, title, kind, price_toman, duration_days,
+                   trial_days, trial_max_exams,
+                   max_active_exams, max_participants_per_exam, max_storage_mb,
+                   max_sse_connections,
+                   can_export_results, can_see_analytics, can_use_live_monitor,
+                   can_white_label, can_send_sms, is_public)
+VALUES
+  ('free',  'رایگان',    'free',  0,       36500, NULL, NULL, 1,  30,  50,  1, false, false, false, false, false, true),
+  ('trial', 'آزمایشی',   'trial', 0,       14,    14,   3,    10, 500, 1024, 5, true,  true,  true,  false, false, false),
+  ('basic', 'پایه',      'paid',  990000,  30,    NULL, NULL, 5,  300, 2048, 5, true,  true,  true,  false, false, true),
+  ('pro',   'حرفه‌ای',   'paid',  2490000, 30,    NULL, NULL, 20, 2000, 10240, 20, true, true, true, true,  true,  true);
+
+ALTER TABLE tenants
+    ADD CONSTRAINT fk_tenants_plan FOREIGN KEY (plan_id) REFERENCES plans(id);
+
+-- ردپای تریال بر پایه شماره موبایل: یک شماره = یک تریال، حتی اگر حساب حذف و بازساخته شود
+CREATE TABLE trial_grants (
+    phone_hash      BYTEA PRIMARY KEY,           -- SHA-256(number + server salt)
+    first_tenant_id BIGINT REFERENCES tenants(id) ON DELETE SET NULL,
+    granted_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- کدهای یک‌بارمصرف ورود (OTP)
+CREATE TABLE otp_codes (
+    phone_hash  BYTEA NOT NULL,
+    code_hash   BYTEA NOT NULL,
+    purpose     TEXT  NOT NULL CHECK (purpose IN ('login', 'signup', 'verify')),
+    attempts    INT   NOT NULL DEFAULT 0,
+    expires_at  TIMESTAMPTZ NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (phone_hash, purpose)
+);
+CREATE INDEX ix_otp_expiry ON otp_codes (expires_at);
 
 CREATE TABLE subscriptions (
     id         BIGSERIAL PRIMARY KEY,
@@ -121,6 +173,52 @@ CREATE INDEX ix_subs_tenant ON subscriptions (tenant_id, expires_at DESC);
 CREATE INDEX ix_subs_renewal ON subscriptions (expires_at) WHERE status = 'active';
 -- هر مستأجر در هر لحظه فقط یک اشتراک فعال دارد (جلوگیری از اشتراک دوبل پس از پرداخت تکراری)
 CREATE UNIQUE INDEX uq_subs_one_active ON subscriptions (tenant_id) WHERE status = 'active';
+
+CREATE INDEX ix_tenants_plan ON tenants (plan_id);
+CREATE INDEX ix_tenants_trial_expiry ON tenants (trial_ends_at) WHERE trial_ends_at IS NOT NULL;
+
+-- ---------------------------------------------------------------------
+--  منبع یگانه حقیقت برای دسترسی‌ها  (بخش ۱۱.۵ سند)
+--  state مشتق می‌شود، نه ذخیره‌شده → با Cron از دست رفته هرگز واگرا نمی‌شود.
+--  security_invoker=true لازم است وگرنه view با دسترسی مالک اجرا می‌شود و RLS را دور می‌زند.
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE VIEW v_tenant_effective_plan
+WITH (security_invoker = true) AS
+SELECT
+    t.id     AS tenant_id,
+    t.plan_id,
+    p.code   AS plan_code,
+    p.kind   AS plan_kind,
+    p.max_active_exams,
+    p.max_participants_per_exam,
+    p.max_storage_mb,
+    p.max_sse_connections,
+    p.can_export_results,
+    p.can_see_analytics,
+    p.can_use_live_monitor,
+    p.can_white_label,
+    p.can_send_sms,
+    CASE
+        WHEN t.deleted_at IS NOT NULL OR t.status = 'suspended' THEN 'suspended'
+        WHEN t.status = 'read_only' THEN 'read_only'
+        -- اشتراک فعال
+        WHEN p.kind = 'paid' AND t.plan_expires_at > now() THEN 'paid'
+        -- دوره ارفاق ۷ روزه پس از انقضا
+        WHEN p.kind = 'paid' AND t.plan_expires_at > now() - interval '7 days' THEN 'grace'
+        -- پس از ارفاق: فقط مشاهده و خروجی
+        WHEN p.kind = 'paid' THEN 'read_only'
+        -- تریال فعال
+        WHEN p.kind = 'trial'
+             AND t.trial_ends_at  > now()
+             AND t.trial_exams_used < p.trial_max_exams THEN 'trial'
+        -- پایان تریال → بازگشت به رایگان، داده سالم
+        ELSE 'free'
+    END AS state,
+    CASE WHEN p.kind = 'trial'
+         THEN GREATEST(0, CEIL(EXTRACT(EPOCH FROM (t.trial_ends_at - now())) / 86400))::int
+    END AS trial_days_left
+FROM tenants t
+JOIN plans p ON p.id = t.plan_id;
 
 CREATE TABLE transactions (
     id          BIGSERIAL PRIMARY KEY,
@@ -527,3 +625,15 @@ GRANT SELECT ON ALL TABLES IN SCHEMA public TO app_admin;
 --       FOR UPDATE SKIP LOCKED;
 -- ۴) سهمیه فضا:
 --      SELECT COALESCE(SUM(size_bytes),0) FROM files WHERE tenant_id = $1;
+-- ۵) دسترسی‌ها فقط از یک جا خوانده می‌شود (و در کد به یک struct تبدیل می‌شود):
+--      SELECT * FROM v_tenant_effective_plan WHERE tenant_id = $1;
+--    هیچ ماژولی مستقیم plan.max_* یا plan.can_* را نمی‌خواند؛ وگرنه پنج جای مختلف
+--    پنج جواب متفاوت می‌دهد و «چرا مشتری رایگان ۴۰ نفر برد» پیش می‌آید.
+-- ۶) لحظه شروع تریال = اولین انتشار آزمون، نه ثبت‌نام:
+--      UPDATE tenants SET trial_ends_at = now() + (SELECT trial_days FROM plans WHERE code='trial'),
+--                         trial_used_at = now()
+--       WHERE id = $1 AND trial_used_at IS NULL;
+--      INSERT INTO trial_grants (phone_hash, first_tenant_id) VALUES ($2, $1)
+--      ON CONFLICT (phone_hash) DO NOTHING;   -- اگر درج نشد: تریال دوم نمی‌دهیم
+-- ۷) تریال هرگز وسط آزمون قطع نمی‌شود: مسیرهای /exam/* هیچ‌گاه این view را نمی‌خوانند؛
+--    سهمیه فقط در لحظه ورود شرکت‌کننده بررسی می‌شود.
