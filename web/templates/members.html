@@ -121,7 +121,10 @@
           <span class="b b-blue">{{.RoleText}}</span>
           <span class="p-invite-date">تا {{.Expires}}</span>
         </div>
-        <input class="p-input sm mono p-invite-link" readonly value="{{.Link}}" aria-label="لینک دعوت">
+        <div class="p-invite-row">
+          <input class="p-input sm mono p-invite-link" readonly value="{{.Link}}" aria-label="لینک دعوت">
+          <button class="p-btn sm" type="button" data-copy="{{.Link}}">کپی</button>
+        </div>
         {{if $d.CanManage}}
         <form method="post" action="/app/members/invites/{{.ID}}/revoke">
           <input type="hidden" name="_csrf" value="{{$.CSRF}}">

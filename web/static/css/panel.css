@@ -966,6 +966,9 @@ html[data-theme="dark"] .p-list-item { box-shadow: none; }
   color: var(--text-2);
   background: var(--surface);
 }
+.p-invite-row { display: flex; gap: 6px; align-items: center; }
+.p-invite-row .p-input { flex: 1 1 auto; min-width: 0; }
+.p-invite-row .p-btn { flex: 0 0 auto; }
 .p-invite form { margin: 0; justify-self: end; }
 
 /* ردیف عضو */
