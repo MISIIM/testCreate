@@ -2,7 +2,8 @@
 #
 # OmegaForm — نصب‌کننده تک‌دستوری
 # ---------------------------------------------------------------
-#   sudo bash install.sh --domain exam.example.com --email you@example.com
+#   نصب اول:  sudo bash install.sh --domain exam.example.com --email you@example.com
+#   به‌روزرسانی: sudo bash install.sh --update        ← چند ثانیه، بدون apt و بدون پرسش
 #
 # چه کارهایی می‌کند:
 #   ۱. PostgreSQL را نصب و دیتابیس/کاربر می‌سازد
@@ -41,6 +42,7 @@ NO_FIREWALL=0
 BIN_SRC=""
 SET_ADMIN_PASSWORD=0
 FORCE_PASSWORD=0
+UPDATE=0
 STATUS=0
 
 C_RESET=$'\033[0m'; C_DIM=$'\033[2m'; C_RED=$'\033[31m'
@@ -257,6 +259,7 @@ ${C_BLD}OmegaForm installer${C_RESET}
   --no-caddy         بدون نصب/تنظیم Caddy
   --doctor           عیب‌یابی و تعمیر خودکار نصب موجود
   --status           نمایش وضعیت سرویس و آخرین خطاها (برای عیب‌یابی) و خروج
+  -u, --update       فقط به‌روزرسانی: pull + build + restart (چند ثانیه، بدون apt)
   --set-admin-password  تعیین رمز مدیر کل (اگر رمز دارد، دست‌نخورده می‌ماند) و خروج
   --force            همراه --set-admin-password: رمز را حتی اگر وجود دارد عوض کن
   --no-firewall      تنظیم فایروال انجام نشود
@@ -287,6 +290,7 @@ while [ $# -gt 0 ]; do
     --no-firewall) NO_FIREWALL=1; shift ;;
     --set-admin-password) SET_ADMIN_PASSWORD=1; shift ;;
     --force)    FORCE_PASSWORD=1; shift ;;
+    -u|--update) UPDATE=1; shift ;;
     --status)   STATUS=1; shift ;;
     -h|--help)  usage; exit 0 ;;
     *) die "گزینه ناشناخته: $1" ;;
@@ -400,6 +404,98 @@ if [ "$STATUS" = "1" ]; then
   line
   printf '\nاین خروجی را برای پشتیبانی بفرست.\n\n'
   exit 0
+fi
+
+# ---------------------------------------------------------------
+#  حالت ویژه: به‌روزرسانی سریع (بدون apt، بدون پرسش، با بازگشت خودکار)
+# ---------------------------------------------------------------
+if [ "$UPDATE" = "1" ]; then
+  [ "$(id -u)" = "0" ] || die "این اسکریپت باید با sudo اجرا شود."
+  SRC="${SOURCE_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)}"
+  [ -f "$SRC/go.mod" ] || die "سورس پیدا نشد: ${SRC} (با --source مسیر مخزن را بده)"
+
+  START_TS="$(date +%s)"
+  restart_service() { systemctl restart "$APP" 2>/dev/null || warn "ری‌استارت سرویس ناموفق بود"; }
+  healthy() {
+    curl -fsS -m 2 -o /dev/null "http://127.0.0.1:${PORT}/healthz" 2>/dev/null
+  }
+
+  OLD_VER="n/a"
+  [ -x "$DIRECTORY/$APP" ] && OLD_VER="$("$DIRECTORY/$APP" -version 2>/dev/null | awk '{print $2}')"
+
+  printf '\n%s  به‌روزرسانی OmegaForm%s  (نسخه فعلی: %s)\n\n' "$C_BLD" "$C_RESET" "$OLD_VER"
+
+  step "گرفتن آخرین تغییرات"
+  if [ -d "$SRC/.git" ]; then
+    git -C "$SRC" pull --ff-only --quiet \
+      || die "git pull نشد. اگر تغییر محلی داری: git -C $SRC status  ← یا: git stash"
+    ok "سورس به‌روز است"
+  else
+    warn "مخزن گیت نیست؛ از همین فایل‌ها استفاده می‌شود"
+  fi
+
+  NEW_VER="$(git -C "$SRC" describe --tags --always --dirty 2>/dev/null || echo dev)"
+
+  if [ "$NEW_VER" = "$OLD_VER" ] && [ -x "$DIRECTORY/$APP" ] && healthy; then
+    ok "همین حالا روی نسخه ${NEW_VER} است؛ کاری لازم نبود (${SECONDS:-0}s)"
+    exit 0
+  fi
+
+  step "ساخت باینری (${NEW_VER})"
+  if ! command -v go >/dev/null 2>&1; then
+    warn "Go نصب نیست؛ یک‌بار نصب می‌شود"
+    apt-get install -y -qq golang-go >/dev/null 2>&1 || true
+  fi
+  command -v go >/dev/null 2>&1 || die "Go در دسترس نیست: apt install golang-go"
+
+  TMP_BIN="$(mktemp)"
+  ( cd "$SRC" && go build -mod=vendor -trimpath \
+      -ldflags "-s -w -X main.version=${NEW_VER}" -o "$TMP_BIN" ./cmd/server ) \
+    || { rm -f "$TMP_BIN"; die "ساخت باینری ناموفق بود (خروجی خطای بالا)."; }
+  ok "باینری ساخته شد"
+
+  # نسخه قبلی نگه داشته می‌شود تا در صورت خرابی برگردیم.
+  PREV=""
+  if [ -x "$DIRECTORY/$APP" ]; then
+    PREV="$DIRECTORY/.${APP}.previous"
+    cp -p "$DIRECTORY/$APP" "$PREV"
+  fi
+  install -m 0755 "$TMP_BIN" "$DIRECTORY/$APP"
+  rm -f "$TMP_BIN"
+
+  step "ری‌استارت و بررسی سلامت"
+  restart_service
+  UP=0
+  for _ in $(seq 1 40); do
+    if healthy; then UP=1; break; fi
+    sleep 0.25
+  done
+
+  if [ "$UP" = "1" ]; then
+    ok "سالم است: نسخه ${OLD_VER} → ${NEW_VER} در $(( $(date +%s) - START_TS )) ثانیه"
+    BASE_URL="$(grep -m1 '^APP_BASE_URL=' "$CONFIG_DIR/env" 2>/dev/null | cut -d= -f2- | tr -d '"' || true)"
+    if [ -n "${BASE_URL:-}" ]; then
+      printf '\n  %s  ←  همین حالا قابل استفاده است\n\n' "$BASE_URL"
+    fi
+    exit 0
+  fi
+
+  # سلامت برنگشت: بازگشت به نسخه قبلی تا سایت پایین نماند.
+  printf '\n'
+  warn "برنامه بالا نیامد؛ بازگشت به نسخه قبلی…"
+  if [ -n "$PREV" ] && [ -f "$PREV" ]; then
+    install -m 0755 "$PREV" "$DIRECTORY/$APP"
+    restart_service
+    sleep 2
+    if healthy; then
+      ok "نسخه قبلی (${OLD_VER}) دوباره فعال شد"
+    else
+      warn "نسخه قبلی هم بالا نیامد"
+    fi
+  fi
+  printf '\n%sآخرین ۲۰ خط لاگ سرویس:%s\n' "$C_BLD" "$C_RESET"
+  journalctl -u "$APP" -n 20 --no-pager -o cat 2>/dev/null || echo "  لاگی نیست"
+  die "به‌روزرسانی انجام نشد. لاگ بالا را بفرست."
 fi
 
 # ---------------------------------------------------------------
@@ -569,6 +665,11 @@ else
 fi
 printf "%s  سامانه برگزاری آزمون آنلاین%s\n" "$C_DIM" "$C_RESET"
 
+if [ -x "$DIRECTORY/$APP" ] && [ "$DRY_RUN" = "0" ] && [ "$DOCTOR" = "0" ]; then
+  warn "این سرور از قبل نصب شده است."
+  warn "اگر فقط می‌خواهی نسخه را عوض کنی، این خیلی سریع‌تر است: sudo bash install.sh --update"
+fi
+
 # ---------------------------------------------------------------
 # ۱) سیستم‌عامل و بسته‌ها
 # ---------------------------------------------------------------
@@ -586,7 +687,17 @@ esac
 
 check_dns || true
 
-if [ "$DRY_RUN" = "0" ]; then
+# نصب دوباره روی سروری که همه‌چیزش هست نباید apt را اجرا کند (این مرحله
+# کندترین بخش بود: apt update و تعمیر مخازن). فقط اگر چیزی کم است اجرا می‌شود.
+MISSING=""
+for _c in curl tar openssl psql; do
+  command -v "$_c" >/dev/null 2>&1 || MISSING="${MISSING} ${_c}"
+done
+
+if [ "$DRY_RUN" = "0" ] && [ -z "$MISSING" ]; then
+  ok "پیش‌نیازها از قبل نصب‌اند؛ بدون apt ادامه می‌دهیم"
+elif [ "$DRY_RUN" = "0" ]; then
+  warn "این‌ها نیستند:${MISSING} — نصب از apt"
   export DEBIAN_FRONTEND=noninteractive
   preflight_apt || true
   run apt-get install -y -qq --no-install-recommends \
