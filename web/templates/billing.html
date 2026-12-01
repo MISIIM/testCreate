@@ -1,73 +1,153 @@
 {{define "content"}}
 {{$d := .Data}}
 
-<div class="p-card" style="margin-bottom:1.5rem">
-  <div class="p-card-head">
-    <h2>وضعیت فعلی</h2>
-    <span class="b b-blue">پلن {{$d.Limits.PlanCode}}</span>
+{{if $d.Done}}
+<div class="p-alert ok">
+  درخواست ارتقا ثبت شد. مدیر سامانه آن را بررسی می‌کند و پلن شما به‌روز می‌شود.
+</div>
+{{end}}
+
+<div class="p-grid cols-2">
+
+  {{/* ---------- پلن فعلی ---------- */}}
+  <div class="p-card">
+    <div class="p-card-head">
+      <h2>پلن فعلی</h2>
+      <span class="b b-blue">{{if $d.PlanTitle}}{{$d.PlanTitle}}{{else}}{{$d.Limits.PlanCode}}{{end}}</span>
+    </div>
+
+    <div class="p-grid cols-3" style="gap:14px">
+      <div class="p-metric">
+        <span class="p-metric-label">آزمون فعال</span>
+        <strong class="p-metric-value">{{fa $d.Active}}<small>/ {{fa $d.Limits.MaxActiveExams}}</small></strong>
+        <span class="p-meter-bar"><span class="p-meter-fill {{meterClass $d.Active $d.Limits.MaxActiveExams}}" style="width:{{meter $d.Active $d.Limits.MaxActiveExams}}%"></span></span>
+      </div>
+      <div class="p-metric">
+        <span class="p-metric-label">فضای ذخیره‌سازی</span>
+        <strong class="p-metric-value">{{fa $d.StorageMB}}<small>/ {{fa $d.Limits.MaxStorageMB}} MB</small></strong>
+        <span class="p-meter-bar"><span class="p-meter-fill {{meterClass $d.StorageMB $d.Limits.MaxStorageMB}}" style="width:{{meter $d.StorageMB $d.Limits.MaxStorageMB}}%"></span></span>
+      </div>
+      <div class="p-metric">
+        <span class="p-metric-label">سقف هر آزمون</span>
+        <strong class="p-metric-value">{{fa $d.Limits.MaxParticipants}}<small>نفر</small></strong>
+        <span class="p-meter-bar"><span class="p-meter-fill" style="width:100%"></span></span>
+      </div>
+    </div>
+
+    {{if eq $d.Limits.State "trial"}}
+    <div class="p-alert info" style="margin-top:14px">
+      دوره آزمایشی فعال است{{if $d.Limits.TrialDaysLeft}} — {{fa $d.Limits.TrialDaysLeft}} روز باقی مانده{{end}}.
+    </div>
+    {{end}}
+    {{if eq $d.Limits.State "read_only"}}
+    <div class="p-alert err" style="margin-top:14px">
+      حساب فقط‌خواندنی است؛ برای ساخت آزمون جدید پلن را تمدید کن.
+    </div>
+    {{end}}
   </div>
-  <div class="p-grid cols-3">
-    <div class="p-meter">
-      <div class="p-meter-top">
-        <span>آزمون فعال</span>
-        <strong>{{fa $d.Active}} / {{fa $d.Limits.MaxActiveExams}}</strong>
-      </div>
-      <div class="p-meter-bar">
-        <div class="p-meter-fill {{meterClass $d.Active $d.Limits.MaxActiveExams}}" style="width:{{meter $d.Active $d.Limits.MaxActiveExams}}%"></div>
-      </div>
+
+  {{/* ---------- وضعیت درخواست ---------- */}}
+  <div class="p-card">
+    <div class="p-card-head">
+      <h2>درخواست ارتقا</h2>
+      {{if $d.OpenRequest}}<span class="b b-amber">در انتظار بررسی</span>{{else}}<span class="b b-gray">بدون درخواست باز</span>{{end}}
     </div>
-    <div class="p-meter">
-      <div class="p-meter-top">
-        <span>فضا</span>
-        <strong>{{fa $d.StorageMB}} / {{fa $d.Limits.MaxStorageMB}} مگابایت</strong>
-      </div>
-      <div class="p-meter-bar">
-        <div class="p-meter-fill {{meterClass $d.StorageMB $d.Limits.MaxStorageMB}}" style="width:{{meter $d.StorageMB $d.Limits.MaxStorageMB}}%"></div>
-      </div>
+
+    {{if $d.OpenRequest}}
+    <p class="p-note" style="margin-top:0">
+      درخواست شما برای پلن <strong>{{$d.OpenRequest.PlanTitle}}</strong> در تاریخ
+      <span class="mono">{{$d.OpenRequest.CreatedAt}}</span> ثبت شده و در صف بررسی است.
+      تا تأیید مدیر، پلن فعلی فعال می‌ماند.
+    </p>
+    {{else}}
+    <p class="p-note" style="margin-top:0">
+      پرداخت آنلاین فعال نیست؛ پلن مورد نظر را از پایین انتخاب کن تا درخواست برای
+      مدیر سامانه ثبت شود. پس از تأیید، سقف‌ها فوراً اعمال می‌شوند.
+    </p>
+    {{end}}
+
+    {{if $d.Requests}}
+    <div class="p-table-wrap" style="border:0">
+      <table class="p-table">
+        <thead><tr><th>پلن</th><th>وضعیت</th><th>تاریخ</th></tr></thead>
+        <tbody>
+          {{range $d.Requests}}
+          <tr>
+            <td>{{.PlanTitle}}</td>
+            <td>
+              {{if eq .Status "pending"}}<span class="b b-amber">{{.StatusText}}</span>
+              {{else if eq .Status "approved"}}<span class="b b-green">{{.StatusText}}</span>
+              {{else}}<span class="b b-red">{{.StatusText}}</span>{{end}}
+            </td>
+            <td class="mono" style="color:var(--muted)">{{.CreatedAt}}</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
     </div>
-    <div class="p-meter">
-      <div class="p-meter-top">
-        <span>سقف هر آزمون</span>
-        <strong>{{fa $d.Limits.MaxParticipants}} نفر</strong>
-      </div>
-    </div>
+    {{end}}
   </div>
 </div>
 
+{{/* ---------- کارت‌های پلن ---------- */}}
 <div class="p-plans">
   {{range $d.Plans}}
   <div class="p-plan-card {{if .Current}}is-current{{end}}">
-    {{if .Current}}<span class="b b-green" style="position:absolute;top:-10px;left:16px">پلن فعلی</span>{{end}}
-    <h3>{{.Title}}</h3>
-    <div>
-      <div class="p-plan-price">{{.Price}}</div>
-      {{if eq .Kind "paid"}}<small style="color:var(--muted);font-size:.75rem">برای ۳۰ روز</small>{{end}}
-      {{if eq .Kind "trial"}}<small style="color:var(--muted);font-size:.75rem">۱۴ روز، یک‌بار برای هر شماره</small>{{end}}
-      {{if eq .Kind "free"}}<small style="color:var(--muted);font-size:.75rem">همیشگی</small>{{end}}
+    {{if .Current}}<span class="p-plan-badge">پلن فعلی</span>{{end}}
+    <div class="p-plan-top">
+      <h3>{{.Title}}</h3>
+      <div class="p-plan-price">{{.Price}}{{if ne .Kind "free"}}<small>ماهانه</small>{{end}}</div>
     </div>
+
     <ul class="p-plan-feats">
       <li>{{fa .ActiveExams}} آزمون هم‌زمان</li>
       <li>{{fa .Participants}} شرکت‌کننده در هر آزمون</li>
       <li>{{fa .Storage}} مگابایت فضا</li>
-      <li class="{{if not .CanExport}}off{{end}}">خروجی اکسل</li>
-      <li class="{{if not .CanAnalytics}}off{{end}}">تحلیل و آمار</li>
-      <li class="{{if not .CanLive}}off{{end}}">پایش زنده</li>
+      <li class="{{if not .CanExport}}off{{end}}">خروجی اکسل نتایج</li>
+      <li class="{{if not .CanAnalytics}}off{{end}}">تحلیل و گزارش</li>
+      <li class="{{if not .CanLive}}off{{end}}">پایش زنده آزمون</li>
       <li class="{{if not .CanWhiteLabel}}off{{end}}">برند اختصاصی</li>
-      <li class="{{if not .CanSMS}}off{{end}}">ارسال پیامک</li>
+      <li class="{{if not .CanSMS}}off{{end}}">پیامک به شرکت‌کنندگان</li>
     </ul>
+
     {{if .Current}}
-    <button class="p-btn" disabled>فعال است</button>
-    {{else if eq .Kind "paid"}}
-    <a class="p-btn primary" href="/app/billing/checkout?plan={{.Code}}">خرید</a>
+    <button class="p-btn" type="button" disabled>پلن فعال شما</button>
+    {{else if $d.OpenRequest}}
+    <button class="p-btn" type="button" disabled>در انتظار بررسی درخواست</button>
     {{else}}
-    <span class="p-btn" style="opacity:.6;cursor:default">در دسترس</span>
+    <form method="post" action="/app/billing/request" data-confirm="درخواست ارتقا به پلن {{.Title}} ثبت شود؟">
+      <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+      <input type="hidden" name="plan" value="{{.Code}}">
+      <input type="hidden" name="note" value="">
+      <button class="p-btn primary" type="submit">درخواست این پلن</button>
+    </form>
     {{end}}
   </div>
   {{end}}
 </div>
 
-<div class="p-alert info" style="margin-top:1.5rem">
-  پرداخت آنلاین (زرین‌پال / زیبال / آیدی‌پی) در مرحله بعد وصل می‌شود.
-  تا آن زمان برای فعال‌سازی پلن پولی با پشتیبانی تماس بگیر.
+<div class="p-card">
+  <div class="p-card-head"><h2>مقایسه ویژگی‌ها</h2></div>
+  <div class="p-table-wrap" style="border:0">
+    <table class="p-table">
+      <thead>
+        <tr>
+          <th>ویژگی</th>
+          {{range $d.Plans}}<th>{{.Title}}</th>{{end}}
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>آزمون هم‌زمان</td>{{range $d.Plans}}<td class="p-num">{{fa .ActiveExams}}</td>{{end}}</tr>
+        <tr><td>شرکت‌کننده هر آزمون</td>{{range $d.Plans}}<td class="p-num">{{fa .Participants}}</td>{{end}}</tr>
+        <tr><td>فضا (مگابایت)</td>{{range $d.Plans}}<td class="p-num">{{fa .Storage}}</td>{{end}}</tr>
+        <tr><td>خروجی اکسل</td>{{range $d.Plans}}<td>{{if .CanExport}}✓{{else}}—{{end}}</td>{{end}}</tr>
+        <tr><td>تحلیل و گزارش</td>{{range $d.Plans}}<td>{{if .CanAnalytics}}✓{{else}}—{{end}}</td>{{end}}</tr>
+        <tr><td>پایش زنده</td>{{range $d.Plans}}<td>{{if .CanLive}}✓{{else}}—{{end}}</td>{{end}}</tr>
+        <tr><td>برند اختصاصی</td>{{range $d.Plans}}<td>{{if .CanWhiteLabel}}✓{{else}}—{{end}}</td>{{end}}</tr>
+        <tr><td>پیامک</td>{{range $d.Plans}}<td>{{if .CanSMS}}✓{{else}}—{{end}}</td>{{end}}</tr>
+        <tr><td>هزینه ماهانه</td>{{range $d.Plans}}<td style="font-weight:600">{{.Price}}</td>{{end}}</tr>
+      </tbody>
+    </table>
+  </div>
 </div>
 {{end}}

@@ -30,7 +30,11 @@ import (
 	"github.com/misiim/omegaform/web"
 )
 
-var version = "0.1.0-dev"
+var (
+	version   = "0.1.0-dev"
+	commit    = "local"
+	buildTime = ""
+)
 
 func main() {
 	showVersion := flag.Bool("version", false, "نمایش نسخه")
@@ -41,7 +45,7 @@ func main() {
 	flag.Parse()
 
 	if *showVersion {
-		fmt.Println("omegaform", version)
+		fmt.Printf("omegaform %s (%s) %s\n", version, commit, buildTime)
 		return
 	}
 
@@ -381,6 +385,7 @@ func run(log *slog.Logger, migrateOnly bool) error {
 	}
 
 	web.SetVersion(version)
+	web.SetBuildInfo(version, commit, buildTime)
 	renderer := web.NewRenderer()
 	srv := newServer(cfg, log, database, renderer, m)
 
@@ -495,11 +500,15 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	mux.Handle("GET /app/exams/{id}/results", user(http.HandlerFunc(pnl.Results)))
 	mux.Handle("GET /app/exams/{id}/results.csv", user(http.HandlerFunc(pnl.ExportResults)))
 	mux.Handle("GET /app/billing", user(http.HandlerFunc(pnl.Billing)))
+	mux.Handle("POST /app/billing/request", user(http.HandlerFunc(pnl.RequestUpgrade)))
 
 	// --- پنل مدیر ---
-	adm := &admin.App{DB: database, Log: log, R: r}
+	adm := &admin.App{DB: database, Log: log, R: r, Env: cfg.Env, Addr: cfg.Addr}
 	super := authSvc.RequireSuper
 	mux.Handle("GET /admin", super(http.HandlerFunc(adm.Home)))
+	mux.Handle("GET /admin/requests", super(http.HandlerFunc(adm.Requests)))
+	mux.Handle("POST /admin/requests/{id}", super(http.HandlerFunc(adm.ResolveRequest)))
+	mux.Handle("GET /admin/system", super(http.HandlerFunc(adm.System)))
 	mux.Handle("GET /admin/tenants", super(http.HandlerFunc(adm.Tenants)))
 	mux.Handle("POST /admin/tenants/{id}/plan", super(http.HandlerFunc(adm.SetPlan)))
 	mux.Handle("POST /admin/tenants/{id}/status", super(http.HandlerFunc(adm.SetStatus)))

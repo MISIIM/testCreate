@@ -415,13 +415,30 @@ if [ "$UPDATE" = "1" ]; then
   [ -f "$SRC/go.mod" ] || die "سورس پیدا نشد: ${SRC} (با --source مسیر مخزن را بده)"
 
   START_TS="$(date +%s)"
-  restart_service() { systemctl restart "$APP" 2>/dev/null || warn "ری‌استارت سرویس ناموفق بود"; }
+  # نسخه = فایل VERSION + هش کامیت کوتاه + زمان ساخت؛ با هر آپدیت عوض می‌شود.
+build_version() {
+  local src="$1" ver commit
+  ver="$(cat "$src/VERSION" 2>/dev/null | head -1 | tr -d ' \r\n')"
+  [ -n "$ver" ] || ver="0.0.0"
+  commit="$(git -C "$src" rev-parse --short HEAD 2>/dev/null || echo local)"
+  echo "$ver"
+}
+build_commit() {
+  local src="$1"
+  git -C "$src" rev-parse --short HEAD 2>/dev/null || echo local
+}
+ldflags_for() {
+  local src="$1"
+  echo "-s -w -X main.version=$(build_version "$src") -X main.commit=$(build_commit "$src") -X main.buildTime=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+}
+
+restart_service() { systemctl restart "$APP" 2>/dev/null || warn "ری‌استارت سرویس ناموفق بود"; }
   healthy() {
     curl -fsS -m 2 -o /dev/null "http://127.0.0.1:${PORT}/healthz" 2>/dev/null
   }
 
   OLD_VER="n/a"
-  [ -x "$DIRECTORY/$APP" ] && OLD_VER="$("$DIRECTORY/$APP" -version 2>/dev/null | awk '{print $2}')"
+  [ -x "$DIRECTORY/$APP" ] && OLD_VER="$("$DIRECTORY/$APP" -version 2>/dev/null | awk '{print $2"-"$3}' | tr -d '()')"
 
   printf '\n%s  به‌روزرسانی OmegaForm%s  (نسخه فعلی: %s)\n\n' "$C_BLD" "$C_RESET" "$OLD_VER"
 
@@ -434,7 +451,7 @@ if [ "$UPDATE" = "1" ]; then
     warn "مخزن گیت نیست؛ از همین فایل‌ها استفاده می‌شود"
   fi
 
-  NEW_VER="$(git -C "$SRC" describe --tags --always --dirty 2>/dev/null || echo dev)"
+  NEW_VER="$(build_version "$SRC")-$(build_commit "$SRC")"
 
   if [ "$NEW_VER" = "$OLD_VER" ] && [ -x "$DIRECTORY/$APP" ] && healthy; then
     ok "همین حالا روی نسخه ${NEW_VER} است؛ کاری لازم نبود (${SECONDS:-0}s)"
@@ -450,7 +467,7 @@ if [ "$UPDATE" = "1" ]; then
 
   TMP_BIN="$(mktemp)"
   ( cd "$SRC" && go build -mod=vendor -trimpath \
-      -ldflags "-s -w -X main.version=${NEW_VER}" -o "$TMP_BIN" ./cmd/server ) \
+      -ldflags "$(ldflags_for "$SRC")" -o "$TMP_BIN" ./cmd/server ) \
     || { rm -f "$TMP_BIN"; die "ساخت باینری ناموفق بود (خروجی خطای بالا)."; }
   ok "باینری ساخته شد"
 
@@ -530,9 +547,9 @@ if [ "$SET_ADMIN_PASSWORD" = "1" ]; then
     fi
     command -v go >/dev/null 2>&1 || die "Go در دسترس نیست. اجرا کن: apt install golang-go"
 
-    VER="$(git -C "$SRC" describe --tags --always --dirty 2>/dev/null || echo dev)"
+    VER="$(build_version "$SRC")-$(build_commit "$SRC")"
     ( cd "$SRC" && go build -mod=vendor -trimpath \
-        -ldflags "-s -w -X main.version=${VER}" -o "${DIRECTORY}/.${APP}.new" ./cmd/server ) \
+        -ldflags "$(ldflags_for "$SRC")" -o "${DIRECTORY}/.${APP}.new" ./cmd/server ) \
       || die "بازسازی باینری ناموفق بود."
     install -m 0755 "${DIRECTORY}/.${APP}.new" "$DIRECTORY/$APP"
     rm -f "${DIRECTORY}/.${APP}.new"
@@ -809,9 +826,9 @@ if [ ! -x "$DIRECTORY/$APP" ] || [ "$REBUILD" = "1" ]; then
     if [ "$DRY_RUN" = "0" ]; then
       command -v go >/dev/null 2>&1 || die "Go نصب نشد. دستی نصب کنید: apt install golang-go"
     fi
-    VERSION_STR="$(git -C "$SOURCE_DIR" describe --tags --always --dirty 2>/dev/null || echo dev)"
+    VERSION_STR="$(build_version "$SOURCE_DIR")-$(build_commit "$SOURCE_DIR")"
     ( cd "$SOURCE_DIR" && run go build -mod=vendor -trimpath \
-        -ldflags "-s -w -X main.version=${VERSION_STR}" -o "$DIRECTORY/$APP" ./cmd/server )
+        -ldflags "$(ldflags_for "$SOURCE_DIR")" -o "$DIRECTORY/$APP" ./cmd/server )
     ok "باینری از سورس ساخته شد ($VERSION_STR)"
   fi
 else

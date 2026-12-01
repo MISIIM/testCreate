@@ -904,11 +904,29 @@ type planRow struct {
 }
 
 type billingData struct {
-	Limits    Limits
-	Plans     []planRow
-	Active    int
-	StorageMB int
-	Pending   string
+	Limits      Limits
+	Plans       []planRow
+	Active      int
+	StorageMB   int
+	Pending     string
+	PlanTitle   string
+	OpenRequest *openRequest
+	Requests    []requestRow
+	Done        string
+}
+
+// openRequest درخواست باز (در انتظار بررسی) است.
+type openRequest struct {
+	PlanCode  string
+	PlanTitle string
+	CreatedAt string
+}
+
+type requestRow struct {
+	PlanTitle  string
+	Status     string
+	StatusText string
+	CreatedAt  string
 }
 
 // Billing صفحه پلن و مصرف.
@@ -923,12 +941,13 @@ func (a *App) Billing(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, 500, "خواندن پلن ناموفق بود.")
 		return
 	}
-	d := billingData{Limits: lim, Pending: r.URL.Query().Get("ok")}
+	d := billingData{Limits: lim, Pending: r.URL.Query().Get("ok"), Done: r.URL.Query().Get("done")}
 	d.Active = a.CountActiveExams(ctx, u.TenantID)
 	_ = a.DB.InScope(ctx, db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
 		_ = tx.QueryRowContext(ctx,
 			`SELECT COALESCE(SUM(size_bytes),0)/1048576 FROM files WHERE tenant_id = $1`,
 			u.TenantID).Scan(&d.StorageMB)
+		_ = tx.QueryRowContext(ctx, `SELECT title FROM plans WHERE code = $1`, lim.PlanCode).Scan(&d.PlanTitle)
 		rows, e := tx.QueryContext(ctx, `
 			SELECT code, title, kind, price_toman, max_active_exams, max_participants_per_exam,
 			       max_storage_mb, can_export_results, can_see_analytics,
@@ -950,10 +969,89 @@ func (a *App) Billing(w http.ResponseWriter, r *http.Request) {
 			p.Current = p.Code == lim.PlanCode
 			d.Plans = append(d.Plans, p)
 		}
+
+		// درخواست باز (در انتظار بررسی)
+		var orCode, orTitle, orDate string
+		switch e := tx.QueryRowContext(ctx, `
+			SELECT r.plan_code, COALESCE(p.title, r.plan_code), to_char(r.created_at, 'YYYY-MM-DD')
+			  FROM upgrade_requests r LEFT JOIN plans p ON p.code = r.plan_code
+			 WHERE r.tenant_id = $1 AND r.status = 'pending'
+			 ORDER BY r.id DESC LIMIT 1`, u.TenantID).Scan(&orCode, &orTitle, &orDate); e {
+		case nil:
+			d.OpenRequest = &openRequest{PlanCode: orCode, PlanTitle: orTitle, CreatedAt: orDate}
+		default:
+			if e != sql.ErrNoRows {
+				return nil
+			}
+		}
+
+		// تاریخچه درخواست‌ها
+		hrows, he := tx.QueryContext(ctx, `
+			SELECT COALESCE(p.title, r.plan_code), r.status, to_char(r.created_at, 'YYYY-MM-DD')
+			  FROM upgrade_requests r LEFT JOIN plans p ON p.code = r.plan_code
+			 WHERE r.tenant_id = $1 ORDER BY r.id DESC LIMIT 5`, u.TenantID)
+		if he == nil {
+			defer hrows.Close()
+			for hrows.Next() {
+				var rr requestRow
+				if e := hrows.Scan(&rr.PlanTitle, &rr.Status, &rr.CreatedAt); e == nil {
+					rr.StatusText = requestStatusText(rr.Status)
+					d.Requests = append(d.Requests, rr)
+				}
+			}
+		}
 		return nil
 	})
 	a.render(w, r, "panel", "billing", "پلن و صورتحساب — OmegaForm",
-		"مقایسه پلن‌ها و مصرف فعلی.", d)
+		"مقایسه پلن‌ها، مصرف فعلی و درخواست ارتقا.", d)
+}
+
+// RequestUpgrade ثبت درخواست ارتقای پلن (بدون درگاه پرداخت).
+func (a *App) RequestUpgrade(w http.ResponseWriter, r *http.Request) {
+	u := a.need(w, r)
+	if u == nil {
+		return
+	}
+	code := strings.TrimSpace(r.FormValue("plan"))
+	note := strings.TrimSpace(r.FormValue("note"))
+	if len(note) > 400 {
+		note = note[:400]
+	}
+	if code == "" {
+		http.Redirect(w, r, "/app/billing?err=plan", http.StatusSeeOther)
+		return
+	}
+	err := a.DB.InScope(r.Context(), db.Scope{TenantID: u.TenantID, UserID: u.ID},
+		func(ctx context.Context, tx *sql.Tx) error {
+			var ok bool
+			if e := tx.QueryRowContext(ctx,
+				`SELECT EXISTS (SELECT 1 FROM plans WHERE code = $1 AND is_active AND is_public)`,
+				code).Scan(&ok); e != nil || !ok {
+				return fmt.Errorf("پلن نامعتبر")
+			}
+			_, e := tx.ExecContext(ctx, `
+				INSERT INTO upgrade_requests (tenant_id, user_id, plan_code, note)
+				VALUES ($1, $2, $3, $4)`, u.TenantID, u.ID, code, note)
+			return e
+		})
+	if err != nil {
+		a.Log.Error("ثبت درخواست ارتقا ناموفق", "err", err)
+		http.Redirect(w, r, "/app/billing?err=submit", http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, "/app/billing?done=1", http.StatusSeeOther)
+}
+
+func requestStatusText(s string) string {
+	switch s {
+	case "pending":
+		return "در انتظار بررسی"
+	case "approved":
+		return "تأییدشده"
+	case "rejected":
+		return "ردشده"
+	}
+	return s
 }
 
 func formatToman(v int64) string {

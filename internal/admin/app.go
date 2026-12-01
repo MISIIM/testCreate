@@ -8,6 +8,7 @@ import (
 	"html"
 	"log/slog"
 	"net/http"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -18,9 +19,11 @@ import (
 
 // App وابستگی‌های پنل مدیر.
 type App struct {
-	DB  *db.DB
-	Log *slog.Logger
-	R   *web.Renderer
+	DB   *db.DB
+	Log  *slog.Logger
+	R    *web.Renderer
+	Env  string
+	Addr string
 }
 
 func (a *App) render(w http.ResponseWriter, r *http.Request, page, title, desc string, data any) {
@@ -278,4 +281,123 @@ func formatToman(v int64) string {
 		out = append(out, c)
 	}
 	return string(out) + " تومان"
+}
+
+// ---------------------------------------------------------------------
+//  داشبورد سیستم
+// ---------------------------------------------------------------------
+
+type sysData struct {
+	Build   web.Build
+	Env     string
+	Addr    string
+	Assets  string
+	DB      sysDB
+	Counts  sysCounts
+	Runtime sysRuntime
+	Plans   []planSlice
+}
+
+type planSlice struct {
+	Code  string
+	Title string
+	Count int
+	Share int // درصد
+}
+
+type sysDB struct {
+	OK          bool
+	SizeMB      int64
+	Open        int
+	InUse       int
+	Idle        int
+	MaxOpen     int
+	WaitN       int64
+	Migrations  int
+	LastMigrate string
+}
+
+type sysCounts struct {
+	Tenants   int
+	Users     int
+	Exams     int
+	Questions int
+	Attempts  int
+	Files     int
+	StorageMB int64
+}
+
+type sysRuntime struct {
+	Goroutines int
+	AllocMB    int64
+	SysMB      int64
+	NumCPU     int
+}
+
+// System نمایی کلی از سلامت و نسخه سامانه.
+func (a *App) System(w http.ResponseWriter, r *http.Request) {
+	d := sysData{
+		Build:   web.BuildInfo(),
+		Env:     a.Env,
+		Addr:    a.Addr,
+		Assets:  web.VersionLabel(),
+		Runtime: sysRuntime{Goroutines: runtime.NumGoroutine(), NumCPU: runtime.NumCPU()},
+	}
+	var ms runtime.MemStats
+	runtime.ReadMemStats(&ms)
+	d.Runtime.AllocMB = int64(ms.Alloc) / (1024 * 1024)
+	d.Runtime.SysMB = int64(ms.Sys) / (1024 * 1024)
+
+	st := a.DB.Stats()
+	d.DB.Open, d.DB.InUse, d.DB.Idle = st.Open, st.InUse, st.Idle
+	d.DB.MaxOpen, d.DB.WaitN = st.MaxOpen, st.WaitN
+
+	err := a.DB.InAdminTx(r.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		if e := tx.QueryRowContext(ctx,
+			`SELECT pg_database_size(current_database())/(1024*1024)`).Scan(&d.DB.SizeMB); e != nil {
+			return e
+		}
+		d.DB.OK = true
+		_ = tx.QueryRowContext(ctx,
+			`SELECT count(*), COALESCE(max(version),'-') FROM schema_migrations`).
+			Scan(&d.DB.Migrations, &d.DB.LastMigrate)
+		_ = tx.QueryRowContext(ctx, `SELECT count(*) FROM tenants WHERE deleted_at IS NULL`).Scan(&d.Counts.Tenants)
+		_ = tx.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE deleted_at IS NULL`).Scan(&d.Counts.Users)
+		_ = tx.QueryRowContext(ctx, `SELECT count(*) FROM exams WHERE deleted_at IS NULL`).Scan(&d.Counts.Exams)
+		_ = tx.QueryRowContext(ctx, `SELECT count(*) FROM questions`).Scan(&d.Counts.Questions)
+		_ = tx.QueryRowContext(ctx, `SELECT count(*) FROM attempts WHERE deleted_at IS NULL`).Scan(&d.Counts.Attempts)
+		_ = tx.QueryRowContext(ctx, `SELECT count(*), COALESCE(SUM(size_bytes),0)/1048576 FROM files`).
+			Scan(&d.Counts.Files, &d.Counts.StorageMB)
+
+		rows, e := tx.QueryContext(ctx, `
+			SELECT p.code, p.title, count(t.id)
+			  FROM plans p LEFT JOIN tenants t ON t.plan_id = p.id AND t.deleted_at IS NULL
+			 GROUP BY p.code, p.title, p.price_toman
+			 ORDER BY p.price_toman`)
+		if e != nil {
+			return nil
+		}
+		defer rows.Close()
+		total := 0
+		for rows.Next() {
+			var p planSlice
+			if e := rows.Scan(&p.Code, &p.Title, &p.Count); e != nil {
+				return nil
+			}
+			d.Plans = append(d.Plans, p)
+			total += p.Count
+		}
+		for i := range d.Plans {
+			if total > 0 {
+				d.Plans[i].Share = d.Plans[i].Count * 100 / total
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		a.Log.Error("داشبورد سیستم ناموفق", "err", err)
+		a.fail(w, err)
+		return
+	}
+	a.render(w, r, "admin_system", "سیستم — پنل مدیر", "نسخه، وضعیت دیتابیس و منابع سرور.", d)
 }

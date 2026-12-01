@@ -1,0 +1,66 @@
+{{define "content"}}
+{{$d := .Data}}
+
+{{if $d.Done}}
+<div class="p-alert ok">
+  {{if eq $d.Done "approve"}}درخواست تأیید شد و پلن مشتری به‌روزرسانی شد.{{else if eq $d.Done "reject"}}درخواست رد شد.{{else}}درخواست بررسی شد.{{end}}
+</div>
+{{end}}
+
+<div class="p-card">
+  <div class="p-card-head">
+    <h2>درخواست‌های ارتقا</h2>
+    {{if $d.Pending}}<span class="b b-amber">{{fa $d.Pending}} در انتظار</span>{{else}}<span class="b b-gray">همه بررسی شده‌اند</span>{{end}}
+  </div>
+
+  {{if $d.Rows}}
+  <div class="p-table-wrap" style="border:0">
+    <table class="p-table">
+      <thead>
+        <tr>
+          <th>مشتری</th><th>موبایل</th><th>پلن درخواستی</th>
+          <th>یادداشت</th><th>تاریخ</th><th>وضعیت</th><th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range $d.Rows}}
+        <tr>
+          <td>
+            <a href="/admin/tenants?q={{.Tenant}}" style="color:var(--text);font-weight:600">{{.Tenant}}</a>
+          </td>
+          <td class="mono">{{.Mobile}}</td>
+          <td><span class="b b-blue">{{.PlanText}}</span></td>
+          <td style="color:var(--muted);font-size:12.5px;max-width:220px">{{if .Note}}{{.Note}}{{else}}—{{end}}</td>
+          <td class="mono" style="color:var(--muted);font-size:12px">{{.Created}}</td>
+          <td>
+            {{if eq .Status "pending"}}<span class="b b-amber">در انتظار</span>
+            {{else if eq .Status "approved"}}<span class="b b-green">تأییدشده</span>
+            {{else}}<span class="b b-red">ردشده</span>{{end}}
+          </td>
+          <td style="white-space:nowrap">
+            {{if eq .Status "pending"}}
+            <form method="post" action="/admin/requests/{{.ID}}" style="display:inline">
+              <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+              <input type="hidden" name="action" value="approve">
+              <button class="p-btn sm primary" type="submit">تأیید</button>
+            </form>
+            <form method="post" action="/admin/requests/{{.ID}}" style="display:inline">
+              <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+              <input type="hidden" name="action" value="reject">
+              <button class="p-btn sm ghost" type="submit">رد</button>
+            </form>
+            {{else}}<span style="color:var(--muted);font-size:12px">—</span>{{end}}
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <div class="p-empty">
+    <h3>درخواستی ثبت نشده</h3>
+    <p>وقتی مشتری از صفحه «پلن و صورتحساب» درخواست ارتقا بدهد، اینجا نمایش داده می‌شود.</p>
+  </div>
+  {{end}}
+</div>
+{{end}}

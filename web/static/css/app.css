@@ -4,22 +4,25 @@
    ========================================================================== */
 
 /* ---------- ۰) فونت ---------- */
-/* Vazirmatn به‌صورت محلی سرو می‌شود؛ مسیر نسبی تا مستقل از نسخه کش بماند. */
-/* فقط دو فایل فونت: ۴۰۰ و ۵۰۰ از Regular، ۶۰۰ و ۷۰۰ از Bold.
-   مرورگر فایل تکراری را یک بار دانلود می‌کند → ~۱۰۰KB کمتر در بازدید اول. */
+/* Estedad Variable (SIL OFL) — یک فایل برای همه وزن‌ها، دو subset.
+   فارسی/عربی ۵۷KB و لاتین ۲۷KB؛ فقط چیزی که لازم است دانلود می‌شود. */
 @font-face {
-  font-family: "Vazirmatn";
-  src: url("../fonts/Vazirmatn-Regular.woff2") format("woff2");
-  font-weight: 400 500;
+  font-family: "Estedad";
+  src: url("../fonts/Estedad-Arabic.woff2") format("woff2-variations");
+  font-weight: 100 900;
   font-style: normal;
   font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200E, U+2010-2011,
+                 U+FB50-FDFF, U+FE70-FEFC;
 }
 @font-face {
-  font-family: "Vazirmatn";
-  src: url("../fonts/Vazirmatn-Bold.woff2") format("woff2");
-  font-weight: 600 700;
+  font-family: "Estedad";
+  src: url("../fonts/Estedad-Latin.woff2") format("woff2-variations");
+  font-weight: 100 900;
   font-style: normal;
   font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+                 U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
 /* ---------- ۱) توکن‌ها ---------- */
@@ -116,7 +119,7 @@ html {
 
 body {
   margin: 0;
-  font-family: "Vazirmatn", system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+  font-family: "Estedad", system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
   font-size: 16px;
   line-height: 1.8;
   color: var(--text);

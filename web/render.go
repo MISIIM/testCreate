@@ -119,7 +119,8 @@ func NewRenderer() *Renderer {
 			},
 			// نسخه روی خود صفحه چاپ می‌شود تا از اسکرین‌شات معلوم باشد
 			// کاربر کدام بیلد را می‌بیند (رفع سردرگمی کش قدیمی).
-			"version": func() string { return assetVersion },
+			"version": func() string { return VersionLabel() },
+			"build":   func() Build { return BuildInfo() },
 		},
 	}
 }

@@ -1,0 +1,81 @@
+{{define "content"}}
+<div class="p-grid cols-2">
+
+  <div class="p-card">
+    <div class="p-card-head">
+      <h2>نسخه و بیلد</h2>
+      <span class="b b-blue">v{{.Data.Build.Version}}</span>
+    </div>
+    <dl class="p-kv">
+      <div><dt>نسخه</dt><dd class="mono">{{.Data.Build.Version}}</dd></div>
+      <div><dt>کامیت</dt><dd class="mono">{{.Data.Build.Commit}}</dd></div>
+      <div><dt>زمان ساخت</dt><dd class="mono">{{if .Data.Build.Built}}{{.Data.Build.Built}}{{else}}—{{end}}</dd></div>
+      <div><dt>نسخه Go</dt><dd class="mono">{{.Data.Build.GoVersion}}</dd></div>
+      <div><dt>شروع سرویس</dt><dd>{{.Data.Build.Started}}</dd></div>
+      <div><dt>مدت کارکرد</dt><dd>{{.Data.Build.Uptime}}</dd></div>
+    </dl>
+    <p class="p-note">نسخه با هر آپدیت عوض می‌شود: <code>sudo bash install.sh --update</code> نسخه را از فایل VERSION و هش کامیت می‌سازد.</p>
+  </div>
+
+  <div class="p-card">
+    <div class="p-card-head">
+      <h2>سرویس</h2>
+      {{if .Data.DB.OK}}<span class="b b-green">سالم</span>{{else}}<span class="b b-red">مشکل</span>{{end}}
+    </div>
+    <dl class="p-kv">
+      <div><dt>محیط</dt><dd class="mono">{{.Data.Env}}</dd></div>
+      <div><dt>آدرس شنود</dt><dd class="mono">{{.Data.Addr}}</dd></div>
+      <div><dt>نسخه دارایی‌ها</dt><dd class="mono">{{.Data.Assets}}</dd></div>
+      <div><dt>goroutine</dt><dd class="p-num">{{.Data.Runtime.Goroutines}}</dd></div>
+      <div><dt>حافظه مصرفی</dt><dd class="p-num">{{.Data.Runtime.AllocMB}} از {{.Data.Runtime.SysMB}} مگابایت</dd></div>
+      <div><dt>هسته‌های CPU</dt><dd class="p-num">{{.Data.Runtime.NumCPU}}</dd></div>
+    </dl>
+  </div>
+
+  <div class="p-card">
+    <div class="p-card-head">
+      <h2>دیتابیس</h2>
+      <span class="b b-gray">{{.Data.DB.Migrations}} مایگریشن</span>
+    </div>
+    <dl class="p-kv">
+      <div><dt>حجم</dt><dd class="p-num">{{.Data.DB.SizeMB}} مگابایت</dd></div>
+      <div><dt>اتصال‌های باز</dt><dd class="p-num">{{.Data.DB.Open}} / {{.Data.DB.MaxOpen}}</dd></div>
+      <div><dt>در استفاده</dt><dd class="p-num">{{.Data.DB.InUse}}</dd></div>
+      <div><dt>آزاد در استخر</dt><dd class="p-num">{{.Data.DB.Idle}}</dd></div>
+      <div><dt>انتظار برای اتصال</dt><dd class="p-num">{{.Data.DB.WaitN}}</dd></div>
+      <div><dt>آخرین مایگریشن</dt><dd class="mono">{{.Data.DB.LastMigrate}}</dd></div>
+    </dl>
+  </div>
+
+  <div class="p-card">
+    <div class="p-card-head">
+      <h2>شمارش کلی</h2>
+      <span class="b b-gray">کل سامانه</span>
+    </div>
+    <dl class="p-kv">
+      <div><dt>مشتریان</dt><dd class="p-num">{{fa .Data.Counts.Tenants}}</dd></div>
+      <div><dt>کاربران</dt><dd class="p-num">{{fa .Data.Counts.Users}}</dd></div>
+      <div><dt>آزمون‌ها</dt><dd class="p-num">{{fa .Data.Counts.Exams}}</dd></div>
+      <div><dt>سؤال‌ها</dt><dd class="p-num">{{fa .Data.Counts.Questions}}</dd></div>
+      <div><dt>شرکت‌کنندگان</dt><dd class="p-num">{{fa .Data.Counts.Attempts}}</dd></div>
+      <div><dt>فایل‌ها</dt><dd class="p-num">{{fa .Data.Counts.Files}} ({{fa .Data.Counts.StorageMB}} مگابایت)</dd></div>
+    </dl>
+  </div>
+</div>
+
+<div class="p-card">
+  <div class="p-card-head">
+    <h2>توزیع پلن‌ها</h2>
+    <a class="p-btn sm ghost" href="/admin/tenants">مدیریت مشتریان</a>
+  </div>
+  <div class="p-plans-share">
+    {{range .Data.Plans}}
+    <div class="p-share-row">
+      <span class="p-share-name">{{.Title}} <span class="mono">{{.Code}}</span></span>
+      <span class="p-share-bar"><span class="p-share-fill" style="width:{{.Share}}%"></span></span>
+      <span class="p-share-val p-num">{{fa .Count}}</span>
+    </div>
+    {{end}}
+  </div>
+</div>
+{{end}}
