@@ -2,6 +2,16 @@
 
 سامانه برگزاری آزمون آنلاین (SaaS) — Go + PostgreSQL، آماده برای آزمون‌های چند هزار نفره.
 
+## نصب روی سرور
+
+```bash
+git clone -b arena/d817e28c-testcreate https://github.com/MISIIM/testCreate.git
+cd testCreate
+sudo bash install.sh --domain exam.example.com --email you@example.com
+```
+
+سه روش نصب (اسکریپت / داکر / دستی): **[INSTALL.md](INSTALL.md)**
+
 ## اجرای سریع (توسعه)
 
 ```bash

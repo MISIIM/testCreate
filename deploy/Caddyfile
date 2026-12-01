@@ -1,0 +1,38 @@
+# نمونه Caddyfile — install.sh نسخه نهایی را خودش می‌نویسد.
+#
+# Caddy از این مزیت‌ها برخوردار است:
+#   • گواهی SSL خودکار (Let's Encrypt) و تمدید بی‌دردسر
+#   • HTTP/2 و HTTP/3
+#   • فشرده‌سازی zstd/gzip
+#
+# نصب: sudo cp deploy/Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy
+
+{
+	email you@example.com
+}
+
+exam.example.com {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	# مسیرهای SSE نباید بافر شوند وگرنه رویدادهای زنده دیر می‌رسند.
+	@sse path /dashboard/exams/*/live /superadmin/monitor/*
+	reverse_proxy @sse 127.0.0.1:8080 {
+		flush_interval -1
+	}
+
+	reverse_proxy 127.0.0.1:8080 {
+		flush_interval 5s
+	}
+
+	log {
+		output file /var/log/caddy/omegaform.log
+		format json
+	}
+}

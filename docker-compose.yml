@@ -1,0 +1,59 @@
+# OmegaForm — اجرای یک‌دستوری با داکر
+#
+#   cp .env.docker.example .env     # و APP_SECRET را پر کنید
+#   docker compose up -d
+#   → http://<IP>:8080
+#
+# برای دامنه و SSL، Caddy را جلوی پورت ۸۰۸۰ بگذارید (نمونه در deploy/Caddyfile).
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-omegaform}
+      POSTGRES_USER: ${DB_USER:-omegaform}
+      POSTGRES_PASSWORD: ${DB_PASS:?DB_PASS را در فایل .env تنظیم کنید}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-omegaform} -d ${DB_NAME:-omegaform}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    # پورت دیتابیس به بیرون باز نمی‌شود.
+    expose:
+      - "5432"
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_ENV: production
+      APP_ADDR: 0.0.0.0:8080
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080}
+      APP_SECRET: ${APP_SECRET:?APP_SECRET را در فایل .env تنظیم کنید (openssl rand -hex 32)}
+      DATABASE_URL: postgres://${DB_USER:-omegaform}:${DB_PASS}@db:5432/${DB_NAME:-omegaform}?sslmode=disable
+      # اجرای اپ با نقش محدود تا Row Level Security واقعاً اعمال شود
+      DB_SET_ROLE: exam_app
+      DB_MAX_OPEN: "12"
+      TRUST_PROXY: "true"
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    volumes:
+      - media:/var/lib/omegaform/media
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  pgdata:
+  media:

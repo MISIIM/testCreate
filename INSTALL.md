@@ -1,0 +1,151 @@
+# راهنمای نصب OmegaForm
+
+سه روش نصب، از ساده به قابل کنترل. همه روی Ubuntu 22.04+ یا Debian 12+ تست‌پذیرند.
+
+---
+
+## روش ۱ — اسکریپت نصب (پیشنهادی)
+
+روی VPS با کاربر root:
+
+```bash
+# دانلود مخزن
+git clone -b arena/d817e28c-testcreate https://github.com/MISIIM/testCreate.git
+cd testCreate
+
+# نصب، همراه با دامنه و SSL خودکار
+sudo bash install.sh --domain exam.example.com --email you@example.com
+```
+
+بدون دامنه (فقط برای آزمایش، روی پورت ۸۰۸۰):
+
+```bash
+sudo bash install.sh --no-caddy
+```
+
+اسکریپت این کارها را انجام می‌دهد:
+
+| مرحله | کار |
+| :--- | :--- |
+| ۱ | نصب PostgreSQL و راه‌اندازی سرویس |
+| ۲ | ساخت کاربر سیستمی `omegaform` و مسیرهای `/opt`، `/etc`، `/var/lib` |
+| ۳ | ساخت دیتابیس و کاربر دیتابیس با رمز تصادفی |
+| ۴ | ساخت باینری از سورس (وندور شده — بدون نیاز به پروکسی Go) |
+| ۵ | تولید `APP_SECRET` و نوشتن `/etc/omegaform/env` با دسترسی ۶۴۰ |
+| ۶ | اجرای مهاجرت‌های دیتابیس |
+| ۷ | نصب سرویس systemd با سخت‌سازی امنیتی |
+| ۸ | نصب و تنظیم Caddy برای SSL خودکار |
+
+**تکرارپذیر است**: اجرای دوباره، کلید امنیتی و داده‌ها را دست نمی‌زند.
+
+پس از نصب:
+
+```bash
+systemctl status omegaform     # وضعیت
+journalctl -u omegaform -f     # لاگ زنده
+```
+
+### گزینه‌های اسکریپت
+
+```text
+--domain <d>     دامنه (برای SSL خودکار)
+--email <e>      ایمیل Let's Encrypt
+--port <n>       پورت داخلی (پیش‌فرض ۸۰۸۰)
+--db-name <n>    نام دیتابیس
+--db-user <u>    کاربر دیتابیس
+--db-pass <p>    رمز دیتابیس (پیش‌فرض: تصادفی)
+--binary <path>  استفاده از باینری آماده
+--no-caddy       بدون Caddy
+--dry-run        نمایش دستورات بدون اجرا
+```
+
+---
+
+## روش ۲ — داکر
+
+اگر داکر داری، ساده‌ترین مسیر:
+
+```bash
+cp .env.docker.example .env
+# APP_SECRET و DB_PASS را پر کن:
+openssl rand -hex 32   # خروجی را در APP_SECRET بگذار
+
+docker compose up -d
+# → http://<IP>:8080
+```
+
+بررسی:
+
+```bash
+docker compose ps
+docker compose logs -f app
+```
+
+برای دامنه، `deploy/Caddyfile` را ببین؛ Caddy را جلوی پورت ۸۰۸۰ بگذار.
+
+---
+
+## روش ۳ — نصب دستی (کنترل کامل)
+
+```bash
+# ۱) دیتابیس
+sudo -u postgres createuser --login omegaform
+sudo -u postgres createdb -O omegaform omegaform
+
+# ۲) ساخت
+make build            # → dist/omegaform
+
+# ۳) تنظیمات
+sudo mkdir -p /etc/omegaform
+sudo cp .env.example /etc/omegaform/env
+sudo nano /etc/omegaform/env     # DATABASE_URL و APP_SECRET را پر کن
+
+# ۴) مهاجرت
+set -a; . /etc/omegaform/env; set +a
+./dist/omegaform -migrate
+
+# ۵) اجرا
+./dist/omegaform
+```
+
+سرویس systemd و Caddyfile نمونه در `deploy/` هستند.
+
+---
+
+## ویزارد نصب وب
+
+در حال ساخت است و همراه با بخش احراز هویت منتشر می‌شود: پس از نصب باینری،
+با باز کردن آدرس سایت، صفحه راه‌اندازی اولیه (اتصال دیتابیس، ساخت مدیر کل،
+نام برند) نمایش داده می‌شود — بدون نیاز به ترمینال.
+
+---
+
+## رفع اشکال
+
+| نشانه | علت | راه‌حل |
+| :--- | :--- | :--- |
+| سرویس بالا نمی‌آید | `APP_SECRET` خالی است | در `/etc/omegaform/env` مقدار بگذار |
+| `db unavailable` در `/readyz` | رمز دیتابیس اشتباه | `DATABASE_URL` را اصلاح کن و ری‌استارت بده |
+| خطای `pg_hba.conf` | احراز هویت محلی | مطمئن شو `host all all 127.0.0.1/32 scram-sha-256` فعال است |
+| SSL گرفته نمی‌شود | DNS به سرور اشاره نمی‌کند | رکورد A دامنه را بررسی کن، پورت ۸۰ و ۴۴۳ باز باشند |
+| صفحه سفید | خطای قالب | `journalctl -u omegaform -n 50` |
+
+### پیش‌نیازهای پورت و فایروال
+
+```bash
+sudo ufw allow 22,80,443/tcp
+sudo ufw enable
+```
+
+پورت ۵۴۳۲ (PostgreSQL) و ۸۰۸۰ (برنامه) نباید از بیرون باز باشند.
+
+---
+
+## به‌روزرسانی
+
+```bash
+cd testCreate && git pull
+sudo bash install.sh --domain exam.example.com --email you@example.com
+```
+
+مهاجرت‌ها خودکار اجرا می‌شوند و سرویس با نهایتاً چند ثانیه قطعی ری‌استارت می‌شود.
