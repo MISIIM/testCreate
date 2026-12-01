@@ -79,6 +79,52 @@
     });
   })();
 
+  /* --- بازخورد فوری جابه‌جایی + پیش‌بارگذاری لینک‌ها --- */
+  (function () {
+    var bar = document.createElement("div");
+    bar.className = "p-progress";
+    document.body.appendChild(bar);
+
+    function start() {
+      bar.classList.add("is-on");
+      bar.style.width = "32%";
+      setTimeout(function () { bar.style.width = "72%"; }, 220);
+    }
+    function done() {
+      bar.style.width = "100%";
+      setTimeout(function () {
+        bar.classList.remove("is-on");
+        setTimeout(function () { bar.style.width = "0"; }, 180);
+      }, 120);
+    }
+    document.addEventListener("click", function (e) {
+      var a = e.target.closest("a[href]");
+      if (!a || a.target || a.hasAttribute("download") || e.button !== 0) return;
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      var url;
+      try { url = new URL(a.href, location.href); } catch (err) { return; }
+      if (url.origin !== location.origin) return;
+      if (url.pathname === location.pathname && url.search === location.search) return;
+      start();
+    });
+    window.addEventListener("pageshow", done);
+
+    /* پیش‌بارگذاری سبک: اولین بار که نشانگر روی لینک می‌رود */
+    var seen = {};
+    document.addEventListener("mouseover", function (e) {
+      var a = e.target.closest("a[href]");
+      if (!a) return;
+      var url;
+      try { url = new URL(a.href, location.href); } catch (err) { return; }
+      if (url.origin !== location.origin || seen[url.href]) return;
+      seen[url.href] = 1;
+      var l = document.createElement("link");
+      l.rel = "prefetch";
+      l.href = url.href;
+      document.head.appendChild(l);
+    });
+  })();
+
   /* --- نمایش تدریجی بخش‌ها --- */
   var items = document.querySelectorAll(".reveal");
   if (items.length) {

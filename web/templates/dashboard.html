@@ -3,24 +3,36 @@
 
 <div class="p-grid cols-4">
   <div class="p-card p-stat">
+    <span class="p-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5H11l-1 8.5L19.5 10H13z"/></svg></span>
+    <div class="p-stat-body">
     <span class="p-stat-label">آزمون‌های فعال</span>
     <span class="p-stat-value">{{fa $d.ActiveExams}}</span>
     <span class="p-stat-hint">از {{fa $d.Limits.MaxActiveExams}} آزمون هم‌زمان در پلن شما</span>
+    </div>
   </div>
   <div class="p-card p-stat">
+    <span class="p-stat-icon is-violet" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg></span>
+    <div class="p-stat-body">
     <span class="p-stat-label">کل آزمون‌ها</span>
     <span class="p-stat-value">{{fa $d.ExamsTotal}}</span>
     <span class="p-stat-hint">{{fa $d.ExamsPublished}} منتشرشده</span>
+    </div>
   </div>
   <div class="p-card p-stat">
+    <span class="p-stat-icon is-green" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg></span>
+    <div class="p-stat-body">
     <span class="p-stat-label">شرکت‌کنندگان</span>
     <span class="p-stat-value">{{fa $d.AttemptsTotal}}</span>
     <span class="p-stat-hint">{{fa $d.Attempts24h}} نفر در ۲۴ ساعت گذشته</span>
+    </div>
   </div>
   <div class="p-card p-stat">
+    <span class="p-stat-icon is-amber" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg></span>
+    <div class="p-stat-body">
     <span class="p-stat-label">در انتظار تصحیح</span>
     <span class="p-stat-value">{{fa $d.PendingGrading}}</span>
     <span class="p-stat-hint">پاسخ‌های تشریحی</span>
+    </div>
   </div>
 </div>
 
@@ -115,9 +127,8 @@
   {{else}}
   <div style="padding:2.5rem 1.5rem">
     <div class="p-empty" style="border:0;background:transparent">
-      <div class="p-empty-icon">
-        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 5h6a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M9 3h6v4H9z"/></svg>
-      </div>
+      <img class="p-empty-img" src="{{asset "/static/img/empty-exams.png"}}"
+           alt="" width="200" height="179" loading="lazy" decoding="async">
       <h3>هنوز آزمونی نساخته‌ای</h3>
       <p>اولین آزمون را در کمتر از یک دقیقه بساز.</p>
       <a class="p-btn primary" href="/app/exams/new">ساخت آزمون</a>

@@ -117,6 +117,10 @@
       </p>
     {{end}}
   </div>
+
+  <div class="auth-art" aria-hidden="true">
+    <img src="{{asset "/static/img/login-art.jpg"}}" alt="" width="760" height="760" loading="lazy" decoding="async">
+  </div>
 </main>
 
 <style>
@@ -130,6 +134,25 @@
       radial-gradient(900px 500px at 80% -10%, rgba(91,91,214,.10), transparent 60%),
       radial-gradient(700px 400px at 10% 110%, rgba(124,58,237,.08), transparent 60%),
       var(--bg);
+  }
+  .auth-art { display: none; }
+  @media (min-width: 1024px) {
+    .auth-wrap {
+      grid-template-columns: 420px minmax(0, 1fr);
+      gap: clamp(32px, 5vw, 64px);
+      align-items: center;
+      max-width: 1140px;
+      margin-inline: auto;
+    }
+    .auth-art {
+      display: block;
+      width: 100%;
+      border-radius: var(--r-xl);
+      overflow: hidden;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-lg);
+    }
+    .auth-art img { display: block; width: 100%; height: auto; }
   }
   .auth-card {
     width: 100%;

@@ -3,39 +3,60 @@
 
 <div class="p-grid cols-4">
   <div class="p-card p-stat">
+    <span class="p-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg></span>
+    <div class="p-stat-body">
     <span class="p-stat-label">مشتریان</span>
     <span class="p-stat-value">{{fa $s.Tenants}}</span>
     <span class="p-stat-hint">{{fa $s.Users}} کاربر</span>
+    </div>
   </div>
   <div class="p-card p-stat">
+    <span class="p-stat-icon is-violet" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg></span>
+    <div class="p-stat-body">
     <span class="p-stat-label">آزمون‌ها</span>
     <span class="p-stat-value">{{fa $s.Exams}}</span>
     <span class="p-stat-hint">{{fa $s.Published}} منتشرشده</span>
+    </div>
   </div>
   <div class="p-card p-stat">
+    <span class="p-stat-icon is-green" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5H11l-1 8.5L19.5 10H13z"/></svg></span>
+    <div class="p-stat-body">
     <span class="p-stat-label">شرکت‌کنندگان</span>
     <span class="p-stat-value">{{fa $s.Attempts}}</span>
     <span class="p-stat-hint">{{fa $s.Attempts24h}} در ۲۴ ساعت</span>
+    </div>
   </div>
   <div class="p-card p-stat">
+    <span class="p-stat-icon is-amber" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.6"/><path d="M6 12h.01M18 12h.01"/></svg></span>
+    <div class="p-stat-body">
     <span class="p-stat-label">درآمد ۳۰ روز</span>
     <span class="p-stat-value" style="font-size:1.15rem">{{$s.Revenue}}</span>
     <span class="p-stat-hint">{{fa $s.ActiveSubs}} اشتراک فعال</span>
+    </div>
   </div>
 </div>
 
 <div class="p-grid cols-3">
   <div class="p-card p-stat">
+    <span class="p-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg></span>
+    <div class="p-stat-body">
     <span class="p-stat-label">رایگان</span>
     <span class="p-stat-value" style="font-size:1.3rem">{{fa $s.PlanFree}}</span>
+    </div>
   </div>
   <div class="p-card p-stat">
+    <span class="p-stat-icon is-violet" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg></span>
+    <div class="p-stat-body">
     <span class="p-stat-label">آزمایشی</span>
     <span class="p-stat-value" style="font-size:1.3rem">{{fa $s.PlanTrial}}</span>
+    </div>
   </div>
   <div class="p-card p-stat">
+    <span class="p-stat-icon is-green" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5H11l-1 8.5L19.5 10H13z"/></svg></span>
+    <div class="p-stat-body">
     <span class="p-stat-label">پولی (پایه + حرفه‌ای)</span>
     <span class="p-stat-value" style="font-size:1.3rem">{{fa (add $s.PlanBasic $s.PlanPro)}}</span>
+    </div>
   </div>
 </div>
 

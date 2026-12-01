@@ -104,6 +104,18 @@ func NewRenderer() *Renderer {
 			"asset": func(path string) string {
 				return path + "?v=" + assetVersion
 			},
+			// bundle آدرس نسخه‌دار باندل مشترک را می‌دهد (css یا js).
+			"bundle": func(kind string) string {
+				return BundleURL(kind)
+			},
+			// inline محتوای فایل را بدون اسکیپ داخل صفحه می‌گذارد (تم اولیه).
+			"inline": func(path string) template.JS {
+				switch path {
+				case "/static/js/theme.js":
+					return template.JS(ThemeJS())
+				}
+				return ""
+			},
 			// نسخه روی خود صفحه چاپ می‌شود تا از اسکرین‌شات معلوم باشد
 			// کاربر کدام بیلد را می‌بیند (رفع سردرگمی کش قدیمی).
 			"version": func() string { return assetVersion },

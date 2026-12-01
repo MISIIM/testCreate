@@ -412,6 +412,18 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	mux := http.NewServeMux()
 	secureCookies := strings.HasPrefix(cfg.BaseURL, "https://")
 
+	// --- باندل مشترک CSS/JS: یک درخواست به‌جای هفت درخواست ---
+	serveBundle := func(kind, ctype string, body func() []byte) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			b := body()
+			w.Header().Set("Content-Type", ctype)
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			_, _ = w.Write(b)
+		}
+	}
+	mux.HandleFunc("GET /static/b/site.css", serveBundle("css", "text/css; charset=utf-8", web.CSSBundle))
+	mux.HandleFunc("GET /static/b/site.js", serveBundle("js", "text/javascript; charset=utf-8", web.JSBundle))
+
 	// --- دارایی‌های استاتیک با کش طولانی ---
 	staticHandler := http.StripPrefix("/static/", http.FileServer(http.FS(web.Static())))
 	mux.Handle("GET /static/", httpx.NoDirListing(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
@@ -525,6 +537,7 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 
 	// --- زنجیره میان‌افزارها: بیرونی‌ترین اول ---
 	var h http.Handler = mux
+	h = httpx.Gzip(h)               // فشرده‌سازی متن‌ها (~۸۵٪ کوچک‌تر)
 	h = httpx.BodyLimit(1 << 20)(h) // ۱ مگابایت سقف بدنه
 	h = httpx.Security(h)
 	h = m.Middleware(h)

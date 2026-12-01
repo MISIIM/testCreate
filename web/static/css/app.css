@@ -5,31 +5,19 @@
 
 /* ---------- ۰) فونت ---------- */
 /* Vazirmatn به‌صورت محلی سرو می‌شود؛ مسیر نسبی تا مستقل از نسخه کش بماند. */
+/* فقط دو فایل فونت: ۴۰۰ و ۵۰۰ از Regular، ۶۰۰ و ۷۰۰ از Bold.
+   مرورگر فایل تکراری را یک بار دانلود می‌کند → ~۱۰۰KB کمتر در بازدید اول. */
 @font-face {
   font-family: "Vazirmatn";
   src: url("../fonts/Vazirmatn-Regular.woff2") format("woff2");
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Vazirmatn";
-  src: url("../fonts/Vazirmatn-Medium.woff2") format("woff2");
-  font-weight: 500;
-  font-style: normal;
-  font-display: swap;
-}
-@font-face {
-  font-family: "Vazirmatn";
-  src: url("../fonts/Vazirmatn-SemiBold.woff2") format("woff2");
-  font-weight: 600;
+  font-weight: 400 500;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
   font-family: "Vazirmatn";
   src: url("../fonts/Vazirmatn-Bold.woff2") format("woff2");
-  font-weight: 700;
+  font-weight: 600 700;
   font-style: normal;
   font-display: swap;
 }
@@ -48,15 +36,15 @@
   --teal-500:  #0ea5a4;
 
   /* سطوح */
-  --bg:        #f7f8fc;
-  --bg-soft:   #eef1f8;
+  --bg:        #f6f7fa;
+  --bg-soft:   #eceff5;
   --surface:   #ffffff;
-  --surface-2: #fafbfd;
-  --text:      #0d1424;
-  --text-2:    #3d4760;
-  --muted:     #6b7590;
-  --border:    #e4e8f1;
-  --border-2:  #eef1f7;
+  --surface-2: #f8f9fc;
+  --text:      #0e1526;
+  --text-2:    #3a4460;
+  --muted:     #68718b;
+  --border:    #e3e7ef;
+  --border-2:  #eef0f5;
 
   --success: #0f9d58;
   --warn:    #d97706;
@@ -72,10 +60,10 @@
   --gutter:    clamp(16px, 4.5vw, 28px);
 
   /* شعاع */
-  --r-sm: 10px;
-  --r-md: 14px;
-  --r-lg: 20px;
-  --r-xl: 26px;
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-xl: 22px;
   --r-full: 999px;
 
   --container: 1140px;
@@ -205,16 +193,16 @@ button, input, select, textarea { font: inherit; color: inherit; }
   transition: transform .16s var(--ease), box-shadow .2s var(--ease),
               background .2s var(--ease), border-color .2s var(--ease);
 }
-.btn:hover { transform: translateY(-1px); box-shadow: var(--shadow-md); }
-.btn:active { transform: translateY(0); box-shadow: var(--shadow-xs); }
+.btn:hover { background: var(--bg-soft); border-color: var(--border); }
+.btn:active { transform: translateY(1px); }
 
 .btn-primary {
   --btn-fg: #fff;
   --btn-bd: transparent;
-  background: linear-gradient(135deg, var(--brand-600), var(--violet-500));
-  box-shadow: 0 8px 20px -8px rgba(79, 70, 229, .55);
+  background: var(--brand-600);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .12), inset 0 1px 0 rgba(255, 255, 255, .14);
 }
-.btn-primary:hover { box-shadow: 0 14px 30px -10px rgba(79, 70, 229, .6); }
+.btn-primary:hover { background: var(--brand-700); border-color: transparent; }
 
 .btn-ghost {
   --btn-bg: transparent;
@@ -861,3 +849,28 @@ html[data-theme="dark"] .f-icon { color: var(--brand-300); }
 @media (prefers-reduced-motion: reduce) {
   .reveal { opacity: 1; transform: none; }
 }
+
+/* ---------- فوکوس دیده‌شدنی ---------- */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--brand-600);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+}
+
+/* ---------- نوار نازک بالای صفحه هنگام جابه‌جایی ---------- */
+.p-progress {
+  position: fixed;
+  top: 0;
+  inset-inline: 0;
+  height: 2px;
+  z-index: 9999;
+  width: 0;
+  background: linear-gradient(90deg, var(--brand-500), var(--violet-500));
+  box-shadow: 0 0 8px rgba(91, 91, 214, .6);
+  opacity: 0;
+  transition: width .25s var(--ease), opacity .2s var(--ease);
+  pointer-events: none;
+}
+.p-progress.is-on { opacity: 1; }
+
+img, svg { max-width: 100%; }
