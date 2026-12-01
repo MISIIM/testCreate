@@ -311,6 +311,20 @@ if [ "$STATUS" = "1" ]; then
   journalctl -u "$APP" -n 30 --no-pager -o cat 2>/dev/null || echo "  لاگی نیست"
   line
 
+  printf '%sپیکربندی Caddy%s\n' "$C_BLD" "$C_RESET"
+  if command -v caddy >/dev/null 2>&1 && [ -f /etc/caddy/Caddyfile ]; then
+    if ERR="$(caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile 2>&1)"; then
+      echo "  ✓ Caddyfile معتبر است"
+    else
+      echo "  ✗ Caddyfile نامعتبر است — Caddy هرگز بالا نمی‌آید (سایت از دسترس خارج می‌شود):"
+      echo "$ERR" | tail -3 | sed 's/^/    /'
+      echo "  رفع: sudo bash install.sh --domain <دامنه> --email <ایمیل>"
+    fi
+  else
+    echo "  Caddy نصب نیست یا Caddyfile وجود ندارد"
+  fi
+  line
+
   printf '%sآخرین خطوط لاگ Caddy%s\n' "$C_BLD" "$C_RESET"
   journalctl -u caddy -n 15 --no-pager -o cat 2>/dev/null || echo "  لاگی نیست"
   line
@@ -817,11 +831,22 @@ if [ "$NO_CADDY" = "0" ] && [ -n "$DOMAIN" ]; then
   if [ "$NO_CADDY" = "0" ]; then
     [ -n "$ACME_EMAIL" ] || warn "بهتر است --email هم بدهید (برای Let's Encrypt)"
 
-    run tee /etc/caddy/Caddyfile >/dev/null <<EOF
-{
-    email ${ACME_EMAIL}
-}
-
+    # نکته: اگر ایمیل خالی باشد، نوشتن «email» بدون آرگومان کل Caddyfile را
+    # نامعتبر می‌کند و Caddy بالا نمی‌آید (سایت از دسترس خارج می‌شود).
+    # پس بلوک سراسری فقط وقتی نوشته می‌شود که ایمیل داشته باشیم.
+    CADDY_NEW="$(mktemp /tmp/omegaform-caddy.XXXXXX)"
+    if [ -n "${ACME_EMAIL:-}" ]; then
+      {
+        echo '{'
+        echo "    email ${ACME_EMAIL}"
+        echo '}'
+        echo
+      } > "$CADDY_NEW"
+    fi
+    if [ -z "${ACME_EMAIL:-}" ]; then
+      warn "ایمیل Let's Encrypt داده نشده؛ گواهی بدون ایمیل صادر می‌شود (هشدار انقضا نمی‌آید)."
+    fi
+    cat >> "$CADDY_NEW" <<EOF
 ${DOMAIN} {
     encode zstd gzip
 
@@ -842,6 +867,21 @@ ${DOMAIN} {
     }
 }
 EOF
+
+    # پیش از جای‌گذاری، اعتبار پیکربندی سنجیده می‌شود تا هرگز سایتی که
+    # بالا هست با یک Caddyfile نادرست از کار نیفتد.
+    if command -v caddy >/dev/null 2>&1 && \
+       ! caddy validate --config "$CADDY_NEW" --adapter caddyfile >/dev/null 2>&1; then
+      warn "پیکربندی Caddy معتبر نیست؛ فایل فعلی دست‌نخورده ماند."
+      caddy validate --config "$CADDY_NEW" --adapter caddyfile 2>&1 | tail -3 || true
+      rm -f "$CADDY_NEW"
+    else
+      if [ -f /etc/caddy/Caddyfile ]; then
+        run cp -a /etc/caddy/Caddyfile "/etc/caddy/Caddyfile.bak.$(date +%s)"
+      fi
+      run install -m 0644 "$CADDY_NEW" /etc/caddy/Caddyfile
+      rm -f "$CADDY_NEW"
+    fi
 
     run systemctl enable caddy >/dev/null 2>&1 || true
     systemctl reload caddy 2>/dev/null || systemctl restart caddy 2>/dev/null || true
