@@ -33,6 +33,9 @@ DATA_DIR="/var/lib/omegaform"
 SERVICE_USER="omegaform"
 NO_CADDY=0
 DRY_RUN=0
+DOCTOR=0
+APT_BROKEN=0
+NO_FIREWALL=0
 BIN_SRC=""
 
 C_RESET=$'\033[0m'; C_DIM=$'\033[2m'; C_RED=$'\033[31m'
@@ -52,6 +55,151 @@ run() {
   "$@"
 }
 
+# ---------------------------------------------------------------
+# توابع کمکی: مخازن، فایروال، DNS
+# ---------------------------------------------------------------
+
+# پاک‌سازی مخازن خراب شناخته‌شده (مثل کلید GPG ناقص Caddy)
+cleanup_broken_repos() {
+  local removed=0
+  if [ -f /etc/apt/sources.list.d/caddy-stable.list ] && \
+     [ ! -s /usr/share/keyrings/caddy-stable-archive-keyring.gpg ]; then
+    rm -f /etc/apt/sources.list.d/caddy-stable.list
+    removed=1
+  fi
+  if [ -f /etc/apt/sources.list.d/caddy-stable.list ] && \
+     ! gpg --no-default-keyring --keyring /usr/share/keyrings/caddy-stable-archive-keyring.gpg \
+         --list-keys >/dev/null 2>&1; then
+    rm -f /etc/apt/sources.list.d/caddy-stable.list /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+    removed=1
+  fi
+  [ "$removed" = "1" ] && ok "مخزن خراب Caddy پاک شد"
+  return 0
+}
+
+# تغییر میرور اوبونتو به یک آدرس دیگر (هم http و هم https)
+switch_ubuntu_mirror() {
+  local base="$1"
+  for f in /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list; do
+    [ -f "$f" ] || continue
+    sed -i "s|http://[a-z0-9.]*archive.ubuntu.com/ubuntu|${base}|g; \
+            s|https://[a-z0-9.]*archive.ubuntu.com/ubuntu|${base}|g; \
+            s|http://security.ubuntu.com/ubuntu|${base}|g; \
+            s|https://security.ubuntu.com/ubuntu|${base}|g" "$f"
+  done
+}
+
+# تعمیر خودکار apt: از https و میرورهای ایران استفاده می‌کند تا کار کند
+preflight_apt() {
+  step "بررسی مخازن بسته‌ها"
+  if [ "$DRY_RUN" = "1" ]; then
+    run apt-get update -qq
+    return 0
+  fi
+
+  cleanup_broken_repos
+
+  if apt-get update -qq >/dev/null 2>&1; then
+    ok "مخازن بسته‌ها سالم هستند"
+    return 0
+  fi
+
+  warn "apt update ناموفق بود — تلاش برای تعمیر خودکار"
+
+  # ۱) همان آدرس‌ها با HTTPS (پورت ۸۰ اغلب بسته است)
+  switch_ubuntu_mirror "https://archive.ubuntu.com/ubuntu"
+  if apt-get update -qq >/dev/null 2>&1; then
+    ok "با HTTPS درست شد"
+    return 0
+  fi
+
+  # ۲) میرورهای داخل ایران
+  local m
+  for m in https://mirror.arvancloud.ir/ubuntu \
+           https://mirror.iranserver.com/ubuntu \
+           https://ubuntu.pardisco.co/ubuntu; do
+    switch_ubuntu_mirror "$m"
+    apt-get update -qq >/dev/null 2>&1 && { ok "میرور ${m} جواب داد"; return 0; }
+    warn "میرور ${m} جواب نداد"
+  done
+
+  warn "مخازن بسته‌ها تعمیر نشدند؛ نصب ادامه می‌یابد ولی ممکن است بسته‌ای نصب نشود."
+  APT_BROKEN=1
+  return 0
+}
+
+# تنظیم فایروال بدون خطر قطع SSH (پورت واقعی نشست فعلی را باز می‌کند)
+configure_firewall() {
+  if [ "$NO_FIREWALL" = "1" ]; then
+    warn "تنظیم فایروال رد شد (--no-firewall)"
+    return 0
+  fi
+
+  step "تنظیم فایروال"
+
+  if [ "$DRY_RUN" = "0" ] && ! command -v ufw >/dev/null 2>&1; then
+    if apt-get install -y -qq ufw >/dev/null 2>&1; then
+      ok "ufw نصب شد"
+    else
+      warn "ufw نصب نشد؛ فایروال را از پنل ارائه‌دهنده تنظیم کن."
+      return 0
+    fi
+  fi
+
+  # پورت SSH: اول از نشست فعلی، بعد از تنظیمات sshd
+  local ssh_port=""
+  if [ -n "${SSH_CONNECTION:-}" ]; then
+    ssh_port="$(echo "$SSH_CONNECTION" | awk '{print $4}')"
+  fi
+  if [ -z "$ssh_port" ] && command -v sshd >/dev/null 2>&1; then
+    ssh_port="$(sshd -T 2>/dev/null | awk '/^port /{print $2; exit}')"
+  fi
+  if [ -z "$ssh_port" ]; then
+    ssh_port="$(awk '/^[[:space:]]*Port[[:space:]]+[0-9]+/{print $2; exit}' /etc/ssh/sshd_config 2>/dev/null)"
+  fi
+  [ -z "$ssh_port" ] && ssh_port=22
+
+  run ufw default deny incoming >/dev/null 2>&1 || true
+  run ufw default allow outgoing >/dev/null 2>&1 || true
+  run ufw allow "${ssh_port}/tcp" >/dev/null 2>&1 || true
+  run ufw allow 80/tcp >/dev/null 2>&1 || true
+  run ufw allow 443/tcp >/dev/null 2>&1 || true
+  ok "پورت‌های ${ssh_port}، 80، 443 مجاز شدند"
+
+  if [ "$DRY_RUN" = "0" ]; then
+    if [ -n "${SSH_CONNECTION:-}" ]; then
+      ufw --force enable >/dev/null 2>&1 && ok "فایروال فعال شد" || warn "فعال‌سازی فایروال ناموفق بود"
+    else
+      warn "نشست SSH شناسایی نشد؛ قوانین اضافه شدند ولی فایروال فعال نشد."
+      warn "برای فعال‌سازی دستی: ufw --force enable"
+    fi
+  fi
+  return 0
+}
+
+# بررسی اینکه دامنه به این سرور اشاره می‌کند
+check_dns() {
+  [ -z "$DOMAIN" ] && return 0
+  step "بررسی DNS دامنه"
+
+  local domain_ip server_ip
+  domain_ip="$(getent ahostsv4 "$DOMAIN" 2>/dev/null | awk '{print $1; exit}')"
+  server_ip="$(curl -fsS --max-time 8 https://api.ipify.org 2>/dev/null || \
+               curl -fsS --max-time 8 https://ifconfig.me 2>/dev/null || true)"
+
+  if [ -z "$domain_ip" ]; then
+    warn "دامنه ${DOMAIN} به هیچ IP‌ای اشاره نمی‌کند. رکورد A را تنظیم کن."
+    return 0
+  fi
+  ok "دامنه ${DOMAIN} → ${domain_ip}"
+
+  if [ -n "$server_ip" ] && [ "$domain_ip" != "$server_ip" ]; then
+    warn "این سرور IP ${server_ip} دارد ولی دامنه به ${domain_ip} اشاره می‌کند."
+    warn "تا این مغایرت رفع نشود، SSL صادر نمی‌شود."
+  fi
+  return 0
+}
+
 usage() {
   cat <<EOF
 ${C_BLD}OmegaForm installer${C_RESET}
@@ -68,6 +216,8 @@ ${C_BLD}OmegaForm installer${C_RESET}
   --source <dir>     ساخت از سورس در این مسیر (پیش‌فرض: همین پوشه اسکریپت)
   --binary <path>    استفاده از باینری آماده
   --no-caddy         بدون نصب/تنظیم Caddy
+  --doctor           عیب‌یابی و تعمیر خودکار نصب موجود
+  --no-firewall      تنظیم فایروال انجام نشود
   --dry-run          فقط نمایش دستورات، بدون اجرا
   -h, --help         همین پیام
 
@@ -88,6 +238,8 @@ while [ $# -gt 0 ]; do
     --binary)   BIN_SRC="${2:-}"; shift 2 ;;
     --no-caddy) NO_CADDY=1; shift ;;
     --dry-run)  DRY_RUN=1; shift ;;
+    --doctor)   DOCTOR=1; shift ;;
+    --no-firewall) NO_FIREWALL=1; shift ;;
     -h|--help)  usage; exit 0 ;;
     *) die "گزینه ناشناخته: $1" ;;
   esac
@@ -100,12 +252,25 @@ if [ "$DRY_RUN" = "0" ] && [ "$(id -u)" != "0" ]; then
   die "این اسکریپت باید با sudo اجرا شود."
 fi
 
+# در حالت --doctor، اگر دامنه داده نشود از تنظیمات فعلی خوانده می‌شود
+if [ -z "$DOMAIN" ] && [ "$DOCTOR" = "1" ] && [ -f "$CONFIG_DIR/env" ]; then
+  _host="$(grep -m1 '^APP_BASE_URL=' "$CONFIG_DIR/env" 2>/dev/null | cut -d= -f2- | sed 's|https\?://||; s|/.*||; s|:.*||')"
+  case "$_host" in
+    ""|localhost|127.*) : ;;
+    *) DOMAIN="$_host" ;;
+  esac
+fi
+
 if [ -z "$DB_PASS" ]; then
   DB_PASS="$(openssl rand -hex 16 2>/dev/null || head -c 32 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9' | head -c 32)"
 fi
 
 echo
-printf "%s  OmegaForm — نصب‌کننده%s\n" "$C_BLD" "$C_RESET"
+if [ "$DOCTOR" = "1" ]; then
+  printf "%s  OmegaForm — عیب‌یابی و تعمیر%s\n" "$C_BLD" "$C_RESET"
+else
+  printf "%s  OmegaForm — نصب‌کننده%s\n" "$C_BLD" "$C_RESET"
+fi
 printf "%s  سامانه برگزاری آزمون آنلاین%s\n" "$C_DIM" "$C_RESET"
 
 # ---------------------------------------------------------------
@@ -123,9 +288,11 @@ case "${ID:-}" in
   *) die "این نصب‌کننده برای Ubuntu/Debian نوشته شده. برای توزیع دیگر، از روش داکر استفاده کنید." ;;
 esac
 
+check_dns
+
 if [ "$DRY_RUN" = "0" ]; then
   export DEBIAN_FRONTEND=noninteractive
-  run apt-get update -qq
+  preflight_apt
   run apt-get install -y -qq --no-install-recommends \
     ca-certificates curl tar openssl postgresql postgresql-contrib >/dev/null
   ok "بسته‌ها نصب شدند"
@@ -136,6 +303,8 @@ fi
 # ---------------------------------------------------------------
 # ۲) کاربر و مسیرها
 # ---------------------------------------------------------------
+configure_firewall
+
 step "ساخت کاربر و مسیرها"
 
 if [ "$DRY_RUN" = "0" ] && id "$SERVICE_USER" >/dev/null 2>&1; then
@@ -238,6 +407,10 @@ step "نوشتن فایل تنظیمات"
 
 ENV_FILE="$CONFIG_DIR/env"
 if [ "$DRY_RUN" = "0" ] && [ -f "$ENV_FILE" ]; then
+  # رمز واقعی دیتابیس را از فایل موجود برمی‌داریم تا رمز عوض نشود
+  if [ -n "${DB_PASS_FROM_ENV:-}" ]; then
+    DB_PASS="$DB_PASS_FROM_ENV"
+  fi
   # تنظیمات موجود را بازنویسی نمی‌کنیم؛ فقط رمز دیتابیس هم‌گام می‌شود.
   if grep -q '^DATABASE_URL=' "$ENV_FILE"; then
     sed -i "s|^DATABASE_URL=.*|DATABASE_URL=postgres://${DB_USER}:${DB_PASS}@127.0.0.1:5432/${DB_NAME}?sslmode=disable|" "$ENV_FILE"
@@ -443,18 +616,54 @@ EOF
 fi
 
 # ---------------------------------------------------------------
-step "بررسی سلامت سرویس"
+step "بررسی نهایی"
 
 if [ "$DRY_RUN" = "0" ]; then
-  HEALTHY=0
+  R_OS=0; R_PG=0; R_DB=0; R_ROLES=0; R_SVC=0; R_LOCAL=0; R_PUBLIC=0
+
+  ok "سیستم‌عامل: ${PRETTY_NAME:-$ID}"; R_OS=1
+
+  if systemctl is-active --quiet postgresql; then ok "PostgreSQL فعال"; R_PG=1
+  else warn "PostgreSQL فعال نیست"; fi
+
+  if sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname='${DB_NAME}'" 2>/dev/null | grep -q 1; then
+    ok "دیتابیس ${DB_NAME} موجود است"; R_DB=1
+  else warn "دیتابیس ${DB_NAME} نیست"; fi
+
+  if sudo -u postgres psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='exam_app'" -d "${DB_NAME}" 2>/dev/null | grep -q 1; then
+    ok "نقش امنیتی exam_app (RLS) فعال است"; R_ROLES=1
+  else warn "نقش exam_app وجود ندارد — جداسازی داده تضمین نمی‌شود"; fi
+
+  if systemctl is-active --quiet "$APP"; then ok "سرویس ${APP} در حال اجرا"; R_SVC=1
+  else warn "سرویس ${APP} اجرا نمی‌شود"; fi
+
+  CODE=""
   for _ in $(seq 1 20); do
-    if curl -fsS "http://127.0.0.1:${PORT}/healthz" >/dev/null 2>&1; then HEALTHY=1; break; fi
+    CODE="$(curl -fsS -o /dev/null -w '%{http_code}' --max-time 3 "http://127.0.0.1:${PORT}/healthz" 2>/dev/null || true)"
+    [ "$CODE" = "200" ] && break
     sleep 1
   done
-  if [ "$HEALTHY" = "1" ]; then
-    ok "سرویس پاسخ می‌دهد"
+  if [ "$CODE" = "200" ]; then ok "پاسخ محلی سالم است"; R_LOCAL=1
+  else warn "پاسخ محلی سالم نیست (کد: ${CODE:-بی‌پاسخ})"; fi
+
+  if [ -n "$DOMAIN" ] && [ "$NO_CADDY" = "0" ]; then
+    PCODE=""
+    for _ in $(seq 1 30); do
+      PCODE="$(curl -fsS -o /dev/null -w '%{http_code}' --max-time 5 "https://${DOMAIN}/" 2>/dev/null || true)"
+      [ "$PCODE" = "200" ] && break
+      sleep 2
+    done
+    if [ "$PCODE" = "200" ]; then ok "دسترسی عمومی با HTTPS سالم است"; R_PUBLIC=1
+    else warn "هنوز در دسترس نیست — صدور SSL ممکن است چند دقیقه طول بکشد"; fi
+  fi
+
+  echo
+  HEALTHY=$((R_OS+R_PG+R_DB+R_ROLES+R_SVC+R_LOCAL))
+  if [ "$HEALTHY" -ge 6 ]; then
+    printf "  %sهمه اجزای سرویس سالم هستند%s\n" "${C_GRN}${C_BLD}" "$C_RESET"
   else
-    warn "سرویس پاسخ نداد. لاگ را ببینید:  journalctl -u ${APP} -n 50 --no-pager"
+    printf "  %sبرخی اجزا سالم نیستند (%d از ۶)%s\n" "${C_YEL}${C_BLD}" "$HEALTHY" "$C_RESET"
+    printf "  %sلاگ: journalctl -u %s -n 50 --no-pager%s\n" "$C_DIM" "$APP" "$C_RESET"
   fi
 fi
 
