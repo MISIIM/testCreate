@@ -122,9 +122,10 @@
 <style>
   .auth-wrap {
     min-height: 100vh;
+    min-height: 100dvh;
     display: grid;
     place-items: center;
-    padding: 2rem 1rem;
+    padding: clamp(16px, 4vw, 40px) var(--gutter);
     background:
       radial-gradient(900px 500px at 80% -10%, rgba(91,91,214,.10), transparent 60%),
       radial-gradient(700px 400px at 10% 110%, rgba(124,58,237,.08), transparent 60%),
@@ -132,11 +133,11 @@
   }
   .auth-card {
     width: 100%;
-    max-width: 400px;
+    max-width: 412px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--r-xl);
-    padding: 2rem 1.75rem;
+    border-radius: var(--r-lg);
+    padding: clamp(22px, 5vw, 32px) clamp(18px, 4.5vw, 30px);
     box-shadow: var(--shadow-lg);
   }
   .auth-brand {
@@ -150,16 +151,16 @@
   .auth-tabs {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: .3rem;
-    padding: .25rem;
-    margin-bottom: 1.5rem;
+    gap: 4px;
+    padding: 4px;
+    margin-bottom: clamp(18px, 4vw, 26px);
     background: var(--surface-2);
     border: 1px solid var(--border-2);
     border-radius: var(--r-sm);
   }
   .auth-tab {
     text-align: center;
-    padding: .45rem;
+    padding: 9px 6px;
     border-radius: 8px;
     font-size: .84rem;
     font-weight: 600;
@@ -173,27 +174,25 @@
     color: var(--brand-600);
     box-shadow: var(--shadow-sm);
   }
-  .auth-title { font-size: 1.25rem; margin: 0 0 .4rem; letter-spacing: -.01em; }
-  .auth-sub { color: var(--muted); font-size: .85rem; margin: 0 0 1.4rem; line-height: 1.8; }
+  .auth-title { font-size: clamp(20px, 4vw, 22px); margin: 0 0 6px; letter-spacing: -.02em; line-height: 1.4; }
+  .auth-sub { color: var(--muted); font-size: 13.5px; margin: 0 0 clamp(18px, 4vw, 24px); line-height: 1.85; }
   .auth-sub strong { color: var(--text); }
-  .auth-foot { margin: 1.25rem 0 0; text-align: center; font-size: .82rem; color: var(--muted); }
+  .auth-foot { margin: 20px 0 0; text-align: center; font-size: 13px; color: var(--muted); line-height: 1.9; }
   .auth-foot a { color: var(--brand-600); text-decoration: none; font-weight: 600; }
 
-  .p-form { display: grid; gap: 1rem; }
-  .p-field { display: flex; flex-direction: column; gap: .4rem; }
   .pw-wrap { position: relative; }
-  .pw-wrap .p-input { padding-left: 2.6rem; }
+  .pw-wrap .p-input { padding-left: 44px; }
   .pw-eye {
     position: absolute;
-    inset-inline-start: .4rem;
+    inset-inline-start: 6px;
     top: 50%;
     transform: translateY(-50%);
     border: 0;
     background: transparent;
     cursor: pointer;
-    font-size: .95rem;
+    font-size: 15px;
     opacity: .45;
-    padding: .3rem;
+    padding: 6px;
     line-height: 1;
   }
   .pw-eye:hover { opacity: .9; }

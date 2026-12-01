@@ -42,7 +42,7 @@
                dir="ltr" value="{{$d.Ident}}" placeholder="0012345678">
         <span class="p-hint">برای شناسایی کارنامه شما و جلوگیری از شرکت تکراری</span>
       </div>
-      <button class="p-btn primary" type="submit" style="width:100%;padding:.7rem">
+      <button class="p-btn primary" type="submit" style="width:100%;min-height:46px">
         شروع آزمون
       </button>
       <p class="p-hint" style="text-align:center;margin:0">
@@ -60,9 +60,10 @@
 <style>
   .join-wrap {
     min-height: 100vh;
+    min-height: 100dvh;
     display: grid;
     place-items: center;
-    padding: 2rem 1rem;
+    padding: clamp(16px, 4vw, 40px) var(--gutter);
     background:
       radial-gradient(900px 500px at 70% -10%, rgba(91,91,214,.12), transparent 60%),
       var(--bg);
@@ -72,8 +73,8 @@
     max-width: 460px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: var(--r-xl);
-    padding: 1.75rem;
+    border-radius: var(--r-lg);
+    padding: clamp(20px, 4.5vw, 28px);
     box-shadow: var(--shadow-lg);
   }
   .join-head { margin-bottom: 1.5rem; }
@@ -87,15 +88,15 @@
     font-weight: 700;
     margin-bottom: .75rem;
   }
-  .join-head h1 { font-size: 1.3rem; margin: 0 0 .5rem; line-height: 1.5; }
+  .join-head h1 { font-size: clamp(19px, 4.2vw, 22px); margin: 0 0 8px; line-height: 1.55; letter-spacing: -.02em; }
   .join-desc { color: var(--text-2); font-size: .86rem; line-height: 1.8; margin: 0 0 .9rem; white-space: pre-wrap; }
   .join-meta {
     display: flex;
-    gap: .9rem;
+    gap: 8px 16px;
     flex-wrap: wrap;
-    font-size: .78rem;
+    font-size: 12.5px;
     color: var(--muted);
-    padding-top: .75rem;
+    padding-top: 12px;
     border-top: 1px solid var(--border-2);
   }
   .join-foot {

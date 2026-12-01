@@ -4,15 +4,15 @@
 
   /* --- تم --- */
   var root = document.documentElement;
-  var toggle = document.getElementById("themeToggle");
-  if (toggle) {
+  var toggles = document.querySelectorAll("#themeToggle, [data-theme-toggle]");
+  Array.prototype.forEach.call(toggles, function (toggle) {
     toggle.addEventListener("click", function () {
       var next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
       root.setAttribute("data-theme", next);
       root.style.colorScheme = next;
       try { localStorage.setItem("of-theme", next); } catch (e) {}
     });
-  }
+  });
 
   /* --- سایه هدر در اسکرول --- */
   var header = document.getElementById("siteHeader");
@@ -22,6 +22,29 @@
     };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
+  }
+
+
+  /* --- منوی موبایل --- */
+  var navToggle = document.getElementById("navToggle");
+  var mobileMenu = document.getElementById("mobileMenu");
+  if (navToggle && mobileMenu) {
+    var setMenu = function (open) {
+      navToggle.setAttribute("aria-expanded", open ? "true" : "false");
+      mobileMenu.setAttribute("data-open", open ? "true" : "false");
+    };
+    navToggle.addEventListener("click", function () {
+      setMenu(mobileMenu.getAttribute("data-open") !== "true");
+    });
+    mobileMenu.addEventListener("click", function (e) {
+      if (e.target.closest("a")) setMenu(false);
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") setMenu(false);
+    });
+    window.matchMedia("(min-width: 900px)").addEventListener("change", function (e) {
+      if (e.matches) setMenu(false);
+    });
   }
 
   /* --- نمایش تدریجی بخش‌ها --- */

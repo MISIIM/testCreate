@@ -43,7 +43,7 @@
 </div>
 
 <style>
-  .tk { min-height: 100vh; background: var(--bg); padding-bottom: 3rem; }
+  .tk { min-height: 100vh; min-height: 100dvh; background: var(--bg); padding-bottom: 3rem; }
   .tk-bar {
     position: sticky;
     top: 0;
@@ -55,7 +55,7 @@
   .tk-bar-in {
     max-width: 860px;
     margin: 0 auto;
-    padding: .7rem 1rem;
+    padding: 10px var(--gutter);
     display: flex;
     align-items: center;
     gap: 1rem;
@@ -107,10 +107,10 @@
     background: linear-gradient(90deg, var(--brand-500), var(--violet-500));
     transition: width .35s var(--ease);
   }
-  .tk-main { max-width: 860px; margin: 0 auto; padding: 1.25rem 1rem; }
+  .tk-main { max-width: 860px; margin: 0 auto; padding: clamp(14px, 3vw, 20px) var(--gutter); }
   .tk-status {
     position: fixed;
-    bottom: 1rem;
+    bottom: max(12px, env(safe-area-inset-bottom));
     inset-inline-start: 50%;
     transform: translateX(50%);
     padding: .4rem .9rem;
@@ -130,8 +130,8 @@
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--r-lg);
-    padding: 1.15rem 1.25rem;
-    scroll-margin-top: 90px;
+    padding: clamp(14px, 3vw, 20px);
+    scroll-margin-top: 120px;
   }
   .tk-q.is-answered { border-color: color-mix(in srgb, var(--success) 35%, var(--border)); }
   .tk-q-head { display: flex; gap: .7rem; margin-bottom: .9rem; }
@@ -161,7 +161,7 @@
     transition: border-color .15s var(--ease), background .15s var(--ease);
   }
   .tk-opt:hover { border-color: var(--brand-300); }
-  .tk-opt input { margin-top: .2rem; accent-color: var(--brand-600); width: 17px; height: 17px; flex: none; }
+  .tk-opt input { margin-top: .2rem; accent-color: var(--brand-600); width: 18px; height: 18px; flex: none; }
   .tk-opt.is-checked {
     border-color: var(--brand-500);
     background: var(--brand-50);
@@ -207,13 +207,30 @@
   .tk-modal-card p { color: var(--muted); font-size: .86rem; line-height: 1.7; margin: 0 0 1.25rem; }
   .tk-modal-actions { display: flex; gap: .6rem; }
   .tk-modal-actions > * { flex: 1; }
-  @media (max-width: 600px) {
-    .tk-bar-in { flex-wrap: wrap; }
+  @media (max-width: 640px) {
+    .tk { padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
+    .tk-bar-in { flex-wrap: wrap; gap: 8px 12px; padding-bottom: 8px; }
     .tk-id { order: 1; flex: 1; }
-    .tk-timer { order: 3; width: 100%; flex-direction: row; justify-content: space-between; }
-    .tk-submit { order: 2; }
+    .tk-submit { order: 2; min-height: 40px; }
+    .tk-timer {
+      order: 3;
+      width: 100%;
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 8px;
+      border-top: 1px dashed var(--border);
+    }
+    .tk-timer-value { font-size: 17px; }
+    .tk-q-head { gap: 10px; }
+    .tk-q-body { font-size: 15px; }
+    .tk-opt { font-size: 15px; padding: 11px 12px; }
+    .tk-textarea { font-size: 16px; }
+    .tk-end .tk-submit { width: 100%; min-height: 50px; font-size: 16px; }
+    .tk-modal-actions { flex-direction: column-reverse; }
+    .tk-modal-actions > * { min-height: 44px; }
   }
 </style>
 
-<script src="/static/js/exam.js" defer></script>
+<script src="{{asset "/static/js/exam.js"}}" defer></script>
 {{end}}

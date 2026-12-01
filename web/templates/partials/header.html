@@ -8,10 +8,10 @@
       </a>
 
       <div class="nav-links">
-        <a href="#features">قابلیت‌ها</a>
-        <a href="#how">چطور کار می‌کند</a>
-        <a href="#pricing">تعرفه</a>
-        <a href="#faq">سوالات</a>
+        <a href="/#features">قابلیت‌ها</a>
+        <a href="/#how">چطور کار می‌کند</a>
+        <a href="/#pricing">تعرفه</a>
+        <a href="/#faq">سوالات</a>
       </div>
 
       <div class="nav-actions">
@@ -26,8 +26,37 @@
         <a href="/login" class="btn btn-ghost">ورود</a>
         <a href="/login" class="btn btn-primary">شروع رایگان</a>
         {{end}}
+
+        <button class="icon-btn nav-toggle" id="navToggle" type="button"
+                aria-expanded="false" aria-controls="mobileMenu" aria-label="منو">
+          <span class="bars" aria-hidden="true"><span></span><span></span><span></span></span>
+        </button>
       </div>
     </nav>
+
+    <div class="mobile-menu" id="mobileMenu" data-open="false">
+      <div>
+        <nav aria-label="منوی موبایل">
+          <a href="/#features">قابلیت‌ها</a>
+          <a href="/#how">چطور کار می‌کند</a>
+          <a href="/#pricing">تعرفه</a>
+          <a href="/#faq">سوالات متداول</a>
+          <button class="menu-theme" type="button" data-theme-toggle>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/>
+            </svg>
+            <span>تغییر حالت روشن / تاریک</span>
+          </button>
+          <div class="menu-actions">
+            {{if .User}}
+            <a href="/app" class="btn btn-primary">میزکار من</a>
+            {{else}}
+            <a href="/login" class="btn btn-primary">ورود / ثبت‌نام</a>
+            {{end}}
+          </div>
+        </nav>
+      </div>
+    </div>
   </div>
 </header>
 {{end}}
