@@ -1,0 +1,112 @@
+{{define "content"}}
+{{$d := .Data}}
+{{$e := $d.Exam}}
+
+{{if eq $e.Status "published"}}
+<div class="p-alert ok" style="margin-bottom:1.25rem">
+  آزمون منتشر شده است. لینک شرکت را برای شرکت‌کنندگان بفرست:
+  <strong dir="ltr" style="display:inline-block;margin-top:.35rem">{{$d.PublicURL}}</strong>
+</div>
+{{end}}
+
+<div class="p-grid cols-4" style="margin-bottom:1.25rem">
+  <div class="p-card p-stat">
+    <span class="p-stat-label">وضعیت</span>
+    <span style="margin-top:.2rem"><span class="b {{$e.Badge}}">{{$e.StatusLabel}}</span></span>
+  </div>
+  <div class="p-card p-stat">
+    <span class="p-stat-label">کد شرکت</span>
+    <span class="p-stat-value" style="font-size:1.25rem;letter-spacing:.12em;direction:ltr">{{$e.Code}}</span>
+  </div>
+  <div class="p-card p-stat">
+    <span class="p-stat-label">مدت پاسخ‌گویی</span>
+    <span class="p-stat-value" style="font-size:1.3rem">{{fa $e.Duration}} <small style="font-size:.8rem;color:var(--muted)">دقیقه</small></span>
+  </div>
+  <div class="p-card p-stat">
+    <span class="p-stat-label">شرکت‌کنندگان</span>
+    <span class="p-stat-value">{{fa $e.Attempts}}</span>
+  </div>
+</div>
+
+<div class="p-card" style="margin-bottom:1.25rem">
+  <div class="p-card-head">
+    <h2>اطلاعات آزمون</h2>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+      {{if eq $e.Status "draft"}}
+      <form method="post" action="/app/exams/{{$e.ID}}/publish" style="margin:0">
+        <input type="hidden" name="_csrf" value="{{.CSRF}}">
+        <button class="p-btn primary sm" type="submit">انتشار آزمون</button>
+      </form>
+      {{end}}
+      {{if eq $e.Status "published"}}
+      <form method="post" action="/app/exams/{{$e.ID}}/close" style="margin:0">
+        <input type="hidden" name="_csrf" value="{{.CSRF}}">
+        <button class="p-btn sm" type="submit">بستن آزمون</button>
+      </form>
+      {{end}}
+      <a class="p-btn sm" href="/app/exams/{{$e.ID}}/results">نتایج</a>
+      {{if eq $e.Status "draft"}}
+      <form method="post" action="/app/exams/{{$e.ID}}/delete" style="margin:0"
+            onsubmit="return confirm('این آزمون حذف شود؟')">
+        <input type="hidden" name="_csrf" value="{{.CSRF}}">
+        <button class="p-btn sm danger" type="submit">حذف</button>
+      </form>
+      {{end}}
+    </div>
+  </div>
+  <dl style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem;margin:0">
+    <div>
+      <dt style="font-size:.75rem;color:var(--muted);margin-bottom:.2rem">بازه برگزاری</dt>
+      <dd style="margin:0;font-size:.86rem">{{fa $e.StartsAt}} تا {{fa $e.EndsAt}}</dd>
+    </div>
+    <div>
+      <dt style="font-size:.75rem;color:var(--muted);margin-bottom:.2rem">نمره منفی</dt>
+      <dd style="margin:0;font-size:.86rem">{{$d.Negative}}</dd>
+    </div>
+    <div>
+      <dt style="font-size:.75rem;color:var(--muted);margin-bottom:.2rem">یک‌بار شرکت</dt>
+      <dd style="margin:0;font-size:.86rem">{{if $d.OneAttempt}}فعال{{else}}آزاد{{end}}</dd>
+    </div>
+    {{if $d.Desc}}
+    <div style="grid-column:1/-1">
+      <dt style="font-size:.75rem;color:var(--muted);margin-bottom:.2rem">توضیح</dt>
+      <dd style="margin:0;font-size:.86rem;line-height:1.8;white-space:pre-wrap">{{$d.Desc}}</dd>
+    </div>
+    {{end}}
+  </dl>
+</div>
+
+<div id="questions" style="display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:.9rem;flex-wrap:wrap">
+  <h2 style="font-size:1rem;margin:0">سوال‌ها <span class="b b-gray">{{fa $e.Questions}}</span></h2>
+  {{if $d.CanEdit}}
+  <a class="p-btn primary sm" href="/app/exams/{{$e.ID}}/questions/new">افزودن سوال</a>
+  {{end}}
+</div>
+
+{{if $d.Questions}}
+<div style="display:grid;gap:.7rem">
+  {{range $i, $q := $d.Questions}}
+  <div class="p-q">
+    <div class="p-q-num">{{fa (add $i 1)}}</div>
+    <div class="p-q-body">
+      <p class="p-q-text">{{$q.Body}}</p>
+      <div class="p-q-meta">
+        <span class="b b-blue">{{$q.TypeLabel}}</span>
+        <span>بارم {{fa $q.Score}}</span>
+        {{if $q.Options}}<span>{{fa $q.Options}} گزینه</span>{{end}}
+      </div>
+    </div>
+  </div>
+  {{end}}
+</div>
+{{else}}
+<div class="p-empty">
+  <div class="p-empty-icon">
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 5v14M5 12h14"/></svg>
+  </div>
+  <h3>هنوز سوالی اضافه نشده</h3>
+  <p>آزمون بدون سوال منتشر نمی‌شود. حداقل یک سوال اضافه کن.</p>
+  {{if $d.CanEdit}}<a class="p-btn primary" href="/app/exams/{{$e.ID}}/questions/new">افزودن سوال</a>{{end}}
+</div>
+{{end}}
+{{end}}

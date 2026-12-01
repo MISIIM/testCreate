@@ -1,0 +1,90 @@
+{{define "panel"}}<!doctype html>
+<html lang="fa" dir="rtl" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}}</title>
+  <meta name="description" content="{{.Desc}}">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/static/fonts/Vazirmatn-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/css/app.css">
+  <link rel="stylesheet" href="/static/css/panel.css">
+  <script src="/static/js/theme.js"></script>
+</head>
+<body class="p-body">
+  <div class="p-shell">
+    <aside class="p-side">
+      <a class="p-brand" href="/app">
+        <span class="p-logo">Ω</span>
+        <span class="p-brand-text">OmegaForm<small>سامانه آزمون</small></span>
+      </a>
+
+      <nav class="p-nav" aria-label="منوی پنل">
+        <a href="/app" class="p-nav-item {{if eq .Path "/app"}}is-active{{end}}">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+          <span>میزکار</span>
+        </a>
+        <a href="/app/exams" class="p-nav-item {{if eq .Path "/app/exams"}}is-active{{end}}">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 5h6a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M9 3h6v4H9z"/><path d="M9 12h6M9 16h4"/></svg>
+          <span>آزمون‌ها</span>
+        </a>
+        <a href="/app/billing" class="p-nav-item {{if eq .Path "/app/billing"}}is-active{{end}}">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/></svg>
+          <span>پلن و صورتحساب</span>
+        </a>
+        {{if .User}}{{if .User.IsSuper}}
+        <a href="/admin" class="p-nav-item">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l8 4v6c0 5-3.5 7.5-8 8-4.5-.5-8-3-8-8V7z"/></svg>
+          <span>پنل مدیر</span>
+        </a>
+        {{end}}{{end}}
+      </nav>
+
+      <div class="p-side-foot">
+        {{with .User}}
+        <div class="p-user">
+          <div class="p-avatar">{{initial .FullName}}</div>
+          <div class="p-user-info">
+            <strong>{{.FullName}}</strong>
+            <span dir="ltr">{{.Mobile}}</span>
+          </div>
+        </div>
+        <div class="p-plan">
+          <span class="p-plan-name">
+            {{if eq .PlanCode "pro"}}حرفه‌ای{{else if eq .PlanCode "basic"}}پایه{{else if eq .PlanCode "trial"}}آزمایشی{{else}}رایگان{{end}}
+          </span>
+          <a href="/app/billing" class="p-plan-link">ارتقا</a>
+        </div>
+        {{end}}
+        <form method="post" action="/logout" class="p-logout">
+          <input type="hidden" name="_csrf" value="{{.CSRF}}">
+          <button type="submit" class="p-nav-item p-logout-btn">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 17l5-5-5-5"/><path d="M20 12H9"/><path d="M9 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h3"/></svg>
+            <span>خروج</span>
+          </button>
+        </form>
+      </div>
+    </aside>
+
+    <main class="p-main">
+      <header class="p-top">
+        <div>
+          <h1 class="p-title">{{.Title}}</h1>
+          {{if .Desc}}<p class="p-sub">{{.Desc}}</p>{{end}}
+        </div>
+        <div class="p-top-actions">
+          <button type="button" class="p-theme" data-theme-toggle aria-label="تغییر پوسته">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+          </button>
+        </div>
+      </header>
+      {{template "content" .}}
+    </main>
+  </div>
+  <script src="/static/js/app.js" defer></script>
+  <script src="/static/js/panel.js" defer></script>
+</body>
+</html>
+{{end}}

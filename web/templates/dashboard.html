@@ -1,0 +1,128 @@
+{{define "content"}}
+{{$d := .Data}}
+
+<div class="p-grid cols-4" style="margin-bottom:1.25rem">
+  <div class="p-card p-stat">
+    <span class="p-stat-label">آزمون‌های فعال</span>
+    <span class="p-stat-value">{{fa $d.ActiveExams}}</span>
+    <span class="p-stat-hint">از {{fa $d.Limits.MaxActiveExams}} آزمون هم‌زمان در پلن شما</span>
+  </div>
+  <div class="p-card p-stat">
+    <span class="p-stat-label">کل آزمون‌ها</span>
+    <span class="p-stat-value">{{fa $d.ExamsTotal}}</span>
+    <span class="p-stat-hint">{{fa $d.ExamsPublished}} منتشرشده</span>
+  </div>
+  <div class="p-card p-stat">
+    <span class="p-stat-label">شرکت‌کنندگان</span>
+    <span class="p-stat-value">{{fa $d.AttemptsTotal}}</span>
+    <span class="p-stat-hint">{{fa $d.Attempts24h}} نفر در ۲۴ ساعت گذشته</span>
+  </div>
+  <div class="p-card p-stat">
+    <span class="p-stat-label">در انتظار تصحیح</span>
+    <span class="p-stat-value">{{fa $d.PendingGrading}}</span>
+    <span class="p-stat-hint">پاسخ‌های تشریحی</span>
+  </div>
+</div>
+
+<div class="p-grid cols-2" style="margin-bottom:1.25rem">
+  <div class="p-card">
+    <div class="p-card-head">
+      <h2>مصرف پلن</h2>
+      <span class="b b-blue">{{$d.Limits.PlanCode}}</span>
+    </div>
+    <div style="display:grid;gap:1rem">
+      <div class="p-meter">
+        <div class="p-meter-top">
+          <span>آزمون فعال</span>
+          <strong>{{fa $d.ActiveExams}} / {{fa $d.Limits.MaxActiveExams}}</strong>
+        </div>
+        <div class="p-meter-bar">
+          <div class="p-meter-fill {{meterClass $d.ActiveExams $d.Limits.MaxActiveExams}}" style="width:{{meter $d.ActiveExams $d.Limits.MaxActiveExams}}%"></div>
+        </div>
+      </div>
+      <div class="p-meter">
+        <div class="p-meter-top">
+          <span>فضای ذخیره‌سازی</span>
+          <strong>{{fa $d.StorageMB}} / {{fa $d.Limits.MaxStorageMB}} مگابایت</strong>
+        </div>
+        <div class="p-meter-bar">
+          <div class="p-meter-fill {{meterClass $d.StorageMB $d.Limits.MaxStorageMB}}" style="width:{{meter $d.StorageMB $d.Limits.MaxStorageMB}}%"></div>
+        </div>
+      </div>
+      <div class="p-meter">
+        <div class="p-meter-top">
+          <span>سقف هر آزمون</span>
+          <strong>{{fa $d.Limits.MaxParticipants}} نفر</strong>
+        </div>
+      </div>
+      {{if eq $d.Limits.State "trial"}}
+      <div class="p-alert info">
+        دوره آزمایشی فعال است{{if $d.Limits.TrialDaysLeft}} — {{fa $d.Limits.TrialDaysLeft}} روز باقی مانده{{end}}.
+        <a href="/app/billing" style="color:inherit;font-weight:600">مقایسه پلن‌ها</a>
+      </div>
+      {{end}}
+      {{if eq $d.Limits.State "read_only"}}
+      <div class="p-alert err">حساب در حالت فقط‌خواندنی است. برای ساخت آزمون جدید پلن را تمدید کن.</div>
+      {{end}}
+    </div>
+  </div>
+
+  <div class="p-card">
+    <div class="p-card-head">
+      <h2>شروع سریع</h2>
+    </div>
+    <p style="color:var(--muted);font-size:.86rem;line-height:1.8;margin:0 0 1rem">
+      با سه قدم آزمون آماده می‌شود: آزمون بساز، سوال اضافه کن، منتشر کن.
+      لینک شرکت را برای شرکت‌کنندگان بفرست.
+    </p>
+    {{if $d.CanCreate}}
+    <a class="p-btn primary" href="/app/exams/new">ساخت آزمون جدید</a>
+    {{else}}
+    <a class="p-btn" href="/app/billing">ارتقای پلن</a>
+    {{end}}
+  </div>
+</div>
+
+<div class="p-card" style="padding:0;overflow:hidden">
+  <div class="p-card-head" style="padding:1.1rem 1.2rem 0">
+    <h2>آخرین آزمون‌ها</h2>
+    <a href="/app/exams" class="p-btn sm ghost">همه آزمون‌ها</a>
+  </div>
+  {{if $d.Recent}}
+  <div class="p-table-wrap" style="border:0;border-radius:0">
+    <table class="p-table">
+      <thead>
+        <tr>
+          <th>عنوان</th><th>کد</th><th>وضعیت</th>
+          <th>سوال</th><th>شرکت‌کننده</th><th>شروع</th><th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range $d.Recent}}
+        <tr>
+          <td><strong>{{.Title}}</strong></td>
+          <td><span class="mono">{{.Code}}</span></td>
+          <td><span class="b {{.Badge}}">{{.StatusLabel}}</span></td>
+          <td class="p-num">{{fa .Questions}}</td>
+          <td class="p-num">{{fa .Attempts}}</td>
+          <td style="white-space:nowrap;color:var(--muted);font-size:.8rem">{{fa .StartsAt}}</td>
+          <td><a class="p-btn sm" href="/app/exams/{{.ID}}">مدیریت</a></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <div style="padding:2.5rem 1.5rem">
+    <div class="p-empty" style="border:0;background:transparent">
+      <div class="p-empty-icon">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 5h6a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M9 3h6v4H9z"/></svg>
+      </div>
+      <h3>هنوز آزمونی نساخته‌ای</h3>
+      <p>اولین آزمون را در کمتر از یک دقیقه بساز.</p>
+      <a class="p-btn primary" href="/app/exams/new">ساخت آزمون</a>
+    </div>
+  </div>
+  {{end}}
+</div>
+{{end}}

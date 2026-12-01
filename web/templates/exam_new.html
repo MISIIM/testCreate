@@ -1,0 +1,79 @@
+{{define "content"}}
+{{$d := .Data}}
+{{$f := $d.Defaults}}
+
+{{if $d.Error}}<div class="p-alert err" style="margin-bottom:1rem">{{$d.Error}}</div>{{end}}
+
+<form class="p-form" method="post" action="/app/exams">
+  <input type="hidden" name="_csrf" value="{{.CSRF}}">
+
+  <div class="p-field">
+    <label for="title">عنوان آزمون</label>
+    <input class="p-input" id="title" name="title" required maxlength="200"
+           placeholder="مثلاً: آزمون میان‌ترم ریاضی — پایه دهم" value="{{$f.title}}">
+  </div>
+
+  <div class="p-field">
+    <label for="description">توضیح کوتاه <span class="p-hint">(اختیاری، به شرکت‌کننده نشان داده می‌شود)</span></label>
+    <textarea class="p-textarea" id="description" name="description" maxlength="1000"
+              placeholder="قوانین آزمون، منابع مجاز، شماره پشتیبانی...">{{$f.description}}</textarea>
+  </div>
+
+  <div class="p-row">
+    <div class="p-field">
+      <label for="starts_at">زمان شروع</label>
+      <input class="p-input" id="starts_at" name="starts_at" type="datetime-local"
+             required value="{{$f.starts_at}}">
+      <span class="p-hint">به وقت تهران</span>
+    </div>
+    <div class="p-field">
+      <label for="ends_at">زمان پایان</label>
+      <input class="p-input" id="ends_at" name="ends_at" type="datetime-local"
+             required value="{{$f.ends_at}}">
+      <span class="p-hint">پس از این زمان ورود بسته می‌شود</span>
+    </div>
+  </div>
+
+  <div class="p-row">
+    <div class="p-field">
+      <label for="duration_minutes">مدت پاسخ‌گویی (دقیقه)</label>
+      <input class="p-input" id="duration_minutes" name="duration_minutes" type="number"
+             min="1" max="600" required value="{{if $f.duration_minutes}}{{$f.duration_minutes}}{{else}}60{{end}}">
+      <span class="p-hint">از لحظه ورود هر نفر محاسبه می‌شود</span>
+    </div>
+    <div class="p-field">
+      <label for="negative_ratio">نمره منفی</label>
+      <select class="p-select" id="negative_ratio" name="negative_ratio">
+        <option value="0" {{if eq $f.negative_ratio "0"}}selected{{end}}>ندارد</option>
+        <option value="0.25" {{if eq $f.negative_ratio "0.25"}}selected{{end}}>یک‌چهارم (۰٫۲۵)</option>
+        <option value="0.333" {{if eq $f.negative_ratio "0.333"}}selected{{end}}>یک‌سوم (۰٫۳۳)</option>
+        <option value="0.5" {{if eq $f.negative_ratio "0.5"}}selected{{end}}>نصف (۰٫۵)</option>
+      </select>
+      <span class="p-hint">فقط برای پاسخ‌های غلط</span>
+    </div>
+  </div>
+
+  <label class="p-check">
+    <input type="checkbox" name="shuffle" checked>
+    <span><strong>ترتیب سوال‌ها و گزینه‌ها تصادفی شود</strong>
+      <small>برای هر شرکت‌کننده متفاوت است؛ تقلب را سخت می‌کند.</small></span>
+  </label>
+
+  <label class="p-check">
+    <input type="checkbox" name="one_attempt_only">
+    <span><strong>هر نفر فقط یک بار بتواند شرکت کند</strong>
+      <small>بر اساس شناسه‌ای که وارد می‌کند (کد ملی یا شماره دانشجویی).</small></span>
+  </label>
+
+  <label class="p-check">
+    <input type="checkbox" name="show_result" checked>
+    <span><strong>نمره بلافاصله بعد از ارسال نشان داده شود</strong>
+      <small>اگر خاموش باشد، کارنامه فقط در پنل شما قابل مشاهده است.</small></span>
+  </label>
+
+  <div class="p-actions">
+    <button class="p-btn primary" type="submit">ساخت آزمون</button>
+    <a class="p-btn ghost" href="/app/exams">انصراف</a>
+  </div>
+</form>
+{{end}}

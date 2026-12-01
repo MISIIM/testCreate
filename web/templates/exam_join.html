@@ -1,0 +1,111 @@
+{{define "content"}}
+{{$d := .Data}}{{$e := $d.Exam}}
+<main class="join-wrap">
+  <div class="join-card">
+    <div class="join-head">
+      <span class="join-badge">آزمون آنلاین</span>
+      <h1>{{$e.Title}}</h1>
+      {{if $e.Description}}<p class="join-desc">{{$e.Description}}</p>{{end}}
+      <div class="join-meta">
+        <span>⏱ {{fa $e.Duration}} دقیقه</span>
+        <span>❓ {{fa $e.Questions}} سوال</span>
+        <span>👥 {{fa $e.Joined}} نفر شرکت کرده‌اند</span>
+      </div>
+    </div>
+
+    {{if $d.Error}}<div class="p-alert err" style="margin:0 0 1rem">{{$d.Error}}</div>{{end}}
+
+    {{if $d.Message}}
+    <div class="p-alert err" style="margin:0 0 1rem">
+      {{if eq $d.Message "once"}}شما قبلاً در این آزمون شرکت کرده‌اید و هر نفر فقط یک بار می‌تواند شرکت کند.
+      {{else if eq $d.Message "full"}}ظرفیت این آزمون تکمیل شده است.
+      {{else if eq $d.Message "expired"}}زمان آزمون شما به پایان رسیده است.
+      {{else if eq $d.Message "empty"}}این آزمون هنوز سوالی ندارد.
+      {{else if eq $d.Message "closed"}}این آزمون در حال حاضر باز نیست.
+      {{else}}مشکلی پیش آمد؛ دوباره تلاش کن.{{end}}
+    </div>
+    {{end}}
+
+    {{if or $d.Closed $d.NotStart}}
+      <a class="p-btn" href="/">بازگشت به سایت</a>
+    {{else}}
+    <form method="post" action="/e/{{$e.Code}}/start" class="p-form" style="max-width:none;gap:.9rem">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      <div class="p-field">
+        <label for="name">نام و نام خانوادگی</label>
+        <input class="p-input" id="name" name="name" required maxlength="100" value="{{$d.Name}}"
+               placeholder="مثلاً: علی رضایی">
+      </div>
+      <div class="p-field">
+        <label for="identifier">کد ملی یا شماره دانشجویی</label>
+        <input class="p-input" id="identifier" name="identifier" required maxlength="30"
+               dir="ltr" value="{{$d.Ident}}" placeholder="0012345678">
+        <span class="p-hint">برای شناسایی کارنامه شما و جلوگیری از شرکت تکراری</span>
+      </div>
+      <button class="p-btn primary" type="submit" style="width:100%;padding:.7rem">
+        شروع آزمون
+      </button>
+      <p class="p-hint" style="text-align:center;margin:0">
+        با شروع، زمان‌سنج فعال می‌شود و پاسخ‌ها خودکار ذخیره می‌شوند.
+      </p>
+    </form>
+    {{end}}
+
+    <div class="join-foot">
+      قدرت‌گرفته از <a href="/">OmegaForm</a>
+    </div>
+  </div>
+</main>
+
+<style>
+  .join-wrap {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 2rem 1rem;
+    background:
+      radial-gradient(900px 500px at 70% -10%, rgba(91,91,214,.12), transparent 60%),
+      var(--bg);
+  }
+  .join-card {
+    width: 100%;
+    max-width: 460px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-xl);
+    padding: 1.75rem;
+    box-shadow: var(--shadow-lg);
+  }
+  .join-head { margin-bottom: 1.5rem; }
+  .join-badge {
+    display: inline-block;
+    padding: .2rem .6rem;
+    border-radius: var(--r-full);
+    background: var(--brand-50);
+    color: var(--brand-600);
+    font-size: .72rem;
+    font-weight: 700;
+    margin-bottom: .75rem;
+  }
+  .join-head h1 { font-size: 1.3rem; margin: 0 0 .5rem; line-height: 1.5; }
+  .join-desc { color: var(--text-2); font-size: .86rem; line-height: 1.8; margin: 0 0 .9rem; white-space: pre-wrap; }
+  .join-meta {
+    display: flex;
+    gap: .9rem;
+    flex-wrap: wrap;
+    font-size: .78rem;
+    color: var(--muted);
+    padding-top: .75rem;
+    border-top: 1px solid var(--border-2);
+  }
+  .join-foot {
+    margin-top: 1.5rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border-2);
+    text-align: center;
+    font-size: .75rem;
+    color: var(--muted);
+  }
+  .join-foot a { color: var(--brand-600); text-decoration: none; font-weight: 600; }
+</style>
+{{end}}

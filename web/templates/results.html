@@ -1,0 +1,71 @@
+{{define "content"}}
+{{$d := .Data}}
+
+<div style="display:flex;gap:.6rem;flex-wrap:wrap;margin-bottom:1.25rem">
+  <a class="p-btn sm" href="/app/exams/{{$d.Exam.ID}}">بازگشت به آزمون</a>
+  {{if $d.CanExport}}
+  <a class="p-btn sm" href="/app/exams/{{$d.Exam.ID}}/results.csv">دانلود CSV</a>
+  {{else}}
+  <span class="b b-gray" style="align-self:center">خروجی اکسل در پلن فعلی نیست</span>
+  {{end}}
+</div>
+
+<div class="p-grid cols-4" style="margin-bottom:1.25rem">
+  <div class="p-card p-stat">
+    <span class="p-stat-label">شرکت‌کننده</span>
+    <span class="p-stat-value">{{fa $d.Count}}</span>
+  </div>
+  <div class="p-card p-stat">
+    <span class="p-stat-label">میانگین</span>
+    <span class="p-stat-value">{{if $d.Average}}{{fa $d.Average}}{{else}}—{{end}}</span>
+  </div>
+  <div class="p-card p-stat">
+    <span class="p-stat-label">بیشترین</span>
+    <span class="p-stat-value">{{if $d.Max}}{{fa $d.Max}}{{else}}—{{end}}</span>
+  </div>
+  <div class="p-card p-stat">
+    <span class="p-stat-label">کمترین</span>
+    <span class="p-stat-value">{{if $d.Min}}{{fa $d.Min}}{{else}}—{{end}}</span>
+  </div>
+</div>
+
+{{if $d.Pending}}
+<div class="p-alert info" style="margin-bottom:1rem">
+  {{fa $d.Pending}} پاسخ تشریحی در انتظار تصحیح دستی است.
+</div>
+{{end}}
+
+{{if $d.Rows}}
+<div class="p-table-wrap">
+  <table class="p-table">
+    <thead>
+      <tr><th>#</th><th>نام</th><th>نمره</th><th>وضعیت</th><th>شروع</th><th>ارسال</th><th>تغییر تب</th></tr>
+    </thead>
+    <tbody>
+      {{range $i, $r := $d.Rows}}
+      <tr>
+        <td class="p-num" style="color:var(--muted)">{{fa (add $i 1)}}</td>
+        <td><strong>{{$r.Name}}</strong></td>
+        <td class="p-num">{{fa $r.Score}}</td>
+        <td>{{if eq $r.Status "تصحیح‌شده"}}<span class="b b-green">{{$r.Status}}</span>
+            {{else if eq $r.Status "در انتظار تصحیح"}}<span class="b b-amber">{{$r.Status}}</span>
+            {{else if eq $r.Status "در حال آزمون"}}<span class="b b-blue">{{$r.Status}}</span>
+            {{else}}<span class="b b-gray">{{$r.Status}}</span>{{end}}</td>
+        <td style="color:var(--muted);font-size:.78rem;white-space:nowrap">{{fa $r.StartedAt}}</td>
+        <td style="color:var(--muted);font-size:.78rem;white-space:nowrap">{{fa $r.Submitted}}</td>
+        <td class="p-num">{{if $r.TabSwitch}}<span class="b b-amber">{{fa $r.TabSwitch}}</span>{{else}}—{{end}}</td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{else}}
+<div class="p-empty">
+  <div class="p-empty-icon">
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/></svg>
+  </div>
+  <h3>هنوز کسی شرکت نکرده</h3>
+  <p>لینک آزمون را برای شرکت‌کنندگان بفرست؛ نتایج همین‌جا زنده به‌روز می‌شوند.</p>
+</div>
+{{end}}
+{{end}}

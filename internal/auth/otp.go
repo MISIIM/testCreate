@@ -1,0 +1,367 @@
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"database/sql"
+	"errors"
+	"fmt"
+	"math/big"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/misiim/omegaform/internal/db"
+)
+
+const (
+	otpPurpose  = "login"
+	otpTTL      = 3 * time.Minute
+	otpMaxTries = 5
+)
+
+// SendOTP کد یک‌بارمصرف می‌سازد، ذخیره می‌کند و می‌فرستد.
+func (s *Service) SendOTP(ctx context.Context, mobile string) (string, error) {
+	code, err := numericCode(6)
+	if err != nil {
+		return "", err
+	}
+	phoneHash := hash32(s.Secret, "phone", mobile)
+	codeHash := hash32(s.Secret, "otp", mobile, code)
+
+	err = s.DB.InPlainTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `
+			INSERT INTO otp_codes (phone_hash, code_hash, purpose, attempts, expires_at, created_at)
+			VALUES ($1, $2, $3, 0, now() + $4::interval, now())
+			ON CONFLICT (phone_hash, purpose) DO UPDATE
+			   SET code_hash  = EXCLUDED.code_hash,
+			       attempts   = 0,
+			       expires_at = EXCLUDED.expires_at,
+			       created_at = now()`, phoneHash, codeHash, otpPurpose, otpTTL.String())
+		return err
+	})
+	if err != nil {
+		return "", fmt.Errorf("auth: ذخیره کد: %w", err)
+	}
+
+	text := fmt.Sprintf("OmegaForm\nکد ورود شما: %s\nاعتبار: ۳ دقیقه", code)
+	if s.Sender != nil {
+		if err := s.Sender.Send(ctx, mobile, text); err != nil {
+			// ارسال پیامک ناموفق نباید ورود را غیرممکن کند؛ فقط لاگ می‌شود.
+			s.Log.Warn("ارسال پیامک ناموفق", "err", err)
+		}
+	}
+	return code, nil
+}
+
+// VerifyOTP کد را می‌سنجد. در صورت موفقیت کد مصرف می‌شود.
+func (s *Service) VerifyOTP(ctx context.Context, mobile, code string) (bool, string, error) {
+	phoneHash := hash32(s.Secret, "phone", mobile)
+	codeHash := hash32(s.Secret, "otp", mobile, code)
+
+	var stored []byte
+	var attempts int
+	var expired bool
+	err := s.DB.InPlainTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `
+			SELECT code_hash, attempts, expires_at <= now()
+			  FROM otp_codes WHERE phone_hash = $1 AND purpose = $2`,
+			phoneHash, otpPurpose).Scan(&stored, &attempts, &expired)
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, "کدی برای این شماره صادر نشده است.", nil
+	}
+	if err != nil {
+		return false, "", err
+	}
+	if expired {
+		return false, "کد منقضی شده است؛ دوباره درخواست کن.", nil
+	}
+	if attempts >= otpMaxTries {
+		return false, "تعداد تلاش بیش از حد مجاز است؛ کد جدید بگیر.", nil
+	}
+	if len(stored) != len(codeHash) || !equalBytes(stored, codeHash) {
+		_ = s.DB.InPlainTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+			_, e := tx.ExecContext(ctx,
+				`UPDATE otp_codes SET attempts = attempts + 1 WHERE phone_hash = $1 AND purpose = $2`,
+				phoneHash, otpPurpose)
+			return e
+		})
+		return false, "کد واردشده درست نیست.", nil
+	}
+	_ = s.DB.InPlainTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		_, e := tx.ExecContext(ctx,
+			`DELETE FROM otp_codes WHERE phone_hash = $1 AND purpose = $2`, phoneHash, otpPurpose)
+		return e
+	})
+	return true, "", nil
+}
+
+// EnsureAccount کاربر و (در صورت نیاز) فضای کار او را می‌سازد و برمی‌گرداند.
+func (s *Service) EnsureAccount(ctx context.Context, mobile, fullName string) (*User, error) {
+	var uid int64
+	var role, name string
+	err := s.DB.InPlainTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx,
+			`SELECT id, role, full_name FROM users
+			  WHERE mobile = $1 AND deleted_at IS NULL`, mobile).Scan(&uid, &role, &name)
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		if strings.TrimSpace(fullName) == "" {
+			fullName = "کاربر " + mobile[len(mobile)-4:]
+		}
+		err = s.DB.InPlainTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, `
+				INSERT INTO users (full_name, mobile, mobile_verified_at, role)
+				VALUES ($1, $2, now(), 'customer')
+				RETURNING id`, fullName, mobile).Scan(&uid)
+		})
+		if err != nil {
+			return nil, fmt.Errorf("auth: ساخت کاربر: %w", err)
+		}
+	} else if err != nil {
+		return nil, fmt.Errorf("auth: خواندن کاربر: %w", err)
+	} else {
+		_ = s.DB.InPlainTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+			_, e := tx.ExecContext(ctx,
+				`UPDATE users SET last_login_at = now(), mobile_verified_at = COALESCE(mobile_verified_at, now())
+				  WHERE id = $1`, uid)
+			return e
+		})
+	}
+
+	tenantID, err := s.ensureTenant(ctx, uid, fullName)
+	if err != nil {
+		return nil, err
+	}
+	return s.loadByIDs(ctx, uid, tenantID)
+}
+
+func (s *Service) ensureTenant(ctx context.Context, uid int64, fullName string) (int64, error) {
+	var tid int64
+	err := s.DB.InScope(ctx, db.Scope{UserID: uid}, func(ctx context.Context, tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx,
+			`SELECT tenant_id FROM tenant_members WHERE user_id = $1 ORDER BY created_at LIMIT 1`,
+			uid).Scan(&tid)
+	})
+	if err == nil {
+		return tid, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("auth: خواندن عضویت: %w", err)
+	}
+
+	tenantName := "فضای کار " + strings.TrimSpace(fullName)
+	if strings.TrimSpace(fullName) == "" {
+		tenantName = "فضای کار من"
+	}
+	slug, err := s.uniqueSlug(ctx)
+	if err != nil {
+		return 0, err
+	}
+
+	err = s.DB.InScope(ctx, db.Scope{UserID: uid}, func(ctx context.Context, tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `
+			INSERT INTO tenants (name, slug, owner_user_id, plan_id)
+			VALUES ($1, $2, $3, (SELECT id FROM plans WHERE code = 'free'))
+			RETURNING id`, tenantName, slug, uid).Scan(&tid)
+	})
+	if err != nil {
+		return 0, fmt.Errorf("auth: ساخت فضای کار: %w", err)
+	}
+
+	err = s.DB.InScope(ctx, db.Scope{TenantID: tid, UserID: uid}, func(ctx context.Context, tx *sql.Tx) error {
+		_, e := tx.ExecContext(ctx,
+			`INSERT INTO tenant_members (tenant_id, user_id, role) VALUES ($1, $2, 'owner')
+			 ON CONFLICT DO NOTHING`, tid, uid)
+		return e
+	})
+	if err != nil {
+		return 0, fmt.Errorf("auth: ثبت عضویت: %w", err)
+	}
+	return tid, nil
+}
+
+func (s *Service) uniqueSlug(ctx context.Context) (string, error) {
+	for i := 0; i < 5; i++ {
+		b := make([]byte, 5)
+		if _, err := rand.Read(b); err != nil {
+			return "", err
+		}
+		slug := "t" + strings.ToLower(fmt.Sprintf("%x", b))
+		var exists bool
+		err := s.DB.InPlainTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx,
+				`SELECT EXISTS (SELECT 1 FROM tenants WHERE slug = $1)`, slug).Scan(&exists)
+		})
+		if err != nil {
+			return "", err
+		}
+		if !exists {
+			return slug, nil
+		}
+	}
+	return "", errors.New("auth: ساخت شناسه یکتا ناموفق")
+}
+
+func (s *Service) loadByIDs(ctx context.Context, uid, tid int64) (*User, error) {
+	u := &User{ID: uid, TenantID: tid}
+	err := s.DB.InScope(ctx, db.Scope{TenantID: tid, UserID: uid}, func(ctx context.Context, tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx,
+			`SELECT id, role, full_name, mobile FROM users WHERE id = $1`, uid).
+			Scan(&u.ID, &u.Role, &u.FullName, &u.Mobile); err != nil {
+			return err
+		}
+		if tid == 0 {
+			return nil
+		}
+		return tx.QueryRowContext(ctx, `
+			SELECT t.name, t.slug, COALESCE(p.code,'free'), COALESCE(v.state,'free')
+			  FROM tenants t
+			  LEFT JOIN plans p ON p.id = t.plan_id
+			  LEFT JOIN v_tenant_effective_plan v ON v.tenant_id = t.id
+			 WHERE t.id = $1`, tid).
+			Scan(&u.TenantName, &u.TenantSlug, &u.PlanCode, &u.PlanState)
+	})
+	if err != nil {
+		return nil, err
+	}
+	if s.SuperPhone != "" && u.Mobile == s.SuperPhone {
+		u.Role = "super_admin"
+	}
+	return u, nil
+}
+
+func numericCode(n int) (string, error) {
+	max := big.NewInt(1)
+	for i := 0; i < n; i++ {
+		max.Mul(max, big.NewInt(10))
+	}
+	v, err := rand.Int(rand.Reader, max)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%0*d", n, v.Int64()), nil
+}
+
+func equalBytes(a, b []byte) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	var v byte
+	for i := range a {
+		v |= a[i] ^ b[i]
+	}
+	return v == 0
+}
+
+// ---------------------------------------------------------------------
+//  مسیرهای HTTP
+// ---------------------------------------------------------------------
+
+// LoginData داده قالب ورود است.
+type LoginData struct {
+	Step    string // mobile | code
+	Mobile  string
+	DevCode string
+	Error   string
+	Next    string
+}
+
+// Renderer یک تابع رندر تزریق‌شده است تا این بسته به لایه نمایش وابسته نشود.
+type Renderer func(w http.ResponseWriter, r *http.Request, layout, page string, data any, title string)
+
+// LoginGet فرم ورود را نشان می‌دهد.
+func (s *Service) LoginGet(render Renderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if u := From(r.Context()); u != nil {
+			s.redirectAfterLogin(w, r, u)
+			return
+		}
+		render(w, r, "layout", "login", LoginData{Step: "mobile", Next: r.URL.Query().Get("next")},
+			"ورود به OmegaForm")
+	}
+}
+
+// LoginSend کد را می‌فرستد.
+func (s *Service) LoginSend(render Renderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		mobile := NormalizeMobile(r.FormValue("mobile"))
+		next := r.FormValue("next")
+		if !ValidMobile(mobile) {
+			render(w, r, "layout", "login", LoginData{Step: "mobile", Error: "شماره موبایل معتبر نیست (مثال: ۰۹۱۲۳۴۵۶۷۸۹).", Next: next},
+				"ورود به OmegaForm")
+			return
+		}
+		if !s.allow("otp:ip:"+ClientIP(r), 20, 10*time.Minute) || !s.allow("otp:ph:"+mobile, 5, 10*time.Minute) {
+			render(w, r, "layout", "login", LoginData{Step: "code", Mobile: mobile, Error: "درخواست‌های زیاد. چند دقیقه بعد دوباره تلاش کن.", Next: next},
+				"ورود به OmegaForm")
+			return
+		}
+		code, err := s.SendOTP(r.Context(), mobile)
+		if err != nil {
+			s.Log.Error("ارسال کد ناموفق", "err", err)
+			render(w, r, "layout", "login", LoginData{Step: "mobile", Mobile: mobile, Error: "ارسال کد ناموفق بود. دوباره تلاش کن.", Next: next},
+				"ورود به OmegaForm")
+			return
+		}
+		d := LoginData{Step: "code", Mobile: mobile, Next: next}
+		if s.ExposeOTP {
+			d.DevCode = code
+		}
+		render(w, r, "layout", "login", d, "ورود به OmegaForm")
+	}
+}
+
+// LoginVerify کد را می‌سنجد و نشست می‌سازد.
+func (s *Service) LoginVerify(render Renderer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		mobile := NormalizeMobile(r.FormValue("mobile"))
+		code := strings.TrimSpace(r.FormValue("code"))
+		next := r.FormValue("next")
+		fullName := r.FormValue("full_name")
+
+		ok, msg, err := s.VerifyOTP(r.Context(), mobile, code)
+		if err != nil || !ok {
+			s.Log.Warn("ورود ناموفق", "mobile", mobile, "err", err)
+			render(w, r, "layout", "login", LoginData{
+				Step: "code", Mobile: mobile, Next: next, Error: msg,
+			}, "ورود به OmegaForm")
+			return
+		}
+
+		u, err := s.EnsureAccount(r.Context(), mobile, fullName)
+		if err != nil {
+			s.Log.Error("ساخت حساب ناموفق", "err", err)
+			render(w, r, "layout", "login", LoginData{
+				Step: "code", Mobile: mobile, Next: next, Error: "ساخت حساب ناموفق بود. دوباره تلاش کن.",
+			}, "ورود به OmegaForm")
+			return
+		}
+		if err := s.Login(r.Context(), w, u); err != nil {
+			s.Log.Error("ساخت نشست ناموفق", "err", err)
+			http.Error(w, "خطای داخلی سرور", http.StatusInternalServerError)
+			return
+		}
+		s.Log.Info("ورود موفق", "user_id", u.ID, "tenant_id", u.TenantID)
+		if next != "" && strings.HasPrefix(next, "/") && !strings.HasPrefix(next, "//") {
+			http.Redirect(w, r, next, http.StatusSeeOther)
+			return
+		}
+		s.redirectAfterLogin(w, r, u)
+	}
+}
+
+// LogoutHandler نشست را می‌بندد.
+func (s *Service) LogoutHandler(w http.ResponseWriter, r *http.Request) {
+	s.Logout(r.Context(), w, r)
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+func (s *Service) redirectAfterLogin(w http.ResponseWriter, r *http.Request, u *User) {
+	if u.IsSuper() && r.URL.Query().Get("next") == "" {
+		http.Redirect(w, r, "/admin", http.StatusSeeOther)
+		return
+	}
+	http.Redirect(w, r, "/app", http.StatusSeeOther)
+}

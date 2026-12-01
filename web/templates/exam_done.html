@@ -1,0 +1,99 @@
+{{define "content"}}
+{{$d := .Data}}{{$a := $d.Attempt}}
+<main class="done-wrap">
+  <div class="done-card">
+    {{if $d.ShowScore}}
+    <div class="done-ring" style="--p:{{$d.Percent}}">
+      <span>{{fa $d.Percent}}٪</span>
+    </div>
+    <h1>پاسخ‌های شما ثبت شد</h1>
+    <p class="done-name">{{$a.Name}}</p>
+    <p class="done-sub">
+      نمره شما: <strong>{{fa $a.Score}}</strong>
+    </p>
+    {{else if eq $a.Status "pending_manual"}}
+    <div class="done-icon">✍️</div>
+    <h1>پاسخ‌های شما ثبت شد</h1>
+    <p class="done-name">{{$a.Name}}</p>
+    <p class="done-sub">
+      این آزمون سوال تشریحی دارد و پس از تصحیح توسط مدرس، کارنامه شما اعلام می‌شود.
+    </p>
+    {{else}}
+    <div class="done-icon">✅</div>
+    <h1>پاسخ‌های شما ثبت شد</h1>
+    <p class="done-name">{{$a.Name}}</p>
+    <p class="done-sub">پاسخ‌ها با موفقیت دریافت شد. نتیجه توسط برگزارکننده اعلام می‌شود.</p>
+    {{end}}
+
+    <div class="done-meta">
+      <span>{{$d.Exam.Title}}</span>
+    </div>
+
+    <a class="p-btn" href="/" style="margin-top:1.5rem">بازگشت به صفحه اصلی</a>
+    <p class="done-foot">این پنجره را می‌توانی ببندی.</p>
+  </div>
+</main>
+
+<style>
+  .done-wrap {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 2rem 1rem;
+    background: radial-gradient(900px 500px at 50% -20%, rgba(91,91,214,.12), transparent 60%), var(--bg);
+  }
+  .done-card {
+    width: 100%;
+    max-width: 420px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-xl);
+    padding: 2rem 1.75rem;
+    text-align: center;
+    box-shadow: var(--shadow-lg);
+  }
+  .done-card h1 { font-size: 1.2rem; margin: 1rem 0 .35rem; }
+  .done-name { color: var(--text-2); font-size: .92rem; margin: 0 0 .75rem; font-weight: 600; }
+  .done-sub { color: var(--muted); font-size: .86rem; line-height: 1.9; margin: 0 0 1rem; }
+  .done-sub strong { color: var(--text); font-size: 1.05rem; }
+  .done-icon {
+    width: 64px; height: 64px;
+    margin: 0 auto;
+    display: grid; place-items: center;
+    border-radius: 20px;
+    background: var(--brand-50);
+    font-size: 1.6rem;
+  }
+  .done-ring {
+    width: 116px;
+    height: 116px;
+    margin: 0 auto;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: conic-gradient(var(--brand-600) calc(var(--p) * 1%), var(--border-2) 0);
+    position: relative;
+  }
+  .done-ring::before {
+    content: "";
+    position: absolute;
+    inset: 9px;
+    border-radius: 50%;
+    background: var(--surface);
+  }
+  .done-ring span {
+    position: relative;
+    font-size: 1.5rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .done-meta {
+    margin-top: 1.25rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border-2);
+    font-size: .8rem;
+    color: var(--muted);
+  }
+  .done-foot { font-size: .75rem; color: var(--muted); margin: 1rem 0 0; }
+</style>
+{{end}}

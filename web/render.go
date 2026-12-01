@@ -19,6 +19,7 @@ type Page struct {
 	Data      any
 	Flash     string
 	User      any
+	CSRF      string
 }
 
 // Renderer قالب‌ها را یک‌بار در راه‌اندازی کامپایل می‌کند (نه در هر درخواست).
@@ -34,14 +35,48 @@ func NewRenderer() *Renderer {
 		funcs: template.FuncMap{
 			"fa":  faDigits,
 			"add": func(a, b int) int { return a + b },
+			"initial": func(s string) string {
+				for _, r := range s {
+					return string(r)
+				}
+				return ""
+			},
+			"meter": func(cur, max int) int {
+				if max <= 0 {
+					return 0
+				}
+				p := cur * 100 / max
+				if p > 100 {
+					p = 100
+				}
+				return p
+			},
+			"meterClass": func(cur, max int) string {
+				if max <= 0 {
+					return ""
+				}
+				switch p := cur * 100 / max; {
+				case p >= 100:
+					return "full"
+				case p >= 80:
+					return "warn"
+				}
+				return ""
+			},
 			"now": time.Now,
 		},
 	}
 }
 
-// Render صفحه را در w می‌نویسد. اگر صفحه‌ای نبود، خطا می‌دهد.
+// Render صفحه را با چیدمان عمومی در w می‌نویسد.
 func (r *Renderer) Render(w io.Writer, page string, data Page) error {
-	t, err := r.lookup(page)
+	return r.RenderLayout(w, "layout", page, data)
+}
+
+// RenderLayout صفحه را با چیدمان دلخواه اجرا می‌کند.
+// چیدمان‌ها: layout (عمومی)، panel (پنل مشتری)، admin (پنل مدیر)، exam (برگه آزمون).
+func (r *Renderer) RenderLayout(w io.Writer, layout, page string, data Page) error {
+	t, err := r.lookup(layout, page)
 	if err != nil {
 		return err
 	}
@@ -51,12 +86,14 @@ func (r *Renderer) Render(w io.Writer, page string, data Page) error {
 	if data.Path == "" {
 		data.Path = "/"
 	}
-	return t.ExecuteTemplate(w, "layout", data)
+	return t.ExecuteTemplate(w, layout, data)
 }
 
-func (r *Renderer) lookup(page string) (*template.Template, error) {
+func (r *Renderer) lookup(layout, page string) (*template.Template, error) {
+	key := layout + "/" + page
+
 	r.mu.RLock()
-	t, ok := r.cache[page]
+	t, ok := r.cache[key]
 	r.mu.RUnlock()
 	if ok {
 		return t, nil
@@ -64,20 +101,20 @@ func (r *Renderer) lookup(page string) (*template.Template, error) {
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if t, ok := r.cache[page]; ok {
+	if t, ok := r.cache[key]; ok {
 		return t, nil
 	}
 
-	t, err := template.New("layout").Funcs(r.funcs).ParseFS(
+	t, err := template.New(layout).Funcs(r.funcs).ParseFS(
 		Templates(),
-		"templates/layout.html",
+		"templates/"+layout+".html",
 		"templates/partials/*.html",
 		"templates/"+page+".html",
 	)
 	if err != nil {
-		return nil, fmt.Errorf("web: کامپایل قالب %q: %w", page, err)
+		return nil, fmt.Errorf("web: کامپایل قالب %q/%q: %w", layout, page, err)
 	}
-	r.cache[page] = t
+	r.cache[key] = t
 	return t, nil
 }
 

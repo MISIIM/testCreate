@@ -1,0 +1,246 @@
+// Package admin پنل مدیر کل است. تنها بسته‌ای که با نقش BYPASSRLS اجرا می‌شود.
+package admin
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/misiim/omegaform/internal/auth"
+	"github.com/misiim/omegaform/internal/db"
+	"github.com/misiim/omegaform/web"
+)
+
+// App وابستگی‌های پنل مدیر.
+type App struct {
+	DB  *db.DB
+	Log *slog.Logger
+	R   *web.Renderer
+}
+
+func (a *App) render(w http.ResponseWriter, r *http.Request, page, title, desc string, data any) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	var b strings.Builder
+	if err := a.R.RenderLayout(&b, "admin", page, web.Page{
+		Title: title, Desc: desc, Path: r.URL.Path,
+		User: auth.From(r.Context()), CSRF: auth.CSRFFor(r), Data: data,
+	}); err != nil {
+		a.Log.Error("رندر پنل مدیر ناموفق", "page", page, "err", err)
+		http.Error(w, "خطای داخلی سرور", 500)
+		return
+	}
+	_, _ = w.Write([]byte(b.String()))
+}
+
+// Stats آمار کل سامانه.
+type Stats struct {
+	Tenants     int
+	Users       int
+	Exams       int
+	Published   int
+	Attempts    int
+	Attempts24h int
+	ActiveSubs  int
+	Revenue     string
+	PlanFree    int
+	PlanTrial   int
+	PlanBasic   int
+	PlanPro     int
+}
+
+type dashData struct {
+	Stats   Stats
+	Recent  []TenantRow
+	Version string
+}
+
+// TenantRow یک ردیف مشتری.
+type TenantRow struct {
+	ID        int64
+	Name      string
+	Slug      string
+	Owner     string
+	Mobile    string
+	PlanCode  string
+	State     string
+	Status    string
+	Exams     int
+	Attempts  int
+	CreatedAt string
+}
+
+// Home میزکار مدیر.
+func (a *App) Home(w http.ResponseWriter, r *http.Request) {
+	d := dashData{}
+	err := a.DB.InAdminTx(r.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		s := &d.Stats
+		if e := tx.QueryRowContext(ctx, `SELECT count(*) FROM tenants WHERE deleted_at IS NULL`).Scan(&s.Tenants); e != nil {
+			return e
+		}
+		_ = tx.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE deleted_at IS NULL`).Scan(&s.Users)
+		_ = tx.QueryRowContext(ctx, `SELECT count(*), count(*) FILTER (WHERE status='published')
+			FROM exams WHERE deleted_at IS NULL`).Scan(&s.Exams, &s.Published)
+		_ = tx.QueryRowContext(ctx, `SELECT count(*), count(*) FILTER (WHERE created_at > now() - interval '24 hours')
+			FROM attempts WHERE deleted_at IS NULL`).Scan(&s.Attempts, &s.Attempts24h)
+		_ = tx.QueryRowContext(ctx, `SELECT count(*) FROM subscriptions WHERE status='active'`).Scan(&s.ActiveSubs)
+		var rev int64
+		_ = tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(amount),0) FROM transactions
+			WHERE status='paid' AND created_at > now() - interval '30 days'`).Scan(&rev)
+		s.Revenue = formatToman(rev)
+		_ = tx.QueryRowContext(ctx, `
+			SELECT count(*) FILTER (WHERE p.code='free'),
+			       count(*) FILTER (WHERE p.code='trial'),
+			       count(*) FILTER (WHERE p.code='basic'),
+			       count(*) FILTER (WHERE p.code='pro')
+			  FROM tenants t LEFT JOIN plans p ON p.id=t.plan_id
+			 WHERE t.deleted_at IS NULL`).Scan(&s.PlanFree, &s.PlanTrial, &s.PlanBasic, &s.PlanPro)
+		d.Recent = queryTenants(ctx, tx, 8)
+		return nil
+	})
+	if err != nil {
+		a.Log.Error("آمار مدیر ناموفق", "err", err)
+		http.Error(w, "خطا در خواندن آمار", 500)
+		return
+	}
+	a.render(w, r, "admin_home", "پنل مدیر — OmegaForm", "آمار کل سامانه.", d)
+}
+
+// Tenants فهرست مشتریان.
+func (a *App) Tenants(w http.ResponseWriter, r *http.Request) {
+	var rows []TenantRow
+	err := a.DB.InAdminTx(r.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		rows = queryTenants(ctx, tx, 200)
+		return nil
+	})
+	if err != nil {
+		a.Log.Error("فهرست مشتریان ناموفق", "err", err)
+		http.Error(w, "خطا در خواندن مشتریان", 500)
+		return
+	}
+	a.render(w, r, "admin_tenants", "مشتریان — پنل مدیر", "مدیریت پلن و وضعیت مشتریان.",
+		struct {
+			Rows []TenantRow
+			OK   string
+		}{Rows: rows, OK: r.URL.Query().Get("ok")})
+}
+
+func queryTenants(ctx context.Context, tx *sql.Tx, limit int) []TenantRow {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT t.id, t.name, t.slug, COALESCE(u.full_name,'—'), COALESCE(u.mobile,'—'),
+		       COALESCE(p.code,'—'), COALESCE(v.state,'—'), t.status,
+		       (SELECT count(*) FROM exams e WHERE e.tenant_id=t.id AND e.deleted_at IS NULL),
+		       (SELECT count(*) FROM attempts a WHERE a.tenant_id=t.id AND a.deleted_at IS NULL),
+		       to_char(t.created_at, 'YYYY-MM-DD')
+		  FROM tenants t
+		  LEFT JOIN users u ON u.id = t.owner_user_id
+		  LEFT JOIN plans p ON p.id = t.plan_id
+		  LEFT JOIN v_tenant_effective_plan v ON v.tenant_id = t.id
+		 WHERE t.deleted_at IS NULL
+		 ORDER BY t.created_at DESC
+		 LIMIT $1`, limit)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []TenantRow
+	for rows.Next() {
+		var t TenantRow
+		if err := rows.Scan(&t.ID, &t.Name, &t.Slug, &t.Owner, &t.Mobile, &t.PlanCode,
+			&t.State, &t.Status, &t.Exams, &t.Attempts, &t.CreatedAt); err != nil {
+			return out
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
+// SetPlan پلن مشتری را تغییر می‌دهد.
+func (a *App) SetPlan(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		http.Error(w, "شناسه نامعتبر", 400)
+		return
+	}
+	code := r.FormValue("plan")
+	err = a.DB.InAdminTx(r.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		var planID int64
+		var days int
+		if e := tx.QueryRowContext(ctx,
+			`SELECT id, duration_days FROM plans WHERE code = $1 AND is_active`, code).
+			Scan(&planID, &days); e != nil {
+			return fmt.Errorf("پلن ناموجود: %w", e)
+		}
+		_, e := tx.ExecContext(ctx, `
+			UPDATE tenants
+			   SET plan_id = $2,
+			       plan_expires_at = CASE
+			           WHEN (SELECT kind FROM plans WHERE id = $2) = 'paid'
+			           THEN now() + ($3::int || ' days')::interval
+			           ELSE NULL END
+			 WHERE id = $1`, id, planID, days)
+		if e != nil {
+			return e
+		}
+		_, e = tx.ExecContext(ctx, `
+			INSERT INTO audit_log (actor_id, actor_role, tenant_id, action, entity, entity_id, after)
+			VALUES ($1,'super_admin',$2,'plan.change','tenant',$2, jsonb_build_object('plan',$3::text))`,
+			auth.From(r.Context()).ID, id, code)
+		return e
+	})
+	if err != nil {
+		a.Log.Error("تغییر پلن ناموفق", "err", err)
+		http.Error(w, "تغییر پلن ناموفق: "+err.Error(), 400)
+		return
+	}
+	http.Redirect(w, r, "/admin/tenants?ok=plan", http.StatusSeeOther)
+}
+
+// SetStatus وضعیت مشتری را تغییر می‌دهد (فعال/فقط‌خواندنی/مسدود).
+func (a *App) SetStatus(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		http.Error(w, "شناسه نامعتبر", 400)
+		return
+	}
+	status := r.FormValue("status")
+	if status != "active" && status != "read_only" && status != "suspended" {
+		http.Error(w, "وضعیت نامعتبر", 400)
+		return
+	}
+	err = a.DB.InAdminTx(r.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		if _, e := tx.ExecContext(ctx, `UPDATE tenants SET status = $2 WHERE id = $1`, id, status); e != nil {
+			return e
+		}
+		_, e := tx.ExecContext(ctx, `
+			INSERT INTO audit_log (actor_id, actor_role, tenant_id, action, entity, entity_id, after)
+			VALUES ($1,'super_admin',$2,'tenant.status','tenant',$2, jsonb_build_object('status',$3::text))`,
+			auth.From(r.Context()).ID, id, status)
+		return e
+	})
+	if err != nil {
+		a.Log.Error("تغییر وضعیت ناموفق", "err", err)
+		http.Error(w, "تغییر وضعیت ناموفق", 500)
+		return
+	}
+	http.Redirect(w, r, "/admin/tenants?ok=status", http.StatusSeeOther)
+}
+
+func formatToman(v int64) string {
+	if v == 0 {
+		return "۰ تومان"
+	}
+	s := strconv.FormatInt(v, 10)
+	var out []byte
+	for i, c := range []byte(s) {
+		if i > 0 && (len(s)-i)%3 == 0 {
+			out = append(out, ',')
+		}
+		out = append(out, c)
+	}
+	return string(out) + " تومان"
+}

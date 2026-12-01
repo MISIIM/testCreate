@@ -1,0 +1,374 @@
+// Package auth هویت، نشست و محافظت CSRF را انجام می‌دهد.
+//
+// مدل هویت: شماره موبایل (ورود با کد یک‌بارمصرف).
+// نشست: توکن تصادفی در کوکی HttpOnly؛ ردیف آن در جدول sessions است تا
+//
+//	با ری‌استارت سرور یا چند نمونه هم‌زمان از دست نرود.
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/misiim/omegaform/internal/db"
+)
+
+// User نمای کاربر واردشده در هر درخواست است.
+type User struct {
+	ID         int64
+	Role       string // customer | super_admin
+	FullName   string
+	Mobile     string
+	TenantID   int64
+	TenantName string
+	TenantSlug string
+	PlanCode   string
+	PlanState  string
+}
+
+// IsSuper نشان می‌دهد کاربر مدیر کل است یا نه.
+func (u *User) IsSuper() bool { return u != nil && u.Role == "super_admin" }
+
+type ctxKey int
+
+const userKey ctxKey = 0
+
+// From کاربر را از زمینه درخواست برمی‌گرداند (nil اگر وارد نشده باشد).
+func From(ctx context.Context) *User {
+	u, _ := ctx.Value(userKey).(*User)
+	return u
+}
+
+// WithUser کاربر را در زمینه می‌گذارد (برای تست).
+func WithUser(ctx context.Context, u *User) context.Context {
+	return context.WithValue(ctx, userKey, u)
+}
+
+const (
+	sessionCookie = "of_sess"
+	csrfCookie    = "of_csrf"
+	sessionTTL    = 30 * 24 * time.Hour
+)
+
+// Sender پیامک می‌فرستد. پیاده‌سازی پیش‌فرض فقط در لاگ می‌نویسد.
+type Sender interface {
+	Send(ctx context.Context, mobile, text string) error
+}
+
+type logSender struct{ log *slog.Logger }
+
+func (s logSender) Send(_ context.Context, mobile, text string) error {
+	s.log.Info("پیامک (ارسال‌کننده آزمایشی)", "mobile", mobile, "text", text)
+	return nil
+}
+
+// Service وابستگی‌های احراز هویت را نگه می‌دارد.
+type Service struct {
+	DB         *db.DB
+	Log        *slog.Logger
+	Secret     []byte
+	Secure     bool // کوکی‌ها فقط روی HTTPS
+	ExposeOTP  bool // کد را در پاسخ برگردان (فقط توسعه)
+	SuperPhone string
+	Sender     Sender
+
+	limMu   sync.Mutex
+	limiter map[string]*window
+}
+
+type window struct {
+	count int
+	until time.Time
+}
+
+// New یک سرویس احراز هویت می‌سازد.
+func New(database *db.DB, log *slog.Logger, secret []byte, secure bool) *Service {
+	return &Service{
+		DB:      database,
+		Log:     log,
+		Secret:  secret,
+		Secure:  secure,
+		Sender:  logSender{log: log},
+		limiter: map[string]*window{},
+	}
+}
+
+// ---------------------------------------------------------------------
+//  میان‌افزار
+// ---------------------------------------------------------------------
+
+// Middleware نشست را می‌خواند و کاربر را در زمینه می‌گذارد. هرگز مسیر را نمی‌بندد.
+func (s *Service) Middleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := r.Cookie(sessionCookie)
+		if err != nil || c.Value == "" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		u, err := s.load(r.Context(), c.Value)
+		if err != nil || u == nil {
+			clearCookie(w, s.Secure, sessionCookie)
+			next.ServeHTTP(w, r)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(WithUser(r.Context(), u)))
+	})
+}
+
+// RequireUser مسیرهای پنل را می‌بندد.
+func (s *Service) RequireUser(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if From(r.Context()) == nil {
+			http.Redirect(w, r, "/login?next="+r.URL.RequestURI(), http.StatusSeeOther)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// RequireSuper فقط مدیر کل را می‌پذیرد.
+func (s *Service) RequireSuper(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		u := From(r.Context())
+		if u == nil {
+			http.Redirect(w, r, "/login?next="+r.URL.RequestURI(), http.StatusSeeOther)
+			return
+		}
+		if !u.IsSuper() {
+			http.Error(w, "دسترسی ندارید", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// CSRF محافظت double-submit را اعمال می‌کند.
+// کوکی برای جاوااسکریپت خوانا است تا هدر X-CSRF-Token ساخته شود.
+func (s *Service) CSRF(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := r.Cookie(csrfCookie)
+		if err != nil || len(c.Value) < 16 {
+			c = &http.Cookie{Name: csrfCookie, Value: randHex(24)}
+			http.SetCookie(w, &http.Cookie{
+				Name: c.Name, Value: c.Value, Path: "/",
+				HttpOnly: false, Secure: s.Secure, SameSite: http.SameSiteLaxMode,
+				MaxAge: 86400 * 30,
+			})
+		}
+		switch r.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+			next.ServeHTTP(w, r)
+			return
+		}
+		got := r.Header.Get("X-CSRF-Token")
+		if got == "" {
+			got = r.FormValue("_csrf")
+		}
+		if subtle.ConstantTimeCompare([]byte(got), []byte(c.Value)) != 1 {
+			http.Error(w, "توکن امنیتی نامعتبر است؛ صفحه را دوباره بارگذاری کنید.", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// CSRFFor توکن CSRF فعلی درخواست را برمی‌گرداند (برای فیلد مخفی فرم‌ها).
+func CSRFFor(r *http.Request) string {
+	if c, err := r.Cookie(csrfCookie); err == nil {
+		return c.Value
+	}
+	return ""
+}
+
+// ---------------------------------------------------------------------
+//  نشست
+// ---------------------------------------------------------------------
+
+// Login نشست می‌سازد و کوکی را روی پاسخ می‌گذارد.
+func (s *Service) Login(ctx context.Context, w http.ResponseWriter, u *User) error {
+	token := randHex(32)
+	payload, _ := json.Marshal(map[string]int64{"uid": u.ID, "tid": u.TenantID})
+	expiry := time.Now().Add(sessionTTL)
+	if err := s.DB.InPlainTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx,
+			`INSERT INTO sessions (token, data, expiry) VALUES ($1, $2, $3)`, token, payload, expiry)
+		return err
+	}); err != nil {
+		return fmt.Errorf("auth: ذخیره نشست: %w", err)
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: sessionCookie, Value: token, Path: "/",
+		HttpOnly: true, Secure: s.Secure, SameSite: http.SameSiteLaxMode,
+		Expires: expiry,
+	})
+	return nil
+}
+
+// Logout نشست را حذف می‌کند.
+func (s *Service) Logout(ctx context.Context, w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(sessionCookie); err == nil && c.Value != "" {
+		_ = s.DB.InPlainTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE token = $1`, c.Value)
+			return err
+		})
+	}
+	clearCookie(w, s.Secure, sessionCookie)
+}
+
+func (s *Service) load(ctx context.Context, token string) (*User, error) {
+	var data []byte
+	err := s.DB.InPlainTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx,
+			`SELECT data FROM sessions WHERE token = $1 AND expiry > now()`, token).Scan(&data)
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var p struct {
+		UID int64 `json:"uid"`
+		TID int64 `json:"tid"`
+	}
+	if err := json.Unmarshal(data, &p); err != nil {
+		return nil, err
+	}
+
+	u := &User{ID: p.UID, TenantID: p.TID}
+	err = s.DB.InScope(ctx, db.Scope{TenantID: p.TID, UserID: p.UID}, func(ctx context.Context, tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, `
+			SELECT id, role, full_name, mobile
+			  FROM users WHERE id = $1 AND is_active AND deleted_at IS NULL`, p.UID).
+			Scan(&u.ID, &u.Role, &u.FullName, &u.Mobile); err != nil {
+			return err
+		}
+		if p.TID == 0 {
+			return nil
+		}
+		return tx.QueryRowContext(ctx, `
+			SELECT t.name, t.slug, COALESCE(p.code,'free'), COALESCE(v.state,'free')
+			  FROM tenants t
+			  LEFT JOIN plans p ON p.id = t.plan_id
+			  LEFT JOIN v_tenant_effective_plan v ON v.tenant_id = t.id
+			 WHERE t.id = $1`, p.TID).
+			Scan(&u.TenantName, &u.TenantSlug, &u.PlanCode, &u.PlanState)
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if u.Role == "super_admin" || (s.SuperPhone != "" && u.Mobile == s.SuperPhone) {
+		u.Role = "super_admin"
+	}
+	return u, nil
+}
+
+// ---------------------------------------------------------------------
+//  ابزار
+// ---------------------------------------------------------------------
+
+func clearCookie(w http.ResponseWriter, secure bool, name string) {
+	http.SetCookie(w, &http.Cookie{
+		Name: name, Value: "", Path: "/", MaxAge: -1,
+		HttpOnly: name == sessionCookie, Secure: secure, SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func randHex(n int) string {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		panic(err) // شکست CSPRNG یعنی ادامه دادن ناامن است
+	}
+	return hex.EncodeToString(b)
+}
+
+// hash32 یک هش SHA-256 با کلید را برمی‌گرداند.
+func hash32(secret []byte, parts ...string) []byte {
+	h := sha256.New()
+	h.Write(secret)
+	for _, p := range parts {
+		h.Write([]byte{0})
+		h.Write([]byte(p))
+	}
+	return h.Sum(nil)
+}
+
+var nonDigits = regexp.MustCompile(`[^0-9]`)
+
+// NormalizeMobile ارقام فارسی را تبدیل و شماره را استاندارد می‌کند.
+func NormalizeMobile(in string) string {
+	in = strings.NewReplacer(
+		"۰", "0", "۱", "1", "۲", "2", "۳", "3", "۴", "4",
+		"۵", "5", "۶", "6", "۷", "7", "۸", "8", "۹", "9",
+	).Replace(in)
+	in = nonDigits.ReplaceAllString(in, "")
+	switch {
+	case strings.HasPrefix(in, "0098"):
+		in = "0" + in[4:]
+	case strings.HasPrefix(in, "98") && len(in) == 12:
+		in = "0" + in[2:]
+	case strings.HasPrefix(in, "9") && len(in) == 10:
+		in = "0" + in
+	}
+	return in
+}
+
+// ValidMobile شماره موبایل ایران را می‌سنجد.
+func ValidMobile(m string) bool {
+	if len(m) != 11 || !strings.HasPrefix(m, "09") {
+		return false
+	}
+	return regexp.MustCompile(`^09[0-9]{9}$`).MatchString(m)
+}
+
+// allow محدودکننده نرخ ساده و درون‌حافظه‌ای است.
+func (s *Service) allow(key string, limit int, per time.Duration) bool {
+	s.limMu.Lock()
+	defer s.limMu.Unlock()
+	now := time.Now()
+	w, ok := s.limiter[key]
+	if !ok || now.After(w.until) {
+		s.limiter[key] = &window{count: 1, until: now.Add(per)}
+		return true
+	}
+	if w.count >= limit {
+		return false
+	}
+	w.count++
+	return true
+}
+
+// ClientIP آدرس واقعی کلاینت را برمی‌گرداند (پشت پروکسی معتمد).
+func ClientIP(r *http.Request) string {
+	if v := r.Header.Get("X-Forwarded-For"); v != "" {
+		if i := strings.IndexByte(v, ','); i > 0 {
+			return strings.TrimSpace(v[:i])
+		}
+		return strings.TrimSpace(v)
+	}
+	if v := r.Header.Get("X-Real-IP"); v != "" {
+		return v
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}

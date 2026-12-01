@@ -1,0 +1,103 @@
+{{define "content"}}
+{{$d := .Data}}
+
+{{if $d.Error}}<div class="p-alert err" style="margin-bottom:1rem">{{$d.Error}}</div>{{end}}
+
+<p style="color:var(--muted);font-size:.86rem;margin:0 0 1.25rem">
+  آزمون: <strong style="color:var(--text)">{{$d.Exam.Title}}</strong>
+</p>
+
+<form class="p-form" method="post" action="/app/exams/{{$d.ExamID}}/questions" id="qform">
+  <input type="hidden" name="_csrf" value="{{.CSRF}}">
+
+  <div class="p-field">
+    <label for="type">نوع سوال</label>
+    <select class="p-select" id="type" name="type">
+      <option value="single_choice">تک‌گزینه‌ای</option>
+      <option value="multi_choice">چندگزینه‌ای</option>
+      <option value="descriptive">تشریحی</option>
+    </select>
+  </div>
+
+  <div class="p-field">
+    <label for="body">متن سوال</label>
+    <textarea class="p-textarea" id="body" name="body" required
+              style="min-height:110px" placeholder="متن سوال را بنویس..."></textarea>
+  </div>
+
+  <div class="p-field" style="max-width:200px">
+    <label for="score">بارم</label>
+    <input class="p-input" id="score" name="score" type="number" step="0.25" min="0.25" max="100" value="1" required>
+  </div>
+
+  <div id="options-block">
+    <label style="font-size:.84rem;font-weight:600;color:var(--text-2);display:block;margin-bottom:.5rem">
+      گزینه‌ها <span class="p-hint">— گزینه درست را تیک بزن</span>
+    </label>
+    <div id="options" style="display:grid;gap:.55rem">
+      <div class="opt-row" style="display:flex;align-items:center;gap:.6rem">
+        <input type="checkbox" name="opt_correct" value="0" style="width:18px;height:18px;accent-color:var(--brand-600)">
+        <input class="p-input" name="opt_text" placeholder="گزینه ۱">
+      </div>
+      <div class="opt-row" style="display:flex;align-items:center;gap:.6rem">
+        <input type="checkbox" name="opt_correct" value="1" style="width:18px;height:18px;accent-color:var(--brand-600)">
+        <input class="p-input" name="opt_text" placeholder="گزینه ۲">
+      </div>
+      <div class="opt-row" style="display:flex;align-items:center;gap:.6rem">
+        <input type="checkbox" name="opt_correct" value="2" style="width:18px;height:18px;accent-color:var(--brand-600)">
+        <input class="p-input" name="opt_text" placeholder="گزینه ۳">
+      </div>
+      <div class="opt-row" style="display:flex;align-items:center;gap:.6rem">
+        <input type="checkbox" name="opt_correct" value="3" style="width:18px;height:18px;accent-color:var(--brand-600)">
+        <input class="p-input" name="opt_text" placeholder="گزینه ۴">
+      </div>
+    </div>
+    <button type="button" class="p-btn sm ghost" id="add-opt" style="margin-top:.6rem">+ گزینه بیشتر</button>
+  </div>
+
+  <div class="p-actions">
+    <button class="p-btn primary" type="submit">ذخیره سوال</button>
+    <a class="p-btn ghost" href="/app/exams/{{$d.ExamID}}">بازگشت به آزمون</a>
+  </div>
+</form>
+
+<script>
+(function () {
+  var typeSel = document.getElementById('type');
+  var block = document.getElementById('options-block');
+  function sync() {
+    var descriptive = typeSel.value === 'descriptive';
+    block.style.display = descriptive ? 'none' : '';
+    block.querySelectorAll('input').forEach(function (i) { i.disabled = descriptive; });
+  }
+  typeSel.addEventListener('change', sync);
+  sync();
+
+  var list = document.getElementById('options');
+  document.getElementById('add-opt').addEventListener('click', function () {
+    var n = list.querySelectorAll('.opt-row').length;
+    if (n >= 6) { return; }
+    var row = document.createElement('div');
+    row.className = 'opt-row';
+    row.style.cssText = 'display:flex;align-items:center;gap:.6rem';
+    row.innerHTML = '<input type="checkbox" name="opt_correct" value="' + n +
+      '" style="width:18px;height:18px;accent-color:var(--brand-600)">' +
+      '<input class="p-input" name="opt_text" placeholder="گزینه ' + (n + 1) + '">';
+    list.appendChild(row);
+  });
+
+  document.getElementById('qform').addEventListener('submit', function (e) {
+    if (typeSel.value !== 'descriptive') {
+      var filled = 0, correct = 0;
+      list.querySelectorAll('.opt-row').forEach(function (r) {
+        var t = r.querySelector('input[name="opt_text"]');
+        var c = r.querySelector('input[name="opt_correct"]');
+        if (t.value.trim()) { filled++; if (c.checked) { correct++; } }
+      });
+      if (filled < 2) { e.preventDefault(); alert('حداقل دو گزینه پر کن.'); return; }
+      if (correct === 0) { e.preventDefault(); alert('حداقل یک گزینه را درست علامت بزن.'); }
+    }
+  });
+})();
+</script>
+{{end}}

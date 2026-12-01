@@ -1,0 +1,219 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="tk" data-exam="{{$d.Code}}">
+  <header class="tk-bar">
+    <div class="tk-bar-in">
+      <div class="tk-id">
+        <span class="tk-dot"></span>
+        <div>
+          <strong>{{$d.Title}}</strong>
+          <small>{{$d.Name}}</small>
+        </div>
+      </div>
+      <div class="tk-timer" id="timer" aria-live="polite">
+        <span class="tk-timer-label">زمان باقی‌مانده</span>
+        <span class="tk-timer-value" id="timer-value">--:--</span>
+      </div>
+      <button class="tk-submit" id="submit" type="button">ارسال پاسخ‌ها</button>
+    </div>
+    <div class="tk-progress"><div class="tk-progress-fill" id="progress"></div></div>
+  </header>
+
+  <main class="tk-main">
+    <div class="tk-status" id="save-status" aria-live="polite"></div>
+    <div id="questions" class="tk-questions">
+      <div class="tk-loading">در حال بارگذاری آزمون…</div>
+    </div>
+    <div class="tk-end">
+      <button class="tk-submit" id="submit2" type="button">ارسال نهایی و مشاهده نتیجه</button>
+      <p class="tk-note">پس از ارسال، امکان تغییر پاسخ‌ها وجود ندارد.</p>
+    </div>
+  </main>
+</div>
+
+<div class="tk-modal" id="modal" hidden>
+  <div class="tk-modal-card">
+    <h2 id="modal-title">مطمئنی؟</h2>
+    <p id="modal-text">پاسخ‌های ارسال‌نشده ثبت نمی‌شوند.</p>
+    <div class="tk-modal-actions">
+      <button class="tk-submit" id="modal-ok" type="button">بله، ارسال کن</button>
+      <button class="p-btn" id="modal-cancel" type="button">بازگشت به آزمون</button>
+    </div>
+  </div>
+</div>
+
+<style>
+  .tk { min-height: 100vh; background: var(--bg); padding-bottom: 3rem; }
+  .tk-bar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .tk-bar-in {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: .7rem 1rem;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    justify-content: space-between;
+  }
+  .tk-id { display: flex; align-items: center; gap: .6rem; min-width: 0; }
+  .tk-dot {
+    width: 9px; height: 9px; border-radius: 50%;
+    background: var(--success);
+    box-shadow: 0 0 0 4px rgba(15,157,88,.15);
+    flex: none;
+  }
+  .tk-id strong { display: block; font-size: .9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tk-id small { display: block; color: var(--muted); font-size: .74rem; }
+  .tk-timer {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    line-height: 1.15;
+  }
+  .tk-timer-label { font-size: .68rem; color: var(--muted); }
+  .tk-timer-value {
+    font-size: 1.15rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    direction: ltr;
+    letter-spacing: .02em;
+  }
+  .tk-timer.is-warn .tk-timer-value { color: var(--warn); }
+  .tk-timer.is-crit .tk-timer-value { color: var(--danger); animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity: .45; } }
+  .tk-submit {
+    padding: .55rem 1.1rem;
+    border-radius: var(--r-full);
+    border: 0;
+    background: var(--brand-600);
+    color: #fff;
+    font-family: inherit;
+    font-size: .86rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .tk-submit:hover { background: var(--brand-700); }
+  .tk-progress { height: 3px; background: var(--border-2); }
+  .tk-progress-fill {
+    height: 100%;
+    width: 0;
+    background: linear-gradient(90deg, var(--brand-500), var(--violet-500));
+    transition: width .35s var(--ease);
+  }
+  .tk-main { max-width: 860px; margin: 0 auto; padding: 1.25rem 1rem; }
+  .tk-status {
+    position: fixed;
+    bottom: 1rem;
+    inset-inline-start: 50%;
+    transform: translateX(50%);
+    padding: .4rem .9rem;
+    border-radius: var(--r-full);
+    background: var(--text);
+    color: var(--bg);
+    font-size: .75rem;
+    opacity: 0;
+    transition: opacity .25s var(--ease);
+    pointer-events: none;
+    z-index: 30;
+  }
+  .tk-status.show { opacity: .92; }
+  .tk-questions { display: grid; gap: .9rem; }
+  .tk-loading { text-align: center; padding: 3rem; color: var(--muted); font-size: .9rem; }
+  .tk-q {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+    padding: 1.15rem 1.25rem;
+    scroll-margin-top: 90px;
+  }
+  .tk-q.is-answered { border-color: color-mix(in srgb, var(--success) 35%, var(--border)); }
+  .tk-q-head { display: flex; gap: .7rem; margin-bottom: .9rem; }
+  .tk-q-num {
+    width: 28px; height: 28px; flex: none;
+    display: grid; place-items: center;
+    border-radius: 9px;
+    background: var(--brand-50);
+    color: var(--brand-600);
+    font-size: .78rem;
+    font-weight: 700;
+  }
+  .tk-q-body { flex: 1; font-size: .95rem; line-height: 1.85; white-space: pre-wrap; }
+  .tk-q-score { font-size: .72rem; color: var(--muted); white-space: nowrap; }
+  .tk-opts { display: grid; gap: .5rem; }
+  .tk-opt {
+    display: flex;
+    align-items: flex-start;
+    gap: .65rem;
+    padding: .7rem .85rem;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    cursor: pointer;
+    font-size: .9rem;
+    line-height: 1.6;
+    transition: border-color .15s var(--ease), background .15s var(--ease);
+  }
+  .tk-opt:hover { border-color: var(--brand-300); }
+  .tk-opt input { margin-top: .2rem; accent-color: var(--brand-600); width: 17px; height: 17px; flex: none; }
+  .tk-opt.is-checked {
+    border-color: var(--brand-500);
+    background: var(--brand-50);
+  }
+  html[data-theme="dark"] .tk-opt.is-checked { background: var(--brand-100); }
+  .tk-textarea {
+    width: 100%;
+    min-height: 110px;
+    padding: .7rem .85rem;
+    border-radius: var(--r-sm);
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    font-family: inherit;
+    font-size: .9rem;
+    line-height: 1.7;
+    resize: vertical;
+  }
+  .tk-textarea:focus { outline: none; border-color: var(--brand-500); box-shadow: var(--ring); }
+  .tk-end { margin-top: 1.75rem; text-align: center; }
+  .tk-end .tk-submit { padding: .75rem 2rem; font-size: .95rem; }
+  .tk-note { color: var(--muted); font-size: .78rem; margin-top: .6rem; }
+  .tk-modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(13,20,36,.55);
+    display: grid;
+    place-items: center;
+    padding: 1rem;
+    z-index: 50;
+    backdrop-filter: blur(3px);
+  }
+  .tk-modal[hidden] { display: none; }
+  .tk-modal-card {
+    background: var(--surface);
+    border-radius: var(--r-lg);
+    padding: 1.5rem;
+    max-width: 380px;
+    width: 100%;
+    box-shadow: var(--shadow-lg);
+  }
+  .tk-modal-card h2 { font-size: 1.05rem; margin: 0 0 .5rem; }
+  .tk-modal-card p { color: var(--muted); font-size: .86rem; line-height: 1.7; margin: 0 0 1.25rem; }
+  .tk-modal-actions { display: flex; gap: .6rem; }
+  .tk-modal-actions > * { flex: 1; }
+  @media (max-width: 600px) {
+    .tk-bar-in { flex-wrap: wrap; }
+    .tk-id { order: 1; flex: 1; }
+    .tk-timer { order: 3; width: 100%; flex-direction: row; justify-content: space-between; }
+    .tk-submit { order: 2; }
+  }
+</style>
+
+<script src="/static/js/exam.js" defer></script>
+{{end}}

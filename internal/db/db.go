@@ -16,8 +16,9 @@ import (
 )
 
 type DB struct {
-	sql  *sql.DB
-	role string // فقط توسعه: SET LOCAL ROLE برای اینکه RLS اعمال شود
+	sql       *sql.DB
+	role      string // فقط توسعه: SET LOCAL ROLE برای اینکه RLS اعمال شود
+	adminRole string // نقش BYPASSRLS برای پنل مدیر
 }
 
 func Open(dsn string, maxOpen, maxIdle int, role string) (*DB, error) {
@@ -47,18 +48,42 @@ type Tenant struct {
 	UserID   int64
 }
 
+// Scope زمینه اجرای یک تراکنش است. هر کدام از دو مقدار می‌تواند صفر باشد:
+// صفر یعنی «تنظیم نکن». توجه: نبودِ مستأجر + نقش محدود = صفر ردیف (fail-closed).
+type Scope struct {
+	TenantID int64
+	UserID   int64
+}
+
 // InTenantTx یک تراکنش می‌سازد، زمینه مستأجر را تنظیم می‌کند و fn را اجرا می‌کند.
 // این تنها راه قانونی دسترسی به جداول دامنه است.
 func (d *DB) InTenantTx(ctx context.Context, t Tenant, fn func(context.Context, *sql.Tx) error) error {
-	return d.inTx(ctx, &t, fn)
+	return d.inTx(ctx, &Scope{TenantID: t.TenantID, UserID: t.UserID}, "", fn)
+}
+
+// InScope مثل InTenantTx است ولی اجازه می‌دهد فقط کاربر تنظیم شود (صفحه‌های مربوط به
+// فهرست مستأجرها، مثلاً قبل از انتخاب مشتری) یا فقط مستأجر (موتور آزمون شرکت‌کننده).
+func (d *DB) InScope(ctx context.Context, s Scope, fn func(context.Context, *sql.Tx) error) error {
+	return d.inTx(ctx, &s, "", fn)
+}
+
+// InAdminTx تراکنش با نقش «بدون RLS» اجرا می‌کند. فقط برای مسیرهای /admin.
+func (d *DB) InAdminTx(ctx context.Context, fn func(context.Context, *sql.Tx) error) error {
+	if d.adminRole == "" {
+		return fmt.Errorf("db: نقش مدیر تنظیم نشده است")
+	}
+	return d.inTx(ctx, nil, d.adminRole, fn)
 }
 
 // InPlainTx برای عملیات بدون مستأجر (ورود، ثبت‌نام، سلامت) استفاده می‌شود.
 func (d *DB) InPlainTx(ctx context.Context, fn func(context.Context, *sql.Tx) error) error {
-	return d.inTx(ctx, nil, fn)
+	return d.inTx(ctx, nil, "", fn)
 }
 
-func (d *DB) inTx(ctx context.Context, t *Tenant, fn func(context.Context, *sql.Tx) error) (err error) {
+// SetAdminRole نقش مدیر را تنظیم می‌کند (پیش‌فرض exam_admin).
+func (d *DB) SetAdminRole(role string) { d.adminRole = role }
+
+func (d *DB) inTx(ctx context.Context, t *Scope, roleOverride string, fn func(context.Context, *sql.Tx) error) (err error) {
 	tx, err := d.sql.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("db: شروع تراکنش: %w", err)
@@ -73,11 +98,19 @@ func (d *DB) inTx(ctx context.Context, t *Tenant, fn func(context.Context, *sql.
 		}
 	}()
 
-	if t != nil {
+	if t != nil && (t.TenantID > 0 || t.UserID > 0) {
 		// is_local=true یعنی در پایان تراکنش خودکار ریست می‌شود.
+		tenant := ""
+		if t.TenantID > 0 {
+			tenant = strconv.FormatInt(t.TenantID, 10)
+		}
+		user := ""
+		if t.UserID > 0 {
+			user = strconv.FormatInt(t.UserID, 10)
+		}
 		if _, err = tx.ExecContext(ctx,
 			`SELECT set_config('app.current_tenant', $1, true), set_config('app.current_user', $2, true)`,
-			strconv.FormatInt(t.TenantID, 10), strconv.FormatInt(t.UserID, 10),
+			tenant, user,
 		); err != nil {
 			return fmt.Errorf("db: تنظیم زمینه مستأجر: %w", err)
 		}
@@ -85,8 +118,12 @@ func (d *DB) inTx(ctx context.Context, t *Tenant, fn func(context.Context, *sql.
 
 	// در توسعه، اپ با کاربر سوپرکاربر وصل می‌شود که RLS را دور می‌زند؛
 	// پس صریحاً به نقش محدود سوییچ می‌کنیم تا رفتار production بازتولید شود.
-	if d.role != "" {
-		if _, err = tx.ExecContext(ctx, "SET LOCAL ROLE "+quoteIdent(d.role)); err != nil {
+	role := d.role
+	if roleOverride != "" {
+		role = roleOverride
+	}
+	if role != "" {
+		if _, err = tx.ExecContext(ctx, "SET LOCAL ROLE "+quoteIdent(role)); err != nil {
 			return fmt.Errorf("db: سوییچ نقش: %w", err)
 		}
 	}

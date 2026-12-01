@@ -1,0 +1,58 @@
+{{define "content"}}
+{{$d := .Data}}
+
+<div style="display:flex;gap:.6rem;margin-bottom:1.25rem;flex-wrap:wrap">
+  {{if $d.CanCreate}}
+  <a class="p-btn primary" href="/app/exams/new">
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+    آزمون جدید
+  </a>
+  {{else}}
+  <a class="p-btn" href="/app/billing">ارتقای پلن برای ساخت آزمون</a>
+  {{end}}
+  <span class="b b-gray" style="align-self:center">
+    {{fa $d.Limits.MaxActiveExams}} آزمون هم‌زمان در پلن {{$d.Limits.PlanCode}}
+  </span>
+</div>
+
+{{if $d.Exams}}
+<div class="p-table-wrap">
+  <table class="p-table">
+    <thead>
+      <tr>
+        <th>عنوان</th><th>کد شرکت</th><th>وضعیت</th><th>مدت</th>
+        <th>سوال</th><th>شرکت‌کننده</th><th>بازه برگزاری</th><th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range $d.Exams}}
+      <tr>
+        <td><strong>{{.Title}}</strong></td>
+        <td><span class="mono">{{.Code}}</span></td>
+        <td><span class="b {{.Badge}}">{{.StatusLabel}}</span></td>
+        <td class="p-num">{{fa .Duration}} دقیقه</td>
+        <td class="p-num">{{fa .Questions}}</td>
+        <td class="p-num">{{fa .Attempts}}</td>
+        <td style="color:var(--muted);font-size:.78rem;white-space:nowrap">
+          {{fa .StartsAt}}<br>{{fa .EndsAt}}
+        </td>
+        <td style="white-space:nowrap">
+          <a class="p-btn sm" href="/app/exams/{{.ID}}">مدیریت</a>
+          <a class="p-btn sm ghost" href="/app/exams/{{.ID}}/results">نتایج</a>
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{else}}
+<div class="p-empty">
+  <div class="p-empty-icon">
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 5h6a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M9 3h6v4H9z"/><path d="M9 12h6M9 16h4"/></svg>
+  </div>
+  <h3>فهرست آزمون‌ها خالی است</h3>
+  <p>با ساخت اولین آزمون شروع کن؛ سوال‌ها را بعداً هم می‌توانی اضافه کنی.</p>
+  <a class="p-btn primary" href="/app/exams/new">ساخت آزمون</a>
+</div>
+{{end}}
+{{end}}

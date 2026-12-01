@@ -23,6 +23,7 @@ BRANCH="${BRANCH:-arena/d817e28c-testcreate}"
 
 DOMAIN=""
 ACME_EMAIL=""
+ADMIN_PHONE=""
 DB_NAME="omegaform"
 DB_USER="omegaform"
 DB_PASS=""
@@ -226,6 +227,7 @@ ${C_BLD}OmegaForm installer${C_RESET}
 گزینه‌ها:
   --domain <d>       دامنه (برای SSL خودکار با Caddy)، مثلاً exam.example.com
   --email <e>        ایمیل برای Let's Encrypt (با --domain لازم است)
+  --admin-phone <p>  شماره موبایل مدیر کل (با ورود این شماره، پنل /admin باز می‌شود)
   --port <n>         پورت داخلی برنامه (پیش‌فرض ۸۰۸۰)
   --db-name <n>      نام دیتابیس (پیش‌فرض omegaform)
   --db-user <u>      کاربر دیتابیس (پیش‌فرض omegaform)
@@ -248,6 +250,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --domain)   DOMAIN="${2:-}"; shift 2 ;;
     --email)    ACME_EMAIL="${2:-}"; shift 2 ;;
+    --admin-phone) ADMIN_PHONE="${2:-}"; shift 2 ;;
     --port)     PORT="${2:-}"; shift 2 ;;
     --db-name)  DB_NAME="${2:-}"; shift 2 ;;
     --db-user)  DB_USER="${2:-}"; shift 2 ;;
@@ -463,6 +466,18 @@ if [ "$DRY_RUN" = "0" ] && [ -f "$ENV_FILE" ]; then
   if ! grep -q '^AUTO_ROLES=' "$ENV_FILE"; then
     echo "AUTO_ROLES=false" >> "$ENV_FILE"
   fi
+  if ! grep -q '^EXPOSE_OTP=' "$ENV_FILE"; then
+    echo "EXPOSE_OTP=false" >> "$ENV_FILE"
+  fi
+  # شماره مدیر کل: با ورود این شماره، نقش super_admin داده می‌شود و /admin باز می‌شود.
+  if [ -n "$ADMIN_PHONE" ]; then
+    if grep -q '^SUPER_ADMIN_PHONE=' "$ENV_FILE"; then
+      sed -i "s|^SUPER_ADMIN_PHONE=.*|SUPER_ADMIN_PHONE=${ADMIN_PHONE}|" "$ENV_FILE"
+    else
+      echo "SUPER_ADMIN_PHONE=${ADMIN_PHONE}" >> "$ENV_FILE"
+    fi
+    ok "مدیر کل تنظیم شد: ${ADMIN_PHONE}"
+  fi
   # اگر دامنه تغییر کرده، آدرس پایه را هم‌گام کن (وگرنه لینک‌های مطلق غلط می‌شوند)
   if [ -n "$DOMAIN" ]; then
     if grep -q '^APP_BASE_URL=' "$ENV_FILE"; then
@@ -497,6 +512,12 @@ DB_MAX_IDLE=4
 
 TRUST_PROXY=true
 LOG_FORMAT=json
+
+# ورود با شماره موبایل و کد یک‌بارمصرف است. این شماره نقش مدیر کل می‌گیرد.
+SUPER_ADMIN_PHONE=${ADMIN_PHONE}
+# در production کد پیامکی به کاربر می‌رود و در صفحه نمایش داده نمی‌شود.
+# تا وقتی سرویس پیامک وصل نشده، برای ورود اضطراری می‌توانی true کنی.
+EXPOSE_OTP=false
 EOF
   run chown root:"$SERVICE_USER" "$ENV_FILE"
   run chmod 0640 "$ENV_FILE"

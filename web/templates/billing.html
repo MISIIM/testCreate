@@ -1,0 +1,73 @@
+{{define "content"}}
+{{$d := .Data}}
+
+<div class="p-card" style="margin-bottom:1.5rem">
+  <div class="p-card-head">
+    <h2>وضعیت فعلی</h2>
+    <span class="b b-blue">پلن {{$d.Limits.PlanCode}}</span>
+  </div>
+  <div class="p-grid cols-3">
+    <div class="p-meter">
+      <div class="p-meter-top">
+        <span>آزمون فعال</span>
+        <strong>{{fa $d.Active}} / {{fa $d.Limits.MaxActiveExams}}</strong>
+      </div>
+      <div class="p-meter-bar">
+        <div class="p-meter-fill {{meterClass $d.Active $d.Limits.MaxActiveExams}}" style="width:{{meter $d.Active $d.Limits.MaxActiveExams}}%"></div>
+      </div>
+    </div>
+    <div class="p-meter">
+      <div class="p-meter-top">
+        <span>فضا</span>
+        <strong>{{fa $d.StorageMB}} / {{fa $d.Limits.MaxStorageMB}} مگابایت</strong>
+      </div>
+      <div class="p-meter-bar">
+        <div class="p-meter-fill {{meterClass $d.StorageMB $d.Limits.MaxStorageMB}}" style="width:{{meter $d.StorageMB $d.Limits.MaxStorageMB}}%"></div>
+      </div>
+    </div>
+    <div class="p-meter">
+      <div class="p-meter-top">
+        <span>سقف هر آزمون</span>
+        <strong>{{fa $d.Limits.MaxParticipants}} نفر</strong>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="p-plans">
+  {{range $d.Plans}}
+  <div class="p-plan-card {{if .Current}}is-current{{end}}">
+    {{if .Current}}<span class="b b-green" style="position:absolute;top:-10px;left:16px">پلن فعلی</span>{{end}}
+    <h3>{{.Title}}</h3>
+    <div>
+      <div class="p-plan-price">{{.Price}}</div>
+      {{if eq .Kind "paid"}}<small style="color:var(--muted);font-size:.75rem">برای ۳۰ روز</small>{{end}}
+      {{if eq .Kind "trial"}}<small style="color:var(--muted);font-size:.75rem">۱۴ روز، یک‌بار برای هر شماره</small>{{end}}
+      {{if eq .Kind "free"}}<small style="color:var(--muted);font-size:.75rem">همیشگی</small>{{end}}
+    </div>
+    <ul class="p-plan-feats">
+      <li>{{fa .ActiveExams}} آزمون هم‌زمان</li>
+      <li>{{fa .Participants}} شرکت‌کننده در هر آزمون</li>
+      <li>{{fa .Storage}} مگابایت فضا</li>
+      <li class="{{if not .CanExport}}off{{end}}">خروجی اکسل</li>
+      <li class="{{if not .CanAnalytics}}off{{end}}">تحلیل و آمار</li>
+      <li class="{{if not .CanLive}}off{{end}}">پایش زنده</li>
+      <li class="{{if not .CanWhiteLabel}}off{{end}}">برند اختصاصی</li>
+      <li class="{{if not .CanSMS}}off{{end}}">ارسال پیامک</li>
+    </ul>
+    {{if .Current}}
+    <button class="p-btn" disabled>فعال است</button>
+    {{else if eq .Kind "paid"}}
+    <a class="p-btn primary" href="/app/billing/checkout?plan={{.Code}}">خرید</a>
+    {{else}}
+    <span class="p-btn" style="opacity:.6;cursor:default">در دسترس</span>
+    {{end}}
+  </div>
+  {{end}}
+</div>
+
+<div class="p-alert info" style="margin-top:1.5rem">
+  پرداخت آنلاین (زرین‌پال / زیبال / آیدی‌پی) در مرحله بعد وصل می‌شود.
+  تا آن زمان برای فعال‌سازی پلن پولی با پشتیبانی تماس بگیر.
+</div>
+{{end}}

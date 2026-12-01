@@ -12,38 +12,44 @@ import (
 )
 
 type Config struct {
-	Env            string // production | development
-	Addr           string // آدرس شنود، مثلاً 127.0.0.1:8080
-	DatabaseURL    string // postgres://...
-	DBSetRole      string // فقط برای توسعه: نقشی که هر تراکنش به آن سوییچ می‌کند
-	DBMaxOpen      int    // سقف اتصال pool
-	DBMaxIdle      int
-	Secret         []byte // کلید امضای کوکی‌ها و توکن شرکت‌کننده
-	BaseURL        string // برای لینک‌های مطلق (بازگشت از درگاه، ایمیل)
-	ReadTimeout    time.Duration
-	WriteTimeout   time.Duration
-	IdleTimeout    time.Duration
-	ShutdownGrace  time.Duration
-	TrustedProxies bool // اگر پشت Caddy است، X-Forwarded-* را باور کن
-	AutoRoles      bool // ساخت خودکار نقش‌های دیتابیس هنگام شروع (فقط توسعه)
+	Env             string // production | development
+	Addr            string // آدرس شنود، مثلاً 127.0.0.1:8080
+	DatabaseURL     string // postgres://...
+	DBSetRole       string // فقط برای توسعه: نقشی که هر تراکنش به آن سوییچ می‌کند
+	DBMaxOpen       int    // سقف اتصال pool
+	DBMaxIdle       int
+	Secret          []byte // کلید امضای کوکی‌ها و توکن شرکت‌کننده
+	BaseURL         string // برای لینک‌های مطلق (بازگشت از درگاه، ایمیل)
+	ReadTimeout     time.Duration
+	WriteTimeout    time.Duration
+	IdleTimeout     time.Duration
+	ShutdownGrace   time.Duration
+	TrustedProxies  bool   // اگر پشت Caddy است، X-Forwarded-* را باور کن
+	AutoRoles       bool   // ساخت خودکار نقش‌های دیتابیس هنگام شروع (فقط توسعه)
+	DBAdminRole     string // نقش BYPASSRLS برای پنل مدیر
+	SuperAdminPhone string // شماره‌ای که با ورودش نقش مدیر کل می‌گیرد
+	ExposeOTP       bool   // نمایش کد ورود در صفحه (فقط توسعه/بدون پیامک)
 }
 
 // Load تنظیمات را می‌سازد. اگر متغیر حیاتی نبود، خطای صریح می‌دهد.
 func Load() (*Config, error) {
 	c := &Config{
-		Env:            env("APP_ENV", "production"),
-		Addr:           env("APP_ADDR", "127.0.0.1:8080"),
-		DatabaseURL:    os.Getenv("DATABASE_URL"),
-		DBSetRole:      os.Getenv("DB_SET_ROLE"),
-		DBMaxOpen:      envInt("DB_MAX_OPEN", 12),
-		DBMaxIdle:      envInt("DB_MAX_IDLE", 4),
-		BaseURL:        env("APP_BASE_URL", "http://localhost:8080"),
-		ReadTimeout:    15 * time.Second,
-		WriteTimeout:   0, // صفر لازم است تا SSE کشته نشود؛ محافظتش با deadline هر نوشتن است
-		IdleTimeout:    120 * time.Second,
-		ShutdownGrace:  20 * time.Second,
-		TrustedProxies: envBool("TRUST_PROXY", true),
-		AutoRoles:      envBool("AUTO_ROLES", true),
+		Env:             env("APP_ENV", "production"),
+		Addr:            env("APP_ADDR", "127.0.0.1:8080"),
+		DatabaseURL:     os.Getenv("DATABASE_URL"),
+		DBSetRole:       os.Getenv("DB_SET_ROLE"),
+		DBMaxOpen:       envInt("DB_MAX_OPEN", 12),
+		DBMaxIdle:       envInt("DB_MAX_IDLE", 4),
+		BaseURL:         env("APP_BASE_URL", "http://localhost:8080"),
+		ReadTimeout:     15 * time.Second,
+		WriteTimeout:    0, // صفر لازم است تا SSE کشته نشود؛ محافظتش با deadline هر نوشتن است
+		IdleTimeout:     120 * time.Second,
+		ShutdownGrace:   20 * time.Second,
+		TrustedProxies:  envBool("TRUST_PROXY", true),
+		AutoRoles:       envBool("AUTO_ROLES", true),
+		DBAdminRole:     env("DB_ADMIN_ROLE", "exam_admin"),
+		SuperAdminPhone: os.Getenv("SUPER_ADMIN_PHONE"),
+		ExposeOTP:       envBool("EXPOSE_OTP", false),
 	}
 
 	if c.DatabaseURL == "" {

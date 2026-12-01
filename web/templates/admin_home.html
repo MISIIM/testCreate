@@ -1,0 +1,74 @@
+{{define "content"}}
+{{$d := .Data}}{{$s := $d.Stats}}
+
+<div class="p-grid cols-4" style="margin-bottom:1.25rem">
+  <div class="p-card p-stat">
+    <span class="p-stat-label">مشتریان</span>
+    <span class="p-stat-value">{{fa $s.Tenants}}</span>
+    <span class="p-stat-hint">{{fa $s.Users}} کاربر</span>
+  </div>
+  <div class="p-card p-stat">
+    <span class="p-stat-label">آزمون‌ها</span>
+    <span class="p-stat-value">{{fa $s.Exams}}</span>
+    <span class="p-stat-hint">{{fa $s.Published}} منتشرشده</span>
+  </div>
+  <div class="p-card p-stat">
+    <span class="p-stat-label">شرکت‌کنندگان</span>
+    <span class="p-stat-value">{{fa $s.Attempts}}</span>
+    <span class="p-stat-hint">{{fa $s.Attempts24h}} در ۲۴ ساعت</span>
+  </div>
+  <div class="p-card p-stat">
+    <span class="p-stat-label">درآمد ۳۰ روز</span>
+    <span class="p-stat-value" style="font-size:1.15rem">{{$s.Revenue}}</span>
+    <span class="p-stat-hint">{{fa $s.ActiveSubs}} اشتراک فعال</span>
+  </div>
+</div>
+
+<div class="p-grid cols-3" style="margin-bottom:1.25rem">
+  <div class="p-card p-stat">
+    <span class="p-stat-label">رایگان</span>
+    <span class="p-stat-value" style="font-size:1.3rem">{{fa $s.PlanFree}}</span>
+  </div>
+  <div class="p-card p-stat">
+    <span class="p-stat-label">آزمایشی</span>
+    <span class="p-stat-value" style="font-size:1.3rem">{{fa $s.PlanTrial}}</span>
+  </div>
+  <div class="p-card p-stat">
+    <span class="p-stat-label">پولی (پایه + حرفه‌ای)</span>
+    <span class="p-stat-value" style="font-size:1.3rem">{{fa (add $s.PlanBasic $s.PlanPro)}}</span>
+  </div>
+</div>
+
+<div class="p-card" style="padding:0;overflow:hidden">
+  <div class="p-card-head" style="padding:1.1rem 1.2rem 0">
+    <h2>آخرین مشتریان</h2>
+    <a class="p-btn sm ghost" href="/admin/tenants">همه</a>
+  </div>
+  {{if $d.Recent}}
+  <div class="p-table-wrap" style="border:0;border-radius:0">
+    <table class="p-table">
+      <thead><tr><th>مشتری</th><th>مالک</th><th>موبایل</th><th>پلن</th><th>وضعیت</th><th>آزمون</th><th>ثبت</th></tr></thead>
+      <tbody>
+        {{range $d.Recent}}
+        <tr>
+          <td><strong>{{.Name}}</strong><br><span style="color:var(--muted);font-size:.75rem">{{.Slug}}</span></td>
+          <td>{{.Owner}}</td>
+          <td dir="ltr" style="font-size:.82rem">{{.Mobile}}</td>
+          <td><span class="b b-blue">{{.PlanCode}}</span></td>
+          <td>
+            {{if eq .Status "active"}}<span class="b b-green">فعال</span>
+            {{else if eq .Status "read_only"}}<span class="b b-amber">فقط‌خواندنی</span>
+            {{else}}<span class="b b-red">مسدود</span>{{end}}
+          </td>
+          <td class="p-num">{{fa .Exams}}</td>
+          <td style="color:var(--muted);font-size:.78rem" dir="ltr">{{.CreatedAt}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}
+  <p style="padding:2rem;text-align:center;color:var(--muted)">هنوز مشتری‌ای ثبت‌نام نکرده.</p>
+  {{end}}
+</div>
+{{end}}

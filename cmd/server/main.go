@@ -16,10 +16,15 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	_ "time/tzdata" // منطقه زمانی تهران بدون وابستگی به tzdata سیستم
 
+	"github.com/misiim/omegaform/internal/admin"
+	"github.com/misiim/omegaform/internal/auth"
 	"github.com/misiim/omegaform/internal/config"
 	"github.com/misiim/omegaform/internal/db"
+	"github.com/misiim/omegaform/internal/engine"
 	"github.com/misiim/omegaform/internal/httpx"
+	"github.com/misiim/omegaform/internal/panel"
 	"github.com/misiim/omegaform/web"
 )
 
@@ -70,6 +75,7 @@ func run(log *slog.Logger, migrateOnly bool) error {
 		return err
 	}
 	defer database.Close()
+	database.SetAdminRole(cfg.DBAdminRole)
 
 	pingCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -133,8 +139,9 @@ func run(log *slog.Logger, migrateOnly bool) error {
 
 func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Renderer, m *httpx.Metrics) *http.Server {
 	mux := http.NewServeMux()
+	secureCookies := strings.HasPrefix(cfg.BaseURL, "https://")
 
-	// --- دارایی‌های استاتیک با کش طولانی (نام فایل‌ها ثابت است؛ تغییر = تغییر نسخه) ---
+	// --- دارایی‌های استاتیک با کش طولانی ---
 	staticHandler := http.StripPrefix("/static/", http.FileServer(http.FS(web.Static())))
 	mux.Handle("GET /static/", httpx.NoDirListing(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
@@ -149,16 +156,76 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, req *http.Request) {
 		ctx, cancel := context.WithTimeout(req.Context(), 2*time.Second)
 		defer cancel()
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		if err := database.Ping(ctx); err != nil {
-			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			w.WriteHeader(http.StatusServiceUnavailable)
 			_, _ = w.Write([]byte("db unavailable"))
 			return
 		}
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		_, _ = w.Write([]byte("ready"))
 	})
 	mux.Handle("GET /metrics", m.Handler())
+
+	// --- احراز هویت ---
+	authSvc := auth.New(database, log, cfg.Secret, secureCookies)
+	authSvc.ExposeOTP = cfg.ExposeOTP || cfg.Env == "development"
+	authSvc.SuperPhone = cfg.SuperAdminPhone
+
+	renderAuth := func(w http.ResponseWriter, req *http.Request, layout, page string, data any, title string) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		var b strings.Builder
+		if err := r.RenderLayout(&b, layout, page, web.Page{
+			Title: title, Path: req.URL.Path,
+			User: auth.From(req.Context()), CSRF: auth.CSRFFor(req), Data: data,
+		}); err != nil {
+			log.Error("رندر ورود ناموفق", "err", err)
+			http.Error(w, "خطای داخلی سرور", http.StatusInternalServerError)
+			return
+		}
+		_, _ = w.Write([]byte(b.String()))
+	}
+
+	mux.HandleFunc("GET /login", authSvc.LoginGet(renderAuth))
+	mux.HandleFunc("POST /login", authSvc.LoginSend(renderAuth))
+	mux.HandleFunc("POST /login/verify", authSvc.LoginVerify(renderAuth))
+	mux.HandleFunc("POST /logout", authSvc.LogoutHandler)
+
+	// --- پنل مشتری ---
+	pnl := &panel.App{DB: database, Log: log, R: r, Auth: authSvc, BaseURL: cfg.BaseURL, Secret: cfg.Secret}
+	user := authSvc.RequireUser
+	mux.Handle("GET /app", user(http.HandlerFunc(pnl.Dashboard)))
+	mux.Handle("GET /app/exams", user(http.HandlerFunc(pnl.Exams)))
+	mux.Handle("GET /app/exams/new", user(http.HandlerFunc(pnl.NewExamForm)))
+	mux.Handle("POST /app/exams", user(http.HandlerFunc(pnl.CreateExam)))
+	mux.Handle("GET /app/exams/{id}", user(http.HandlerFunc(pnl.ExamDetail)))
+	mux.Handle("POST /app/exams/{id}/publish", user(http.HandlerFunc(pnl.Publish)))
+	mux.Handle("POST /app/exams/{id}/close", user(http.HandlerFunc(pnl.Close)))
+	mux.Handle("POST /app/exams/{id}/delete", user(http.HandlerFunc(pnl.DeleteExam)))
+	mux.Handle("GET /app/exams/{id}/questions/new", user(http.HandlerFunc(pnl.NewQuestionForm)))
+	mux.Handle("POST /app/exams/{id}/questions", user(http.HandlerFunc(pnl.CreateQuestion)))
+	mux.Handle("GET /app/exams/{id}/results", user(http.HandlerFunc(pnl.Results)))
+	mux.Handle("GET /app/exams/{id}/results.csv", user(http.HandlerFunc(pnl.ExportResults)))
+	mux.Handle("GET /app/billing", user(http.HandlerFunc(pnl.Billing)))
+
+	// --- پنل مدیر ---
+	adm := &admin.App{DB: database, Log: log, R: r}
+	super := authSvc.RequireSuper
+	mux.Handle("GET /admin", super(http.HandlerFunc(adm.Home)))
+	mux.Handle("GET /admin/tenants", super(http.HandlerFunc(adm.Tenants)))
+	mux.Handle("POST /admin/tenants/{id}/plan", super(http.HandlerFunc(adm.SetPlan)))
+	mux.Handle("POST /admin/tenants/{id}/status", super(http.HandlerFunc(adm.SetStatus)))
+
+	// --- موتور آزمون (شرکت‌کننده، بدون ورود) ---
+	eng := &engine.App{DB: database, Log: log, R: r, Secret: cfg.Secret, BaseURL: cfg.BaseURL}
+	mux.HandleFunc("GET /e/{code}", eng.Join)
+	mux.HandleFunc("POST /e/{code}/start", eng.Start)
+	mux.HandleFunc("GET /e/{code}/take", eng.Take)
+	mux.HandleFunc("GET /e/{code}/state", eng.State)
+	mux.HandleFunc("POST /e/{code}/answer", eng.Answer)
+	mux.HandleFunc("POST /e/{code}/submit", eng.Submit)
+	mux.HandleFunc("POST /e/{code}/event", eng.Event)
+	mux.HandleFunc("GET /e/{code}/done", eng.Done)
 
 	// --- صفحه اصلی ---
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, req *http.Request) {
@@ -167,20 +234,10 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 			Desc:      "سامانه برگزاری آزمون آنلاین: ساخت آزمون، ذخیره خودکار پاسخ‌ها، کارنامه فوری و پایش زنده. آماده برای آزمون‌های چند هزار نفره.",
 			Path:      "/",
 			Canonical: cfg.BaseURL,
+			User:      auth.From(req.Context()),
+			CSRF:      auth.CSRFFor(req),
 		})
 	})
-
-	// --- مسیرهای هنوز ساخته‌نشده: به‌جای 404 خالی، صفحه آبرومند ---
-	for _, p := range []string{"GET /login", "GET /signup", "GET /exam", "GET /dashboard", "GET /superadmin"} {
-		mux.HandleFunc(p, func(w http.ResponseWriter, req *http.Request) {
-			w.WriteHeader(http.StatusNotFound)
-			render(w, log, r, "notfound", web.Page{
-				Title: "به‌زودی — OmegaForm",
-				Desc:  "این بخش در حال ساخت است.",
-				Path:  req.URL.Path,
-			})
-		})
-	}
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, req *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
@@ -196,6 +253,8 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	h = httpx.BodyLimit(1 << 20)(h) // ۱ مگابایت سقف بدنه
 	h = httpx.Security(h)
 	h = m.Middleware(h)
+	h = authSvc.Middleware(h)
+	h = authSvc.CSRF(h)
 	h = httpx.Recover(log)(h)
 	h = httpx.Logger(log)(h)
 	h = httpx.RequestIDMiddleware(h)
@@ -207,7 +266,6 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 		ReadTimeout:       cfg.ReadTimeout,
 		IdleTimeout:       cfg.IdleTimeout,
 		// WriteTimeout عمداً صفر است: هر مقدار غیرصفر اتصال SSE را در نیمه راه می‌کشد.
-		// محافظت از کلاینت کند با deadline هر نوشتن (http.ResponseController) انجام می‌شود.
 		WriteTimeout: 0,
 		ErrorLog:     slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}

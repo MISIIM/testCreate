@@ -1,0 +1,67 @@
+{{define "admin"}}<!doctype html>
+<html lang="fa" dir="rtl" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}}</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/static/fonts/Vazirmatn-Regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/css/app.css">
+  <link rel="stylesheet" href="/static/css/panel.css">
+  <script src="/static/js/theme.js"></script>
+</head>
+<body class="p-body">
+  <div class="p-shell">
+    <aside class="p-side">
+      <a class="p-brand" href="/admin">
+        <span class="p-logo" style="background:linear-gradient(135deg,#0f172a,#334155)">Ω</span>
+        <span class="p-brand-text">پنل مدیر<small>OmegaForm</small></span>
+      </a>
+      <nav class="p-nav" aria-label="منوی مدیر">
+        <a href="/admin" class="p-nav-item {{if eq .Path "/admin"}}is-active{{end}}">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/></svg>
+          <span>آمار کل</span>
+        </a>
+        <a href="/admin/tenants" class="p-nav-item {{if eq .Path "/admin/tenants"}}is-active{{end}}">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/></svg>
+          <span>مشتریان</span>
+        </a>
+        <a href="/app" class="p-nav-item">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 17l5-5-5-5"/><path d="M20 12H9"/></svg>
+          <span>پنل مشتری</span>
+        </a>
+      </nav>
+      <div class="p-side-foot">
+        {{with .User}}
+        <div class="p-user">
+          <div class="p-avatar" style="background:#0f172a;color:#fff">{{initial .FullName}}</div>
+          <div class="p-user-info">
+            <strong>{{.FullName}}</strong>
+            <span dir="ltr">{{.Mobile}}</span>
+          </div>
+        </div>
+        {{end}}
+        <form method="post" action="/logout" class="p-logout">
+          <input type="hidden" name="_csrf" value="{{.CSRF}}">
+          <button type="submit" class="p-nav-item p-logout-btn"><span>خروج</span></button>
+        </form>
+      </div>
+    </aside>
+    <main class="p-main">
+      <header class="p-top">
+        <div>
+          <h1 class="p-title">{{.Title}}</h1>
+          {{if .Desc}}<p class="p-sub">{{.Desc}}</p>{{end}}
+        </div>
+        <button type="button" class="p-theme" data-theme-toggle aria-label="تغییر پوسته">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+        </button>
+      </header>
+      {{template "content" .}}
+    </main>
+  </div>
+  <script src="/static/js/app.js" defer></script>
+</body>
+</html>
+{{end}}

@@ -1,0 +1,97 @@
+{{define "content"}}
+{{$d := .Data}}
+<main class="auth-wrap">
+  <div class="auth-card">
+    <a class="auth-brand" href="/">
+      <span class="p-logo">Ω</span>
+      <span class="p-brand-text">OmegaForm<small>سامانه آزمون آنلاین</small></span>
+    </a>
+
+    {{if $d.Error}}<div class="p-alert err" style="margin-bottom:1rem">{{$d.Error}}</div>{{end}}
+
+    {{if eq $d.Step "code"}}
+    {{if $d.DevCode}}
+    <div class="p-alert info" style="margin-bottom:1rem">
+      حالت توسعه: کد ورود <strong dir="ltr" style="font-size:1.1rem;letter-spacing:.15em">{{$d.DevCode}}</strong>
+      <br><small>در نسخه واقعی این کد با پیامک ارسال می‌شود.</small>
+    </div>
+    {{end}}
+    <h1 class="auth-title">کد تأیید را وارد کن</h1>
+    <p class="auth-sub">کد ۶ رقمی به شماره <strong dir="ltr">{{$d.Mobile}}</strong> فرستاده شد.</p>
+
+    <form method="post" action="/login/verify" class="p-form" style="max-width:none">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      <input type="hidden" name="mobile" value="{{$d.Mobile}}">
+      <input type="hidden" name="next" value="{{$d.Next}}">
+      <div class="p-field">
+        <label for="code">کد تأیید</label>
+        <input class="p-input auth-code" id="code" name="code" inputmode="numeric"
+               autocomplete="one-time-code" maxlength="6" required autofocus
+               style="text-align:center;letter-spacing:.4em;font-size:1.3rem;direction:ltr">
+      </div>
+      <div class="p-field">
+        <label for="full_name">نام و نام خانوادگی <span class="p-hint">(فقط بار اول)</span></label>
+        <input class="p-input" id="full_name" name="full_name" placeholder="مثلاً: سارا محمدی">
+      </div>
+      <button class="p-btn primary" type="submit" style="width:100%">ورود</button>
+    </form>
+    <p class="auth-foot">
+      شماره را اشتباه زدی؟ <a href="/login">تغییر شماره</a>
+    </p>
+
+    {{else}}
+    <h1 class="auth-title">ورود / ثبت‌نام</h1>
+    <p class="auth-sub">با شماره موبایل وارد شو. اگر حساب نداشته باشی، خودکار ساخته می‌شود.</p>
+
+    <form method="post" action="/login" class="p-form" style="max-width:none">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      <input type="hidden" name="next" value="{{$d.Next}}">
+      <div class="p-field">
+        <label for="mobile">شماره موبایل</label>
+        <input class="p-input" id="mobile" name="mobile" type="tel" dir="ltr"
+               placeholder="09123456789" autocomplete="tel" required autofocus
+               style="text-align:center;font-size:1.1rem;letter-spacing:.08em">
+      </div>
+      <button class="p-btn primary" type="submit" style="width:100%">دریافت کد ورود</button>
+    </form>
+    <p class="auth-foot">
+      با ورود، <a href="/">شرایط استفاده</a> را می‌پذیری.
+    </p>
+    {{end}}
+  </div>
+</main>
+
+<style>
+  .auth-wrap {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 2rem 1rem;
+    background:
+      radial-gradient(900px 500px at 80% -10%, rgba(91,91,214,.10), transparent 60%),
+      radial-gradient(700px 400px at 10% 110%, rgba(124,58,237,.08), transparent 60%),
+      var(--bg);
+  }
+  .auth-card {
+    width: 100%;
+    max-width: 400px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--r-xl);
+    padding: 2rem 1.75rem;
+    box-shadow: var(--shadow-lg);
+  }
+  .auth-brand {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    text-decoration: none;
+    color: var(--text);
+    margin-bottom: 1.75rem;
+  }
+  .auth-title { font-size: 1.25rem; margin: 0 0 .4rem; letter-spacing: -.01em; }
+  .auth-sub { color: var(--muted); font-size: .86rem; margin: 0 0 1.5rem; line-height: 1.7; }
+  .auth-foot { margin: 1.25rem 0 0; text-align: center; font-size: .82rem; color: var(--muted); }
+  .auth-foot a { color: var(--brand-600); text-decoration: none; font-weight: 600; }
+</style>
+{{end}}
