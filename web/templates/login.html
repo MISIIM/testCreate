@@ -1,237 +1,161 @@
 {{define "content"}}
 {{$d := .Data}}
-<main class="auth-wrap">
-  <div class="auth-card">
+<main class="auth">
+  <div class="auth-shell">
+
     <a class="auth-brand" href="/">
-      <span class="p-logo">Ω</span>
-      <span class="p-brand-text">OmegaForm<small>سامانه آزمون آنلاین</small></span>
+      <span class="auth-logo" aria-hidden="true">Ω</span>
+      <span class="auth-brand-text">
+        <b>OmegaForm</b>
+        <small>سامانه آزمون آنلاین</small>
+      </span>
     </a>
 
-    {{if $d.OTPAvailable}}
-    <div class="auth-tabs" role="tablist">
-      <a href="/login" class="auth-tab {{if eq $d.Tab "password"}}is-active{{end}}"
-         role="tab" aria-selected="{{if eq $d.Tab "password"}}true{{else}}false{{end}}">رمز عبور</a>
-      <a href="/login?tab=otp" class="auth-tab {{if eq $d.Tab "otp"}}is-active{{end}}"
-         role="tab" aria-selected="{{if eq $d.Tab "otp"}}true{{else}}false{{end}}">کد پیامکی</a>
-    </div>
-    {{end}}
+    <div class="auth-card">
 
-    {{if $d.Error}}<div class="p-alert err" style="margin-bottom:1rem">{{$d.Error}}</div>{{end}}
-
-    {{if eq $d.Step "signup"}}
-      <h1 class="auth-title">ساخت حساب</h1>
-      <p class="auth-sub">
-        شماره <strong dir="ltr">{{$d.Mobile}}</strong> ثبت شده ولی رمزی ندارد.
-        یک رمز تعیین کن تا از این پس با آن وارد شوی.
-      </p>
-      <form method="post" action="/login/new" class="p-form" style="max-width:none">
-        <input type="hidden" name="_csrf" value="{{.CSRF}}">
-        <input type="hidden" name="mobile" value="{{$d.Mobile}}">
-        <input type="hidden" name="next" value="{{$d.Next}}">
-
-        <div class="p-field">
-          <label for="full_name">نام و نام خانوادگی</label>
-          <input class="p-input" id="full_name" name="full_name" required maxlength="100"
-                 value="{{$d.FullName}}" placeholder="مثلاً: سارا محمدی">
-        </div>
-        <div class="p-field">
-          <label for="password">رمز عبور</label>
-          <div class="pw-wrap">
-            <input class="p-input" id="password" name="password" type="password" required
-                   minlength="8" autocomplete="new-password" dir="ltr" placeholder="حداقل ۸ کاراکتر">
-            <button type="button" class="pw-eye" data-eye="password" aria-label="نمایش رمز">👁</button>
-          </div>
-        </div>
-        <div class="p-field">
-          <label for="password2">تکرار رمز عبور</label>
-          <input class="p-input" id="password2" name="password2" type="password" required
-                 minlength="8" autocomplete="new-password" dir="ltr" placeholder="همان رمز را دوباره بنویس">
-        </div>
-        <button class="p-btn primary" type="submit" style="width:100%">ساخت حساب و ورود</button>
-      </form>
-
-    {{else if eq $d.Step "mobile"}}
-      <h1 class="auth-title">ورود با کد پیامکی</h1>
-      <p class="auth-sub">شماره موبایل را وارد کن تا کد ۶ رقمی برایت فرستاده شود.</p>
-      <form method="post" action="/login/code" class="p-form" style="max-width:none">
-        <input type="hidden" name="_csrf" value="{{.CSRF}}">
-        <input type="hidden" name="next" value="{{$d.Next}}">
-        <div class="p-field">
-          <label for="mobile">شماره موبایل</label>
-          <input class="p-input" id="mobile" name="mobile" type="tel" dir="ltr"
-                 placeholder="09123456789" autocomplete="tel" required autofocus
-                 style="text-align:center;letter-spacing:.06em;font-size:1.05rem">
-        </div>
-        <button class="p-btn primary" type="submit" style="width:100%">دریافت کد</button>
-      </form>
-
-    {{else if eq $d.Step "code"}}
-      {{if $d.DevCode}}
-      <div class="p-alert info" style="margin-bottom:1rem">
-        حالت توسعه: کد ورود
-        <strong dir="ltr" style="font-size:1.1rem;letter-spacing:.15em">{{$d.DevCode}}</strong>
-        <br><small>در نسخه واقعی این کد با پیامک ارسال می‌شود.</small>
-      </div>
+      {{if $d.Error}}
+      <div class="p-alert err" style="margin:0 0 16px">{{$d.Error}}</div>
       {{end}}
-      <h1 class="auth-title">کد تأیید را وارد کن</h1>
-      <p class="auth-sub">کد ۶ رقمی به <strong dir="ltr">{{$d.Mobile}}</strong> فرستاده شد.</p>
-      <form method="post" action="/login/verify" class="p-form" style="max-width:none">
-        <input type="hidden" name="_csrf" value="{{.CSRF}}">
-        <input type="hidden" name="mobile" value="{{$d.Mobile}}">
-        <input type="hidden" name="next" value="{{$d.Next}}">
-        <div class="p-field">
-          <label for="code">کد تأیید</label>
-          <input class="p-input" id="code" name="code" inputmode="numeric"
-                 autocomplete="one-time-code" maxlength="6" required autofocus
-                 style="text-align:center;letter-spacing:.35em;font-size:1.25rem;direction:ltr">
-        </div>
-        <button class="p-btn primary" type="submit" style="width:100%">ورود</button>
-      </form>
-      <p class="auth-foot"><a href="/login?tab=otp">تغییر شماره</a></p>
 
-    {{else}}
-      <h1 class="auth-title">ورود به حساب</h1>
-      <p class="auth-sub">با شماره موبایل و رمز عبور وارد شو. اگر حساب نداشته باشی، در همان لحظه ساخته می‌شود.</p>
-      <form method="post" action="/login" class="p-form" style="max-width:none">
-        <input type="hidden" name="_csrf" value="{{.CSRF}}">
-        <input type="hidden" name="next" value="{{$d.Next}}">
-        <div class="p-field">
-          <label for="mobile">شماره موبایل</label>
-          <input class="p-input" id="mobile" name="mobile" type="tel" dir="ltr"
-                 placeholder="09123456789" autocomplete="username" required autofocus
-                 value="{{$d.Mobile}}" style="letter-spacing:.06em">
-        </div>
-        <div class="p-field">
-          <label for="password">رمز عبور</label>
-          <div class="pw-wrap">
-            <input class="p-input" id="password" name="password" type="password" required
-                   autocomplete="current-password" dir="ltr" placeholder="رمز عبور">
-            <button type="button" class="pw-eye" data-eye="password" aria-label="نمایش رمز">👁</button>
+      {{if eq $d.Step "signup"}}
+        {{/* ---------- ساخت حساب ---------- */}}
+        <h1 class="auth-title">ساخت حساب</h1>
+        <p class="auth-sub">
+          {{if $d.Mobile}}شمارهٔ <strong dir="ltr">{{$d.Mobile}}</strong> هنوز حساب ندارد.
+          {{else}}شمارهٔ موبایلت را بنویس و برای خودت رمز بگذار.{{end}}
+          با همین شماره و رمز وارد می‌شوی.
+        </p>
+
+        <form method="post" action="/login/new" class="auth-form">
+          <input type="hidden" name="_csrf" value="{{.CSRF}}">
+          <input type="hidden" name="next" value="{{$d.Next}}">
+
+          <div class="auth-field">
+            <label class="auth-label" for="full_name">نام و نام خانوادگی</label>
+            <input class="auth-input" id="full_name" name="full_name" required maxlength="100"
+                   autocomplete="name" value="{{$d.FullName}}" placeholder="مثلاً سارا محمدی">
           </div>
-        </div>
-        <button class="p-btn primary" type="submit" style="width:100%">ورود</button>
-      </form>
-      <p class="auth-foot">
-        {{if $d.OTPAvailable}}رمزت را فراموش کردی؟ <a href="/login?tab=otp">با کد پیامکی وارد شو</a>
-        {{else}}رمزت را فراموش کردی؟ با پشتیبانی تماس بگیر.{{end}}
-      </p>
-    {{end}}
-  </div>
 
-  <div class="auth-art" aria-hidden="true">
-    <img src="{{asset "/static/img/login-art.jpg"}}" alt="" width="760" height="760" loading="lazy" decoding="async">
+          <div class="auth-field">
+            <label class="auth-label" for="mobile">شماره موبایل</label>
+            <input class="auth-input is-ltr" id="mobile" name="mobile" type="tel"
+                   inputmode="numeric" autocomplete="tel" required maxlength="13"
+                   value="{{$d.Mobile}}" placeholder="09123456789">
+          </div>
+
+          <div class="auth-field">
+            <label class="auth-label" for="password">رمز عبور</label>
+            <div class="auth-pass">
+              <input class="auth-input is-ltr" id="password" name="password" type="password"
+                     required minlength="8" autocomplete="new-password" placeholder="حداقل ۸ نویسه">
+              <button type="button" class="auth-eye" data-eye="password" aria-label="نمایش رمز">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3.2"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="auth-field">
+            <label class="auth-label" for="password2">تکرار رمز عبور</label>
+            <input class="auth-input is-ltr" id="password2" name="password2" type="password"
+                   required minlength="8" autocomplete="new-password" placeholder="همان رمز را دوباره بنویس">
+          </div>
+
+          <div class="auth-hint">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3l7 3v6c0 4.4-3 8-7 9-4-1-7-4.6-7-9V6l7-3z"/><path d="M9.2 12.2l2 2 3.6-3.8"/></svg>
+            <span>رمز با فیلتر امن ذخیره می‌شود؛ بعد از ساخت حساب، همین فرم ورودِ همیشگی توست.</span>
+          </div>
+
+          <button class="auth-submit" type="submit">ساخت حساب و ورود</button>
+        </form>
+
+        <p class="auth-alt">حساب داری؟ <a href="/login{{if $d.Next}}?next={{$d.Next}}{{end}}">وارد شو</a></p>
+
+      {{else if eq $d.Step "mobile"}}
+        {{/* ---------- دریافت کد پیامکی ---------- */}}
+        <h1 class="auth-title">ورود با کد پیامکی</h1>
+        <p class="auth-sub">شماره موبایلت را بنویس تا کد ۶ رقمی برایت بفرستیم.</p>
+
+        <form method="post" action="/login/code" class="auth-form">
+          <input type="hidden" name="_csrf" value="{{.CSRF}}">
+          <input type="hidden" name="next" value="{{$d.Next}}">
+          <div class="auth-field">
+            <label class="auth-label" for="mobile">شماره موبایل</label>
+            <input class="auth-input is-ltr" id="mobile" name="mobile" type="tel"
+                   inputmode="numeric" autocomplete="tel" required maxlength="13" autofocus
+                   value="{{$d.Mobile}}" placeholder="09123456789">
+          </div>
+          <button class="auth-submit" type="submit">دریافت کد</button>
+        </form>
+
+        <p class="auth-alt"><a href="/login">بازگشت به ورود با رمز</a></p>
+
+      {{else if eq $d.Step "code"}}
+        {{/* ---------- وارد کردن کد ---------- */}}
+        {{if $d.DevCode}}
+        <div class="p-alert info" style="margin:0 0 16px">
+          حالت توسعه: کد ورود <strong dir="ltr" style="letter-spacing:.18em">{{$d.DevCode}}</strong>
+        </div>
+        {{end}}
+        <h1 class="auth-title">کد تأیید را وارد کن</h1>
+        <p class="auth-sub">کد ۶ رقمی به <strong dir="ltr">{{$d.Mobile}}</strong> فرستاده شد.</p>
+
+        <form method="post" action="/login/verify" class="auth-form">
+          <input type="hidden" name="_csrf" value="{{.CSRF}}">
+          <input type="hidden" name="mobile" value="{{$d.Mobile}}">
+          <input type="hidden" name="next" value="{{$d.Next}}">
+          <div class="auth-field">
+            <label class="auth-label" for="code">کد تأیید</label>
+            <input class="auth-input is-code" id="code" name="code" inputmode="numeric"
+                   autocomplete="one-time-code" maxlength="6" required autofocus placeholder="······">
+          </div>
+          <button class="auth-submit" type="submit">ورود</button>
+        </form>
+
+        <p class="auth-alt"><a href="/login?tab=otp">تغییر شماره</a></p>
+
+      {{else}}
+        {{/* ---------- ورود با رمز ---------- */}}
+        <h1 class="auth-title">ورود به حساب</h1>
+        <p class="auth-sub">با شماره موبایل و رمز عبورت وارد شو.</p>
+
+        <form method="post" action="/login" class="auth-form">
+          <input type="hidden" name="_csrf" value="{{.CSRF}}">
+          <input type="hidden" name="next" value="{{$d.Next}}">
+
+          <div class="auth-field">
+            <label class="auth-label" for="mobile">شماره موبایل</label>
+            <input class="auth-input is-ltr" id="mobile" name="mobile" type="tel"
+                   inputmode="numeric" autocomplete="username" required maxlength="13" autofocus
+                   value="{{$d.Mobile}}" placeholder="09123456789">
+          </div>
+
+          <div class="auth-field">
+            <label class="auth-label" for="password">رمز عبور</label>
+            <div class="auth-pass">
+              <input class="auth-input is-ltr" id="password" name="password" type="password"
+                     required autocomplete="current-password" placeholder="رمز عبور">
+              <button type="button" class="auth-eye" data-eye="password" aria-label="نمایش رمز">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3.2"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <button class="auth-submit" type="submit">ورود</button>
+        </form>
+
+        <p class="auth-alt">
+          حساب نداری؟ <a href="/login?signup=1{{if $d.Next}}&next={{$d.Next}}{{end}}">ثبت‌نام کن</a>
+        </p>
+
+        {{if $d.OTPAvailable}}
+        <p class="auth-alt">رمزت را فراموش کردی؟ <a href="/login?tab=otp">با کد پیامکی وارد شو</a></p>
+        {{else}}
+        <p class="auth-alt">رمزت را فراموش کردی؟ با پشتیبانی تماس بگیر.</p>
+        {{end}}
+      {{end}}
+    </div>
+
+    <p class="auth-foot">OmegaForm — سامانهٔ برگزاری آزمون آنلاین</p>
   </div>
 </main>
-
-<style>
-  .auth-wrap {
-    min-height: 100vh;
-    min-height: 100dvh;
-    display: grid;
-    place-items: center;
-    padding: clamp(16px, 4vw, 40px) var(--gutter);
-    background:
-      radial-gradient(900px 500px at 80% -10%, rgba(91,91,214,.10), transparent 60%),
-      radial-gradient(700px 400px at 10% 110%, rgba(124,58,237,.08), transparent 60%),
-      var(--bg);
-  }
-  .auth-art { display: none; }
-  @media (min-width: 1024px) {
-    .auth-wrap {
-      grid-template-columns: 420px minmax(0, 1fr);
-      gap: clamp(32px, 5vw, 64px);
-      align-items: center;
-      max-width: 1140px;
-      margin-inline: auto;
-    }
-    .auth-art {
-      display: block;
-      width: 100%;
-      border-radius: var(--r-xl);
-      overflow: hidden;
-      border: 1px solid var(--border);
-      box-shadow: var(--shadow-lg);
-    }
-    .auth-art img { display: block; width: 100%; height: auto; }
-  }
-  .auth-card {
-    width: 100%;
-    max-width: 412px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--r-lg);
-    padding: clamp(22px, 5vw, 32px) clamp(18px, 4.5vw, 30px);
-    box-shadow: var(--shadow-lg);
-  }
-  .auth-brand {
-    display: flex;
-    align-items: center;
-    gap: .6rem;
-    text-decoration: none;
-    color: var(--text);
-    margin-bottom: 1.5rem;
-  }
-  .auth-tabs {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 4px;
-    padding: 4px;
-    margin-bottom: clamp(18px, 4vw, 26px);
-    background: var(--surface-2);
-    border: 1px solid var(--border-2);
-    border-radius: var(--r-sm);
-  }
-  .auth-tab {
-    text-align: center;
-    padding: 9px 6px;
-    border-radius: 8px;
-    font-size: .84rem;
-    font-weight: 600;
-    color: var(--muted);
-    text-decoration: none;
-    transition: background .16s var(--ease), color .16s var(--ease);
-  }
-  .auth-tab:hover { color: var(--text); }
-  .auth-tab.is-active {
-    background: var(--surface);
-    color: var(--brand-600);
-    box-shadow: var(--shadow-sm);
-  }
-  .auth-title { font-size: clamp(20px, 4vw, 22px); margin: 0 0 6px; letter-spacing: -.02em; line-height: 1.4; }
-  .auth-sub { color: var(--muted); font-size: 13.5px; margin: 0 0 clamp(18px, 4vw, 24px); line-height: 1.85; }
-  .auth-sub strong { color: var(--text); }
-  .auth-foot { margin: 20px 0 0; text-align: center; font-size: 13px; color: var(--muted); line-height: 1.9; }
-  .auth-foot a { color: var(--brand-600); text-decoration: none; font-weight: 600; }
-
-  .pw-wrap { position: relative; }
-  .pw-wrap .p-input { padding-left: 44px; }
-  .pw-eye {
-    position: absolute;
-    inset-inline-start: 6px;
-    top: 50%;
-    transform: translateY(-50%);
-    border: 0;
-    background: transparent;
-    cursor: pointer;
-    font-size: 15px;
-    opacity: .45;
-    padding: 6px;
-    line-height: 1;
-  }
-  .pw-eye:hover { opacity: .9; }
-</style>
-
-<script>
-(function () {
-  document.querySelectorAll("[data-eye]").forEach(function (btn) {
-    btn.addEventListener("click", function () {
-      var input = document.getElementById(btn.getAttribute("data-eye"));
-      if (!input) return;
-      var show = input.type === "password";
-      input.type = show ? "text" : "password";
-      btn.style.opacity = show ? "0.9" : "0.45";
-    });
-  });
-})();
-</script>
 {{end}}

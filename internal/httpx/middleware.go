@@ -112,8 +112,12 @@ func Security(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Content-Security-Policy",
-			"default-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self'; "+
-				"font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'self'")
+			// نکته: قالب‌ها در چند جا از style="..." و <style> استفاده می‌کنند؛ با
+			// style-src 'self' تنها، مرورگر همهٔ آن‌ها را نادیده می‌گرفت (صفحهٔ ورود
+			// کاملاً بی‌استایل می‌شد). اسکریپت همچنان فقط از same-origin اجرا می‌شود.
+			"default-src 'self'; img-src 'self' data:; script-src 'self'; "+
+				"style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; "+
+				"form-action 'self'; frame-ancestors 'none'; base-uri 'self'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		h.Set("X-Frame-Options", "DENY")

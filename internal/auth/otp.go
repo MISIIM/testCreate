@@ -287,10 +287,20 @@ func (s *Service) LoginGet(render Renderer) http.HandlerFunc {
 			Step: "password", Tab: "password",
 			Next: r.URL.Query().Get("next"), OTPAvailable: s.OTPAvailable(),
 		}
-		if r.URL.Query().Get("tab") == "otp" && d.OTPAvailable {
+		q := r.URL.Query()
+		switch {
+		case q.Get("tab") == "otp" && d.OTPAvailable:
 			d.Step, d.Tab = "mobile", "otp"
+		case q.Get("signup") == "1" || q.Get("step") == "signup":
+			// ورود مستقیم به فرم ساخت حساب (دکمهٔ «شروع رایگان» و لینک ثبت‌نام).
+			d.Step = "signup"
+			d.Mobile = NormalizeMobile(q.Get("mobile"))
 		}
-		render(w, r, "layout", "login", d, "ورود به OmegaForm")
+		title := "ورود به OmegaForm"
+		if d.Step == "signup" {
+			title = "ساخت حساب — OmegaForm"
+		}
+		render(w, r, "layout", "login", d, title)
 	}
 }
 

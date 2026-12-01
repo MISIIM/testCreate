@@ -1,0 +1,302 @@
+/* ==========================================================================
+   OmegaForm — صفحه‌های ورود و ثبت‌نام
+   یک کارت وسط‌چین، موبایل‌اول، بدون هیچ استایل inline.
+   ========================================================================== */
+
+/* ---------- قاب صفحه ---------- */
+.auth {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  /* safe: اگر کارت بلندتر از صفحه بود، بالای آن بریده نشود */
+  align-items: center;
+  align-items: safe center;
+  padding: clamp(20px, 5vw, 48px) var(--gutter);
+  background:
+    radial-gradient(760px 420px at 85% -12%, rgba(91, 91, 214, .13), transparent 62%),
+    radial-gradient(620px 380px at 8% 108%, rgba(124, 58, 237, .10), transparent 60%),
+    var(--bg);
+  overflow-x: hidden;
+}
+
+/* لکه‌های نرم تزئینی */
+.auth::before,
+.auth::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  border-radius: 50%;
+  filter: blur(60px);
+  opacity: .45;
+  pointer-events: none;
+}
+.auth::before {
+  width: 300px;
+  height: 300px;
+  top: -120px;
+  inset-inline-start: -80px;
+  background: rgba(91, 91, 214, .28);
+}
+.auth::after {
+  width: 260px;
+  height: 260px;
+  bottom: -130px;
+  inset-inline-end: -70px;
+  background: rgba(14, 165, 164, .22);
+}
+
+/* ---------- ستون محتوا ---------- */
+.auth-shell {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 424px;
+  display: grid;
+  gap: 18px;
+  animation: of-page-in .24s var(--ease) both;
+}
+
+/* ---------- برند ---------- */
+.auth-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-decoration: none;
+  color: var(--text);
+}
+.auth-brand .auth-logo {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  background: linear-gradient(140deg, var(--brand-500), var(--violet-500));
+  color: #fff;
+  font-size: 20px;
+  font-weight: 700;
+  box-shadow: 0 8px 20px -8px rgba(91, 91, 214, .7);
+}
+.auth-brand .auth-brand-text {
+  display: grid;
+  line-height: 1.35;
+  text-align: start;
+}
+.auth-brand .auth-brand-text b {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -.01em;
+}
+.auth-brand .auth-brand-text small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+/* ---------- کارت ---------- */
+.auth-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: clamp(22px, 4.5vw, 30px);
+  box-shadow: 0 22px 60px -30px rgba(13, 20, 36, .34);
+}
+html[data-theme="dark"] .auth-card {
+  box-shadow: 0 22px 60px -28px rgba(0, 0, 0, .85);
+}
+
+.auth-title {
+  margin: 0 0 6px;
+  font-size: clamp(19px, 4.2vw, 21px);
+  font-weight: 700;
+  letter-spacing: -.02em;
+  line-height: 1.45;
+}
+.auth-sub {
+  margin: 0 0 20px;
+  font-size: 13px;
+  line-height: 1.95;
+  color: var(--muted);
+}
+.auth-sub strong {
+  color: var(--text);
+  font-weight: 600;
+  unicode-bidi: plaintext;
+}
+
+/* ---------- فرم ---------- */
+.auth-form {
+  display: grid;
+  gap: 14px;
+}
+.auth-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.auth-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.auth-input {
+  height: 46px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  transition: border-color .16s var(--ease), box-shadow .16s var(--ease);
+}
+.auth-input::placeholder { color: var(--muted); opacity: .75; }
+.auth-input:hover { border-color: var(--border-2); }
+.auth-input:focus {
+  outline: none;
+  border-color: var(--brand-500);
+  box-shadow: 0 0 0 3px rgba(91, 91, 214, .16);
+}
+/* ورودی‌های لاتین: شماره و رمز */
+.auth-input.is-ltr {
+  direction: ltr;
+  text-align: left;
+  letter-spacing: .04em;
+}
+.auth-input.is-code {
+  text-align: center;
+  letter-spacing: .4em;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+/* رمز عبور + دکمه چشم */
+.auth-pass { position: relative; }
+.auth-pass .auth-input { padding-inline-start: 46px; }
+.auth-eye {
+  position: absolute;
+  inset-inline-start: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0;
+  transition: background .16s var(--ease), color .16s var(--ease);
+}
+.auth-eye:hover { background: var(--surface-2); color: var(--text); }
+.auth-eye svg { width: 18px; height: 18px; }
+.auth-eye.is-on { color: var(--brand-600); background: var(--brand-50); }
+html[data-theme="dark"] .auth-eye.is-on { background: rgba(91, 91, 214, .18); }
+
+/* دکمه اصلی */
+.auth-submit {
+  height: 46px;
+  width: 100%;
+  border: 0;
+  border-radius: 12px;
+  margin-top: 4px;
+  color: #fff;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  background: linear-gradient(135deg, var(--brand-600), var(--brand-500));
+  box-shadow: 0 12px 26px -14px rgba(79, 70, 229, .95);
+  transition: filter .16s var(--ease), transform .12s var(--ease), box-shadow .16s var(--ease);
+}
+.auth-submit:hover { filter: brightness(1.06); }
+.auth-submit:active { transform: translateY(1px); }
+.auth-submit[disabled] { opacity: .62; cursor: progress; }
+
+/* یادداشت راهنما */
+.auth-hint {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 2px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-2);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.8;
+}
+.auth-hint svg { flex: 0 0 auto; width: 15px; height: 15px; margin-top: 3px; color: var(--brand-500); }
+
+/* پیوندهای پایین کارت */
+.auth-alt {
+  margin: 16px 0 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.9;
+}
+.auth-alt a {
+  color: var(--brand-600);
+  font-weight: 600;
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: border-color .16s var(--ease);
+}
+.auth-alt a:hover { border-bottom-color: currentColor; }
+
+.auth-sep {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 18px 0 0;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.auth-sep::before,
+.auth-sep::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+/* پیوند برگشت / تغییر حالت */
+.auth-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+  font-size: 12.5px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.auth-back:hover { color: var(--text); }
+
+/* پانویس بیرون کارت */
+.auth-foot {
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.9;
+}
+.auth-foot a { color: var(--text-2); text-decoration: none; }
+.auth-foot a:hover { color: var(--brand-600); }
+
+/* ---------- موبایل ---------- */
+@media (max-width: 420px) {
+  .auth { padding: 18px 12px 26px; }
+  .auth-card { padding: 20px 16px; border-radius: 16px; }
+  .auth-input, .auth-submit { height: 44px; }
+  .auth-brand .auth-logo { width: 36px; height: 36px; border-radius: 11px; }
+}
+
+/* ---------- تم تاریک ---------- */
+html[data-theme="dark"] .auth-input { background: var(--surface-2); }
+html[data-theme="dark"] .auth-hint { background: var(--bg-soft); }

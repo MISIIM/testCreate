@@ -129,10 +129,14 @@ func (s *Service) PasswordLogin(render Renderer) http.HandlerFunc {
 		next := r.FormValue("next")
 
 		show := func(step, msg string) {
+			title := "ورود به OmegaForm"
+			if step == "signup" {
+				title = "ساخت حساب — OmegaForm"
+			}
 			render(w, r, "layout", "login", LoginData{
 				Step: step, Tab: "password", Mobile: mobile, Next: next,
 				Error: msg, OTPAvailable: s.OTPAvailable(),
-			}, "ورود به OmegaForm")
+			}, title)
 		}
 
 		if !ValidMobile(mobile) {
@@ -189,10 +193,14 @@ func (s *Service) PasswordCreate(render Renderer) http.HandlerFunc {
 		next := r.FormValue("next")
 
 		show := func(step, msg string) {
+			title := "ورود به OmegaForm"
+			if step == "signup" {
+				title = "ساخت حساب — OmegaForm"
+			}
 			render(w, r, "layout", "login", LoginData{
 				Step: step, Tab: "password", Mobile: mobile, Next: next,
 				FullName: name, Error: msg, OTPAvailable: s.OTPAvailable(),
-			}, "ورود به OmegaForm")
+			}, title)
 		}
 
 		if !ValidMobile(mobile) {

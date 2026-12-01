@@ -165,4 +165,17 @@
       items.forEach(function (el) { io.observe(el); });
     }
   }
+
+  /* --- نمایش/پنهان‌کردن رمز عبور (صفحهٔ ورود و پنل) --- */
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-eye]");
+    if (!btn) return;
+    var input = document.getElementById(btn.getAttribute("data-eye"));
+    if (!input) return;
+    var show = input.type === "password";
+    input.type = show ? "text" : "password";
+    btn.setAttribute("aria-pressed", show ? "true" : "false");
+    btn.classList.toggle("is-on", show);
+    input.focus();
+  });
 })();

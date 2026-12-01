@@ -15,6 +15,7 @@ var (
 		"static/css/app.css",
 		"static/css/forms.css",
 		"static/css/panel.css",
+		"static/css/auth.css",
 	}
 	jsFiles = []string{
 		"static/js/app.js",
