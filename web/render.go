@@ -121,6 +121,20 @@ func NewRenderer() *Renderer {
 			// کاربر کدام بیلد را می‌بیند (رفع سردرگمی کش قدیمی).
 			"version": func() string { return VersionLabel() },
 			"build":   func() Build { return BuildInfo() },
+			// planName کد پلن را به نام فارسی تبدیل می‌کند.
+			"planName": func(code string) string {
+				switch code {
+				case "free":
+					return "رایگان"
+				case "trial":
+					return "آزمایشی"
+				case "basic":
+					return "پایه"
+				case "pro":
+					return "حرفه‌ای"
+				}
+				return code
+			},
 		},
 	}
 }

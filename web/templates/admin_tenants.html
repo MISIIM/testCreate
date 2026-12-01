@@ -2,56 +2,61 @@
 {{$d := .Data}}
 
 {{if $d.OK}}
-<div class="p-alert ok" style="margin-bottom:1rem">تغییرات ذخیره شد.</div>
+<div class="p-alert ok">تغییرات ذخیره شد.</div>
 {{end}}
 
 {{if $d.Rows}}
-<div class="p-table-wrap">
-  <table class="p-table">
-    <thead>
-      <tr><th>مشتری</th><th>مالک</th><th>موبایل</th><th>پلن</th><th>آزمون</th><th>شرکت‌کننده</th><th>وضعیت</th><th>تغییر پلن</th><th>دسترسی</th></tr>
-    </thead>
-    <tbody>
-      {{range $d.Rows}}
-      <tr>
-        <td><strong>{{.Name}}</strong><br><span style="color:var(--muted);font-size:.75rem">{{.Slug}}</span></td>
-        <td>{{.Owner}}</td>
-        <td dir="ltr" style="font-size:.82rem">{{.Mobile}}</td>
-        <td><span class="b b-blue">{{.PlanCode}}</span></td>
-        <td class="p-num">{{fa .Exams}}</td>
-        <td class="p-num">{{fa .Attempts}}</td>
-        <td>
-          {{if eq .Status "active"}}<span class="b b-green">فعال</span>
-          {{else if eq .Status "read_only"}}<span class="b b-amber">فقط‌خواندنی</span>
-          {{else}}<span class="b b-red">مسدود</span>{{end}}
-        </td>
-        <td>
-          <form method="post" action="/admin/tenants/{{.ID}}/plan" style="display:flex;gap:.3rem;margin:0">
-            <input type="hidden" name="_csrf" value="{{$.CSRF}}">
-            <select class="p-select" name="plan" style="padding:.25rem .4rem;font-size:.78rem;width:auto">
-              <option value="free"  {{if eq .PlanCode "free"}}selected{{end}}>رایگان</option>
-              <option value="trial" {{if eq .PlanCode "trial"}}selected{{end}}>آزمایشی</option>
-              <option value="basic" {{if eq .PlanCode "basic"}}selected{{end}}>پایه</option>
-              <option value="pro"   {{if eq .PlanCode "pro"}}selected{{end}}>حرفه‌ای</option>
-            </select>
-            <button class="p-btn sm" type="submit">ذخیره</button>
-          </form>
-        </td>
-        <td>
-          <form method="post" action="/admin/tenants/{{.ID}}/status" style="display:flex;gap:.3rem;margin:0">
-            <input type="hidden" name="_csrf" value="{{$.CSRF}}">
-            <select class="p-select" name="status" style="padding:.25rem .4rem;font-size:.78rem;width:auto">
-              <option value="active"    {{if eq .Status "active"}}selected{{end}}>فعال</option>
-              <option value="read_only" {{if eq .Status "read_only"}}selected{{end}}>فقط‌خواندنی</option>
-              <option value="suspended" {{if eq .Status "suspended"}}selected{{end}}>مسدود</option>
-            </select>
-            <button class="p-btn sm" type="submit">اعمال</button>
-          </form>
-        </td>
-      </tr>
-      {{end}}
-    </tbody>
-  </table>
+<div class="p-list">
+  {{range $d.Rows}}
+  <article class="p-list-item">
+
+    <div class="p-list-head">
+      <div class="p-list-title">
+        <strong>{{.Name}}</strong>
+        <span class="p-list-sub mono">{{.Slug}}</span>
+      </div>
+      <div class="p-list-badges">
+        <span class="b b-blue">{{planName .PlanCode}}</span>
+        {{if eq .Status "active"}}<span class="b b-green">فعال</span>
+        {{else if eq .Status "read_only"}}<span class="b b-amber">فقط‌خواندنی</span>
+        {{else}}<span class="b b-red">مسدود</span>{{end}}
+      </div>
+    </div>
+
+    <dl class="p-list-meta">
+      <div><dt>مالک</dt><dd>{{.Owner}}</dd></div>
+      <div><dt>موبایل</dt><dd class="mono">{{.Mobile}}</dd></div>
+      <div><dt>آزمون</dt><dd class="p-num">{{fa .Exams}}</dd></div>
+      <div><dt>شرکت‌کننده</dt><dd class="p-num">{{fa .Attempts}}</dd></div>
+      <div><dt>تاریخ ثبت</dt><dd class="mono">{{.CreatedAt}}</dd></div>
+    </dl>
+
+    <div class="p-list-actions">
+      <form method="post" action="/admin/tenants/{{.ID}}/plan" class="p-inline-form">
+        <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+        <label class="p-inline-label" for="plan-{{.ID}}">پلن</label>
+        <select class="p-select" id="plan-{{.ID}}" name="plan">
+          <option value="free"  {{if eq .PlanCode "free"}}selected{{end}}>رایگان</option>
+          <option value="trial" {{if eq .PlanCode "trial"}}selected{{end}}>آزمایشی</option>
+          <option value="basic" {{if eq .PlanCode "basic"}}selected{{end}}>پایه</option>
+          <option value="pro"   {{if eq .PlanCode "pro"}}selected{{end}}>حرفه‌ای</option>
+        </select>
+        <button class="p-btn sm" type="submit">ذخیره</button>
+      </form>
+
+      <form method="post" action="/admin/tenants/{{.ID}}/status" class="p-inline-form">
+        <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+        <label class="p-inline-label" for="status-{{.ID}}">دسترسی</label>
+        <select class="p-select" id="status-{{.ID}}" name="status">
+          <option value="active"    {{if eq .Status "active"}}selected{{end}}>فعال</option>
+          <option value="read_only" {{if eq .Status "read_only"}}selected{{end}}>فقط‌خواندنی</option>
+          <option value="suspended" {{if eq .Status "suspended"}}selected{{end}}>مسدود</option>
+        </select>
+        <button class="p-btn sm" type="submit">اعمال</button>
+      </form>
+    </div>
+  </article>
+  {{end}}
 </div>
 {{else}}
 <div class="p-empty">

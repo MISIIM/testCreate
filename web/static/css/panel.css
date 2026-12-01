@@ -474,6 +474,13 @@ html[data-theme="dark"] .b-blue { color: var(--brand-300); }
   -webkit-overflow-scrolling: touch;
 }
 .p-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+/* ستون اول جا می‌گیرد، ستون آخر جمع‌وجور می‌ماند؛ بقیه به اندازه محتوا
+   می‌مانند تا جدول‌های کم‌ستون با فاصله‌های عجیب کش نیایند. */
+.p-table th:first-child, .p-table td:first-child { width: 26%; min-width: 160px; }
+.p-table th:last-child, .p-table td:last-child { width: 1%; white-space: nowrap; }
+.p-table td { word-break: normal; }
+.p-table th { font-size: 11.5px; letter-spacing: .01em; }
+.p-table td .mono { letter-spacing: .03em; }
 .p-table thead th {
   position: sticky;
   top: 0;
@@ -778,4 +785,85 @@ html[data-theme="dark"] .b-blue { color: var(--brand-300); }
 
 @media (max-width: 560px) {
   .p-share-row { grid-template-columns: minmax(90px, 1fr) minmax(0, 1fr) 40px; gap: 8px; }
+}
+
+/* ---------- فهرست کارتی ---------- */
+.p-list { display: grid; gap: 12px; }
+
+.p-list-item {
+  display: grid;
+  gap: 14px;
+  padding: 16px 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: 0 1px 2px rgba(14, 21, 38, .04);
+}
+.p-list-item:hover { border-color: color-mix(in srgb, var(--brand-500) 28%, var(--border)); }
+html[data-theme="dark"] .p-list-item { box-shadow: none; }
+
+.p-list-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.p-list-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.p-list-title strong { font-size: 15px; font-weight: 600; }
+.p-list-sub {
+  font-size: 11.5px;
+  color: var(--muted);
+  letter-spacing: .04em;
+}
+.p-list-badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+.p-list-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px 18px;
+  margin: 0;
+  padding: 12px 0 0;
+  border-top: 1px dashed var(--border-2);
+}
+.p-list-meta > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.p-list-meta dt { font-size: 11.5px; color: var(--muted); }
+.p-list-meta dd {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.p-list-meta dd.mono {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 12.5px;
+  direction: ltr;
+  letter-spacing: .02em;
+  text-align: end;
+}
+
+.p-list-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-2);
+}
+.p-inline-form { display: flex; align-items: center; gap: 6px; margin: 0; }
+.p-inline-label { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.p-inline-form .p-select {
+  padding: 6px 10px;
+  font-size: 12.5px;
+  width: auto;
+  min-width: 96px;
+  border-radius: var(--r-sm);
+}
+
+@media (max-width: 520px) {
+  .p-list-actions { gap: 8px; }
+  .p-inline-form { flex: 1 1 100%; }
+  .p-inline-form .p-select { flex: 1 1 auto; }
 }
