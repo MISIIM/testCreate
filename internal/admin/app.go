@@ -369,9 +369,17 @@ func (a *App) System(w http.ResponseWriter, r *http.Request) {
 		_ = tx.QueryRowContext(ctx, `SELECT count(*), COALESCE(SUM(size_bytes),0)/1048576 FROM files`).
 			Scan(&d.Counts.Files, &d.Counts.StorageMB)
 
+		// شمارش بر اساس پلن «مؤثر»: تریالی که دوره‌اش تمام شده رایگان حساب می‌شود.
 		rows, e := tx.QueryContext(ctx, `
-			SELECT p.code, p.title, count(t.id)
-			  FROM plans p LEFT JOIN tenants t ON t.plan_id = p.id AND t.deleted_at IS NULL
+			WITH eff AS (
+				SELECT t.id AS tenant_id,
+				       COALESCE(CASE WHEN v.state = 'free' THEN 'free' ELSE v.plan_code END, 'free') AS code
+				  FROM tenants t
+				  LEFT JOIN v_tenant_effective_plan v ON v.tenant_id = t.id
+				 WHERE t.deleted_at IS NULL
+			)
+			SELECT p.code, p.title, count(eff.tenant_id)
+			  FROM plans p LEFT JOIN eff ON eff.code = p.code
 			 GROUP BY p.code, p.title, p.price_toman
 			 ORDER BY p.price_toman`)
 		if e != nil {

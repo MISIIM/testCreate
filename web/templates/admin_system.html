@@ -72,10 +72,13 @@
     {{range .Data.Plans}}
     <div class="p-share-row">
       <span class="p-share-name">{{.Title}} <span class="mono">{{.Code}}</span></span>
-      <span class="p-share-bar"><span class="p-share-fill" style="width:{{.Share}}%"></span></span>
-      <span class="p-share-val p-num">{{fa .Count}}</span>
+      <div class="p-share-bar" role="img" aria-label="{{.Title}}: {{.Share}} درصد">
+        <div class="p-share-fill" style="width:{{.Share}}%"></div>
+      </div>
+      <span class="p-share-val p-num">{{fa .Count}} <small>{{fa .Share}}٪</small></span>
     </div>
     {{end}}
   </div>
+  <p class="p-note">شمارش بر اساس پلن مؤثر است؛ مشتری‌ای که دوره آزمایشی‌اش تمام شده «رایگان» حساب می‌شود.</p>
 </div>
 {{end}}

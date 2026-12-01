@@ -770,6 +770,8 @@ html[data-theme="dark"] .b-blue { color: var(--brand-300); }
   font-weight: 400;
 }
 .p-share-bar {
+  display: block;
+  width: 100%;
   height: 8px;
   border-radius: var(--r-full);
   background: var(--bg-soft);
@@ -777,11 +779,19 @@ html[data-theme="dark"] .b-blue { color: var(--brand-300); }
 }
 .p-share-fill {
   display: block;
-  height: 100%;
+  height: 8px;
+  max-width: 100%;
   border-radius: var(--r-full);
   background: linear-gradient(90deg, var(--brand-500), var(--violet-500));
+  transition: width .45s var(--ease);
 }
-.p-share-val { text-align: end; color: var(--muted); font-variant-numeric: tabular-nums; }
+.p-share-val {
+  text-align: end;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.p-share-val small { font-size: 10.5px; opacity: .7; margin-inline-start: 2px; }
 
 @media (max-width: 560px) {
   .p-share-row { grid-template-columns: minmax(90px, 1fr) minmax(0, 1fr) 40px; gap: 8px; }
@@ -852,18 +862,46 @@ html[data-theme="dark"] .p-list-item { box-shadow: none; }
   padding-top: 12px;
   border-top: 1px solid var(--border-2);
 }
-.p-inline-form { display: flex; align-items: center; gap: 6px; margin: 0; }
-.p-inline-label { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
-.p-inline-form .p-select {
-  padding: 6px 10px;
-  font-size: 12.5px;
+.p-list-actions { align-items: flex-end; }
+
+/* هر فرم: برچسب بالا، سلکت و دکمه هم‌ارتفاع */
+.p-field-sm {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+  min-width: 0;
+}
+.p-field-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.p-field-row { display: flex; align-items: center; gap: 6px; }
+
+.p-select.sm,
+.p-field-row .p-select {
   width: auto;
-  min-width: 96px;
-  border-radius: var(--r-sm);
+  min-width: 104px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 10px;
+  font-size: 13px;
+  border-radius: 9px;
+}
+.p-btn.sm,
+.p-field-row .p-btn {
+  height: 34px;
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  border-radius: 9px;
 }
 
 @media (max-width: 520px) {
-  .p-list-actions { gap: 8px; }
-  .p-inline-form { flex: 1 1 100%; }
-  .p-inline-form .p-select { flex: 1 1 auto; }
+  .p-list-actions { gap: 10px; }
+  .p-field-sm { flex: 1 1 100%; }
+  .p-field-row .p-select { flex: 1 1 auto; }
+  .p-field-row .p-btn { flex: none; }
 }

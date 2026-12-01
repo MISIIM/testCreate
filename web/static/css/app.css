@@ -877,3 +877,70 @@ html[data-theme="dark"] .f-icon { color: var(--brand-300); }
 .p-progress.is-on { opacity: 1; }
 
 img, svg { max-width: 100%; }
+
+/* ==========================================================================
+   حرکت نرم — همه‌ی انیمیشن‌ها کوتاه هستند (۱۸۰–۲۶۰ms) و به تنظیم
+   «کاهش حرکت» سیستم احترام می‌گذارند.
+   ========================================================================== */
+
+/* انتقال بین صفحات (Chrome/Edge 126+). مرورگرهای قدیمی نادیده می‌گیرند. */
+@view-transition { navigation: auto; }
+::view-transition-old(root) { animation: of-fade-out .16s var(--ease) both; }
+::view-transition-new(root) { animation: of-fade-in .18s var(--ease) both; }
+
+@keyframes of-fade-out { to { opacity: 0; } }
+@keyframes of-fade-in  { from { opacity: 0; } }
+
+@keyframes of-page-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes of-card-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* ورود محتوای صفحه */
+.p-main,
+.auth-wrap {
+  animation: of-page-in .22s var(--ease) both;
+}
+
+/* ورود پله‌ای کارت‌ها */
+.p-grid > * { animation: of-card-in .26s var(--ease) both; }
+.p-grid > *:nth-child(2) { animation-delay: .035s; }
+.p-grid > *:nth-child(3) { animation-delay: .07s; }
+.p-grid > *:nth-child(4) { animation-delay: .105s; }
+
+/* ریز-تعامل‌ها */
+.btn,
+.p-btn {
+  transition: background .16s var(--ease), border-color .16s var(--ease),
+              color .16s var(--ease), box-shadow .16s var(--ease),
+              transform .12s var(--ease);
+}
+.btn:active, .p-btn:active { transform: translateY(1px); }
+
+.p-card,
+.p-list-item,
+.p-plan-card {
+  transition: border-color .18s var(--ease), box-shadow .18s var(--ease),
+              transform .18s var(--ease);
+}
+.p-list-item:hover,
+.p-plan-card:hover { transform: translateY(-1px); }
+
+.p-table tbody tr { transition: background .14s var(--ease); }
+.p-select, .p-input, .p-textarea { transition: border-color .16s var(--ease), box-shadow .16s var(--ease); }
+
+/* احترام به «کاهش حرکت» */
+@media (prefers-reduced-motion: reduce) {
+  @view-transition { navigation: none; }
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

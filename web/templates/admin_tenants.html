@@ -32,27 +32,31 @@
     </dl>
 
     <div class="p-list-actions">
-      <form method="post" action="/admin/tenants/{{.ID}}/plan" class="p-inline-form">
+      <form method="post" action="/admin/tenants/{{.ID}}/plan" class="p-field-sm">
         <input type="hidden" name="_csrf" value="{{$.CSRF}}">
-        <label class="p-inline-label" for="plan-{{.ID}}">پلن</label>
-        <select class="p-select" id="plan-{{.ID}}" name="plan">
-          <option value="free"  {{if eq .PlanCode "free"}}selected{{end}}>رایگان</option>
-          <option value="trial" {{if eq .PlanCode "trial"}}selected{{end}}>آزمایشی</option>
-          <option value="basic" {{if eq .PlanCode "basic"}}selected{{end}}>پایه</option>
-          <option value="pro"   {{if eq .PlanCode "pro"}}selected{{end}}>حرفه‌ای</option>
-        </select>
-        <button class="p-btn sm" type="submit">ذخیره</button>
+        <label class="p-field-label" for="plan-{{.ID}}">پلن</label>
+        <div class="p-field-row">
+          <select class="p-select sm" id="plan-{{.ID}}" name="plan">
+            <option value="free"  {{if eq .PlanCode "free"}}selected{{end}}>رایگان</option>
+            <option value="trial" {{if eq .PlanCode "trial"}}selected{{end}}>آزمایشی</option>
+            <option value="basic" {{if eq .PlanCode "basic"}}selected{{end}}>پایه</option>
+            <option value="pro"   {{if eq .PlanCode "pro"}}selected{{end}}>حرفه‌ای</option>
+          </select>
+          <button class="p-btn sm" type="submit">ذخیره</button>
+        </div>
       </form>
 
-      <form method="post" action="/admin/tenants/{{.ID}}/status" class="p-inline-form">
+      <form method="post" action="/admin/tenants/{{.ID}}/status" class="p-field-sm">
         <input type="hidden" name="_csrf" value="{{$.CSRF}}">
-        <label class="p-inline-label" for="status-{{.ID}}">دسترسی</label>
-        <select class="p-select" id="status-{{.ID}}" name="status">
-          <option value="active"    {{if eq .Status "active"}}selected{{end}}>فعال</option>
-          <option value="read_only" {{if eq .Status "read_only"}}selected{{end}}>فقط‌خواندنی</option>
-          <option value="suspended" {{if eq .Status "suspended"}}selected{{end}}>مسدود</option>
-        </select>
-        <button class="p-btn sm" type="submit">اعمال</button>
+        <label class="p-field-label" for="status-{{.ID}}">دسترسی</label>
+        <div class="p-field-row">
+          <select class="p-select sm" id="status-{{.ID}}" name="status">
+            <option value="active"    {{if eq .Status "active"}}selected{{end}}>فعال</option>
+            <option value="read_only" {{if eq .Status "read_only"}}selected{{end}}>فقط‌خواندنی</option>
+            <option value="suspended" {{if eq .Status "suspended"}}selected{{end}}>مسدود</option>
+          </select>
+          <button class="p-btn sm" type="submit">اعمال</button>
+        </div>
       </form>
     </div>
   </article>
