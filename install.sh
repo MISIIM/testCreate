@@ -14,7 +14,8 @@
 #
 # تکرارپذیر است: اجرای دوباره چیزی را خراب نمی‌کند.
 # ---------------------------------------------------------------
-set -euo pipefail
+set -Eeuo pipefail
+trap 'on_error "$LINENO" "$BASH_COMMAND"' ERR
 
 APP="omegaform"
 GITHUB_REPO="${GITHUB_REPO:-MISIIM/testCreate}"
@@ -40,6 +41,14 @@ BIN_SRC=""
 
 C_RESET=$'\033[0m'; C_DIM=$'\033[2m'; C_RED=$'\033[31m'
 C_GRN=$'\033[32m'; C_YEL=$'\033[33m'; C_BLU=$'\033[34m'; C_BLD=$'\033[1m'
+
+on_error() {
+  local code=$?
+  printf "\n%s✗ خطا در خط %s%s\n  دستور: %s\n  کد خروج: %s\n" \
+    "$C_RED" "$1" "$C_RESET" "$2" "$code" >&2
+  printf "  %sاین خروجی را برای پشتیبانی بفرست.%s\n\n" "$C_DIM" "$C_RESET" >&2
+  exit "$code"
+}
 
 step() { printf "\n%s▸ %s%s\n" "${C_BLU}${C_BLD}" "$*" "${C_RESET}"; }
 ok()   { printf "  %s✓%s %s\n" "$C_GRN" "$C_RESET" "$*"; }
@@ -73,7 +82,9 @@ cleanup_broken_repos() {
     rm -f /etc/apt/sources.list.d/caddy-stable.list /usr/share/keyrings/caddy-stable-archive-keyring.gpg
     removed=1
   fi
-  [ "$removed" = "1" ] && ok "مخزن خراب Caddy پاک شد"
+  if [ "$removed" = "1" ]; then
+    ok "مخزن خراب Caddy پاک شد"
+  fi
   return 0
 }
 
@@ -168,7 +179,11 @@ configure_firewall() {
 
   if [ "$DRY_RUN" = "0" ]; then
     if [ -n "${SSH_CONNECTION:-}" ]; then
-      ufw --force enable >/dev/null 2>&1 && ok "فایروال فعال شد" || warn "فعال‌سازی فایروال ناموفق بود"
+      if ufw --force enable >/dev/null 2>&1; then
+        ok "فایروال فعال شد"
+      else
+        warn "فعال‌سازی فایروال ناموفق بود"
+      fi
     else
       warn "نشست SSH شناسایی نشد؛ قوانین اضافه شدند ولی فایروال فعال نشد."
       warn "برای فعال‌سازی دستی: ufw --force enable"
@@ -179,7 +194,9 @@ configure_firewall() {
 
 # بررسی اینکه دامنه به این سرور اشاره می‌کند
 check_dns() {
-  [ -z "$DOMAIN" ] && return 0
+  if [ -z "$DOMAIN" ]; then
+    return 0
+  fi
   step "بررسی DNS دامنه"
 
   local domain_ip server_ip
@@ -218,6 +235,7 @@ ${C_BLD}OmegaForm installer${C_RESET}
   --no-caddy         بدون نصب/تنظیم Caddy
   --doctor           عیب‌یابی و تعمیر خودکار نصب موجود
   --no-firewall      تنظیم فایروال انجام نشود
+  --verbose          نمایش کامل دستورات (برای عیب‌یابی)
   --dry-run          فقط نمایش دستورات، بدون اجرا
   -h, --help         همین پیام
 
@@ -239,6 +257,7 @@ while [ $# -gt 0 ]; do
     --no-caddy) NO_CADDY=1; shift ;;
     --dry-run)  DRY_RUN=1; shift ;;
     --doctor)   DOCTOR=1; shift ;;
+    --verbose)  set -x; shift ;;
     --no-firewall) NO_FIREWALL=1; shift ;;
     -h|--help)  usage; exit 0 ;;
     *) die "گزینه ناشناخته: $1" ;;
@@ -296,11 +315,11 @@ case "${ID:-}" in
   *) die "این نصب‌کننده برای Ubuntu/Debian نوشته شده. برای توزیع دیگر، از روش داکر استفاده کنید." ;;
 esac
 
-check_dns
+check_dns || true
 
 if [ "$DRY_RUN" = "0" ]; then
   export DEBIAN_FRONTEND=noninteractive
-  preflight_apt
+  preflight_apt || true
   run apt-get install -y -qq --no-install-recommends \
     ca-certificates curl tar openssl postgresql postgresql-contrib >/dev/null
   ok "بسته‌ها نصب شدند"
@@ -311,7 +330,7 @@ fi
 # ---------------------------------------------------------------
 # ۲) کاربر و مسیرها
 # ---------------------------------------------------------------
-configure_firewall
+configure_firewall || true
 
 step "ساخت کاربر و مسیرها"
 
@@ -425,6 +444,15 @@ if [ "$DRY_RUN" = "0" ] && [ -f "$ENV_FILE" ]; then
   fi
   if ! grep -q '^AUTO_ROLES=' "$ENV_FILE"; then
     echo "AUTO_ROLES=false" >> "$ENV_FILE"
+  fi
+  # اگر دامنه تغییر کرده، آدرس پایه را هم‌گام کن (وگرنه لینک‌های مطلق غلط می‌شوند)
+  if [ -n "$DOMAIN" ]; then
+    if grep -q '^APP_BASE_URL=' "$ENV_FILE"; then
+      sed -i "s|^APP_BASE_URL=.*|APP_BASE_URL=https://${DOMAIN}|" "$ENV_FILE"
+    else
+      echo "APP_BASE_URL=https://${DOMAIN}" >> "$ENV_FILE"
+    fi
+    ok "آدرس پایه به https://${DOMAIN} به‌روز شد"
   fi
   ok "تنظیمات موجود به‌روز شد (کلید امنیتی دست‌نخورده ماند)"
 else
