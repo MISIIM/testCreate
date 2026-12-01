@@ -39,6 +39,7 @@ DOCTOR=0
 APT_BROKEN=0
 NO_FIREWALL=0
 BIN_SRC=""
+SET_ADMIN_PASSWORD=0
 
 C_RESET=$'\033[0m'; C_DIM=$'\033[2m'; C_RED=$'\033[31m'
 C_GRN=$'\033[32m'; C_YEL=$'\033[33m'; C_BLU=$'\033[34m'; C_BLD=$'\033[1m'
@@ -236,6 +237,7 @@ ${C_BLD}OmegaForm installer${C_RESET}
   --binary <path>    استفاده از باینری آماده
   --no-caddy         بدون نصب/تنظیم Caddy
   --doctor           عیب‌یابی و تعمیر خودکار نصب موجود
+  --set-admin-password  تعیین/تغییر رمز عبور مدیر کل و خروج
   --no-firewall      تنظیم فایروال انجام نشود
   --verbose          نمایش کامل دستورات (برای عیب‌یابی)
   --dry-run          فقط نمایش دستورات، بدون اجرا
@@ -262,10 +264,59 @@ while [ $# -gt 0 ]; do
     --doctor)   DOCTOR=1; shift ;;
     --verbose)  set -x; shift ;;
     --no-firewall) NO_FIREWALL=1; shift ;;
+    --set-admin-password) SET_ADMIN_PASSWORD=1; shift ;;
     -h|--help)  usage; exit 0 ;;
     *) die "گزینه ناشناخته: $1" ;;
   esac
 done
+
+# ---------------------------------------------------------------
+#  حالت ویژه: تعیین رمز عبور مدیر کل
+# ---------------------------------------------------------------
+if [ "$SET_ADMIN_PASSWORD" = "1" ]; then
+  [ "$(id -u)" = "0" ] || die "این اسکریپت باید با sudo اجرا شود."
+  [ -x "$DIRECTORY/$APP" ] || die "برنامه نصب نشده است؛ ابتدا نصب را اجرا کن."
+  [ -f "$CONFIG_DIR/env" ] || die "فایل تنظیمات پیدا نشد: $CONFIG_DIR/env"
+
+  ENV_PHONE="$(grep -m1 '^SUPER_ADMIN_PHONE=' "$CONFIG_DIR/env" 2>/dev/null | cut -d= -f2- || true)"
+  PHONE="${ADMIN_PHONE:-$ENV_PHONE}"
+
+  printf '\n%s  تعیین رمز مدیر کل%s\n\n' "$C_BLD" "$C_RESET"
+  read -r -p "  شماره موبایل مدیر کل [${PHONE}]: " _in || true
+  if [ -n "${_in:-}" ]; then PHONE="$_in"; fi
+  if [ -z "$PHONE" ]; then die "شماره را وارد کن."; fi
+
+  read -r -s -p "  رمز جدید (حداقل ۸ کاراکتر): " PW || true
+  echo
+  read -r -s -p "  تکرار رمز: " PW2 || true
+  echo
+  if [ "${PW:-}" != "${PW2:-}" ]; then
+    die "دو رمز یکسان نیستند."
+  fi
+  if [ "${#PW}" -lt 8 ]; then
+    die "رمز باید حداقل ۸ کاراکتر باشد."
+  fi
+
+  # شماره در فایل تنظیمات ثبت می‌شود تا با ورود همان شماره پنل مدیر باز شود.
+  if grep -q '^SUPER_ADMIN_PHONE=' "$CONFIG_DIR/env"; then
+    sed -i "s|^SUPER_ADMIN_PHONE=.*|SUPER_ADMIN_PHONE=${PHONE}|" "$CONFIG_DIR/env"
+  else
+    echo "SUPER_ADMIN_PHONE=${PHONE}" >> "$CONFIG_DIR/env"
+  fi
+
+  (
+    set -a
+    # shellcheck disable=SC1090
+    . "$CONFIG_DIR/env"
+    set +a
+    printf '%s' "$PW" | "$DIRECTORY/$APP" -set-password "$PHONE"
+  )
+
+  systemctl restart "$APP" 2>/dev/null || true
+  printf '\n%s  ✓ آماده است%s\n  ورود: https://<دامنه>/login با شماره %s\n\n' \
+    "$C_GRN" "$C_RESET" "$PHONE"
+  exit 0
+fi
 
 # ---------------------------------------------------------------
 # ۰) پیش‌نیازها

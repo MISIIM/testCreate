@@ -5,7 +5,9 @@
 package main
 
 import (
+	"bufio"
 	"context"
+	"database/sql"
 	"errors"
 	"flag"
 	"fmt"
@@ -33,6 +35,7 @@ var version = "0.1.0-dev"
 func main() {
 	showVersion := flag.Bool("version", false, "نمایش نسخه")
 	migrateOnly := flag.Bool("migrate", false, "فقط اجرای مهاجرت‌ها و خروج")
+	setPw := flag.String("set-password", "", "تعیین رمز عبور برای این شماره موبایل و خروج")
 	flag.Parse()
 
 	if *showVersion {
@@ -41,10 +44,109 @@ func main() {
 	}
 
 	log := newLogger()
+
+	if *setPw != "" {
+		if err := setPassword(log, *setPw); err != nil {
+			log.Error("تعیین رمز ناموفق", "err", err)
+			fmt.Fprintln(os.Stderr, "خطا:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(log, *migrateOnly); err != nil {
 		log.Error("شروع ناموفق", "err", err)
 		os.Exit(1)
 	}
+}
+
+// setPassword رمز عبور یک شماره را تعیین می‌کند. اگر حساب نباشد، به‌عنوان
+// مدیر کل ساخته می‌شود. این تنها راه بازیابی رمز مدیر از روی سرور است، چون
+// بازیابی از طریق پیامک به سرویس پیامک نیاز دارد.
+//
+// رمز از متغیر محیطی OMEGAFORM_NEW_PASSWORD یا از stdin خوانده می‌شود تا در
+// فهرست پردازه‌ها (ps) و تاریخچه شل دیده نشود.
+func setPassword(log *slog.Logger, mobileRaw string) error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	mobile := auth.NormalizeMobile(mobileRaw)
+	if !auth.ValidMobile(mobile) {
+		return fmt.Errorf("شماره موبایل معتبر نیست: %q", mobileRaw)
+	}
+
+	pw := os.Getenv("OMEGAFORM_NEW_PASSWORD")
+	if pw == "" {
+		fmt.Fprint(os.Stderr, "رمز جدید: ")
+		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		if err != nil && line == "" {
+			return fmt.Errorf("خواندن رمز: %w", err)
+		}
+		pw = strings.TrimRight(line, "\r\n")
+	}
+	if msg := auth.ValidatePassword(pw); msg != "" {
+		return errors.New(msg)
+	}
+
+	database, err := db.Open(cfg.DatabaseURL, cfg.DBMaxOpen, cfg.DBMaxIdle, cfg.DBSetRole)
+	if err != nil {
+		return err
+	}
+	defer database.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	if err := database.Migrate(ctx, log); err != nil {
+		return err
+	}
+
+	hash, err := auth.HashPassword(pw)
+	if err != nil {
+		return err
+	}
+
+	var uid int64
+	err = database.InPlainTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx,
+			`SELECT id FROM users WHERE mobile = $1 AND deleted_at IS NULL`, mobile).Scan(&uid)
+	})
+	created := false
+	if errors.Is(err, sql.ErrNoRows) {
+		err = database.InPlainTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, `
+				INSERT INTO users (full_name, mobile, mobile_verified_at, role, password_hash)
+				VALUES ('مدیر کل', $1, now(), 'super_admin', $2)
+				RETURNING id`, mobile, hash).Scan(&uid)
+		})
+		if err != nil {
+			return fmt.Errorf("ساخت حساب مدیر: %w", err)
+		}
+		created = true
+	} else if err != nil {
+		return err
+	}
+
+	if !created {
+		err = database.InPlainTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+			_, e := tx.ExecContext(ctx, `
+				UPDATE users SET password_hash = $2, role = 'super_admin',
+				       mobile_verified_at = COALESCE(mobile_verified_at, now()),
+				       is_active = true, locked_until = NULL, failed_logins = 0
+				 WHERE id = $1`, uid, hash)
+			return e
+		})
+		if err != nil {
+			return err
+		}
+	}
+
+	fmt.Printf("✓ رمز عبور برای %s تعیین شد (user_id=%d، نقش: مدیر کل)\n", mobile, uid)
+	if cfg.SuperAdminPhone != "" && cfg.SuperAdminPhone != mobile {
+		fmt.Printf("  توجه: شماره مدیر کل در تنظیمات %s است؛ برای دسترسی به /admin یا همان شماره را وارد کن\n"+
+			"        یا SUPER_ADMIN_PHONE را در /etc/omegaform/env اصلاح کن.\n", cfg.SuperAdminPhone)
+	}
+	fmt.Println("  ورود: /login  →  شماره و رمزی که تعیین کردی")
+	return nil
 }
 
 func newLogger() *slog.Logger {
