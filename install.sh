@@ -276,7 +276,14 @@ if [ -z "$DOMAIN" ] && [ "$DOCTOR" = "1" ] && [ -f "$CONFIG_DIR/env" ]; then
   _host="$(grep -m1 '^APP_BASE_URL=' "$CONFIG_DIR/env" 2>/dev/null | cut -d= -f2- | sed 's|https\?://||; s|/.*||; s|:.*||')"
   case "$_host" in
     ""|localhost|127.*) : ;;
-    *) DOMAIN="$_host" ;;
+    *)
+      if getent ahostsv4 "$_host" >/dev/null 2>&1; then
+        DOMAIN="$_host"
+      else
+        warn "دامنه ثبت‌شده در تنظیمات («${_host}») به هیچ IP‌ای اشاره نمی‌کند."
+        warn "با --domain دامنه واقعی را مشخص کن."
+      fi
+      ;;
   esac
 fi
 
@@ -396,7 +403,18 @@ elif [ -z "$SOURCE_DIR" ] && [ -f "$(dirname "$0")/go.mod" ]; then
   SOURCE_DIR="$(cd "$(dirname "$0")" && pwd)"
 fi
 
-if [ ! -x "$DIRECTORY/$APP" ]; then
+# اگر سورس موجود است ولی باینری نصب‌شده از کامیت قدیمی است، بازسازی کن.
+REBUILD=0
+if [ -x "$DIRECTORY/$APP" ] && [ -n "$SOURCE_DIR" ] && [ -d "$SOURCE_DIR/.git" ]; then
+  HEAD_VER="$(git -C "$SOURCE_DIR" describe --tags --always 2>/dev/null || echo dev)"
+  BIN_VER="$("$DIRECTORY/$APP" -version 2>/dev/null | awk '{print $2}' || echo none)"
+  if [ "$HEAD_VER" != "$BIN_VER" ]; then
+    REBUILD=1
+    warn "باینری نصب‌شده (${BIN_VER:-؟}) با سورس (${HEAD_VER}) فرق دارد؛ بازسازی می‌شود"
+  fi
+fi
+
+if [ ! -x "$DIRECTORY/$APP" ] || [ "$REBUILD" = "1" ]; then
   if [ -z "$SOURCE_DIR" ]; then
     warn "سورس پیدا نشد؛ تلاش برای دانلود از ریلیز گیت‌هاب"
     ARCH="$(uname -m)"; case "$ARCH" in x86_64) ARCH=amd64 ;; aarch64) ARCH=arm64 ;; esac
