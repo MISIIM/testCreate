@@ -69,7 +69,7 @@
           <div class="p-field-row">
             <select class="p-select sm" id="ws-switch" name="tenant">
               {{range .}}
-              <option value="{{.TenantID}}" {{if eq .TenantID $.User.TenantID}}selected{{end}}>{{.Name}}{{if eq .Kind "organization"}} (سازمان){{end}}</option>
+              <option value="{{.TenantID}}" {{if eq .TenantID $.User.TenantID}}selected{{end}}>{{.Name}}</option>
               {{end}}
             </select>
             <button class="p-btn sm" type="submit">برو</button>

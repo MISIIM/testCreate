@@ -17,8 +17,7 @@
       </div>
       <div class="p-list-badges">
         <span class="b b-blue">{{planName .PlanCode}}</span>
-        {{if eq .Kind "organization"}}<span class="b b-violet">سازمانی</span>
-        {{else}}<span class="b b-gray">شخصی</span>{{end}}
+
         {{if eq .Status "active"}}<span class="b b-green">فعال</span>
         {{else if eq .Status "read_only"}}<span class="b b-amber">فقط‌خواندنی</span>
         {{else}}<span class="b b-red">مسدود</span>{{end}}
@@ -45,6 +44,17 @@
             <option value="basic" {{if eq .PlanCode "basic"}}selected{{end}}>پایه</option>
             <option value="pro"   {{if eq .PlanCode "pro"}}selected{{end}}>حرفه‌ای</option>
           </select>
+          <button class="p-btn sm" type="submit">ذخیره</button>
+        </div>
+      </form>
+
+      <form method="post" action="/admin/tenants/{{.ID}}/seats" class="p-field-sm">
+        <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+        <label class="p-field-label" for="seats-{{.ID}}">صندلی اضافه</label>
+        <div class="p-field-row">
+          <input class="p-input sm p-seats-input" id="seats-{{.ID}}" name="extra_seats"
+                 type="number" min="0" max="500" step="1" value="{{.Extra}}"
+                 aria-label="صندلی اضافهٔ {{.Name}}">
           <button class="p-btn sm" type="submit">ذخیره</button>
         </div>
       </form>

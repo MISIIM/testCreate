@@ -19,20 +19,51 @@
               placeholder="قوانین آزمون، منابع مجاز، شماره پشتیبانی...">{{$f.description}}</textarea>
   </div>
 
-  <div class="p-row">
-    <div class="p-field">
-      <label for="starts_at">زمان شروع</label>
-      <input class="p-input" id="starts_at" name="starts_at" type="datetime-local"
-             required value="{{$f.starts_at}}">
-      <span class="p-hint">به وقت تهران</span>
+  <fieldset class="p-dt-group">
+    <legend class="p-dt-legend">بازهٔ اجرای آزمون</legend>
+
+    <div class="p-dt-field">
+      <label class="p-dt-label" for="starts_date">شروع — تاریخ (شمسی)</label>
+      <div class="p-dt-row">
+        <input class="p-input p-dt-date" id="starts_date" name="starts_date" data-jdate
+               required inputmode="numeric" maxlength="10" placeholder="۱۴۰۴/۰۹/۱۲"
+               value="{{$f.starts_date}}">
+        <button type="button" class="p-dt-btn" data-pick="starts_date" aria-label="انتخاب تاریخ شروع از تقویم">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+        </button>
+        <label class="p-sr" for="starts_time">ساعت شروع</label>
+        <input class="p-input p-dt-time" id="starts_time" name="starts_time" data-jtime
+               required inputmode="numeric" maxlength="5" placeholder="۰۹:۳۰"
+               value="{{$f.starts_time}}">
+        <button type="button" class="p-dt-btn" data-pick="starts_time" aria-label="انتخاب ساعت شروع">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3.2 2"/></svg>
+        </button>
+      </div>
     </div>
-    <div class="p-field">
-      <label for="ends_at">زمان پایان</label>
-      <input class="p-input" id="ends_at" name="ends_at" type="datetime-local"
-             required value="{{$f.ends_at}}">
-      <span class="p-hint">پس از این زمان ورود بسته می‌شود</span>
+
+    <div class="p-dt-field">
+      <label class="p-dt-label" for="ends_date">پایان — تاریخ (شمسی)</label>
+      <div class="p-dt-row">
+        <input class="p-input p-dt-date" id="ends_date" name="ends_date" data-jdate
+               required inputmode="numeric" maxlength="10" placeholder="۱۴۰۴/۰۹/۱۳"
+               value="{{$f.ends_date}}">
+        <button type="button" class="p-dt-btn" data-pick="ends_date" aria-label="انتخاب تاریخ پایان از تقویم">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+        </button>
+        <label class="p-sr" for="ends_time">ساعت پایان</label>
+        <input class="p-input p-dt-time" id="ends_time" name="ends_time" data-jtime
+               required inputmode="numeric" maxlength="5" placeholder="۱۲:۰۰"
+               value="{{$f.ends_time}}">
+        <button type="button" class="p-dt-btn" data-pick="ends_time" aria-label="انتخاب ساعت پایان">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3.2 2"/></svg>
+        </button>
+      </div>
     </div>
-  </div>
+
+    <p class="p-hint p-dt-hint">
+      تاریخ را می‌توانی تایپ کنی یا از تقویم انتخاب کنی؛ ساعت را تایپ کن یا از لیست بردار. همه به وقت تهران است.
+    </p>
+  </fieldset>
 
   <div class="p-row">
     <div class="p-field">
@@ -76,4 +107,6 @@
     <a class="p-btn ghost" href="/app/exams">انصراف</a>
   </div>
 </form>
+
+<script src="{{asset "/static/js/datepicker.js"}}" defer></script>
 {{end}}

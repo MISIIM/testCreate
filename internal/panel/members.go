@@ -44,8 +44,6 @@ type inviteRow struct {
 type membersData struct {
 	Members   []memberRow
 	Invites   []inviteRow
-	Kind      string
-	KindText  string
 	Max       int
 	Used      int
 	RoleText  string
@@ -77,8 +75,6 @@ func (a *App) Members(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := membersData{
-		Kind:      u.TenantKind,
-		KindText:  kindText(u.TenantKind),
 		Max:       u.MaxMembers,
 		Used:      u.UsedMembers,
 		RoleText:  roleText(u.WorkspaceRole),
@@ -142,13 +138,6 @@ func (a *App) Members(w http.ResponseWriter, r *http.Request) {
 	}
 	a.render(w, r, "panel", "members", "اعضای فضای کاری — OmegaForm",
 		"مدیریت دسترسی افراد و دعوت اعضای جدید.", d)
-}
-
-func kindText(kind string) string {
-	if kind == "organization" {
-		return "سازمانی"
-	}
-	return "شخصی"
 }
 
 // seatsLeft تعداد صندلی آزاد را برمی‌گرداند (فقط اعضای فعال شمرده می‌شوند).
@@ -360,37 +349,6 @@ func (a *App) RevokeInvite(w http.ResponseWriter, r *http.Request) {
 		return e
 	})
 	http.Redirect(w, r, "/app/members?ok=revoked", http.StatusSeeOther)
-}
-
-// Organize فضای کاری شخصی را به سازمانی تبدیل می‌کند.
-func (a *App) Organize(w http.ResponseWriter, r *http.Request) {
-	u := a.need(w, r)
-	if u == nil {
-		return
-	}
-	if u.WorkspaceRole != "owner" {
-		http.Redirect(w, r, "/app/members?err=role", http.StatusSeeOther)
-		return
-	}
-	name := strings.TrimSpace(r.FormValue("name"))
-	if name == "" {
-		name = u.TenantName
-	}
-	if len(name) > 80 {
-		name = name[:80]
-	}
-	err := a.DB.InScope(r.Context(), db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
-		_, e := tx.ExecContext(ctx,
-			`UPDATE tenants SET kind = 'organization', name = $2, updated_at = now() WHERE id = $1`,
-			u.TenantID, name)
-		return e
-	})
-	if err != nil {
-		a.Log.Error("تبدیل به سازمان ناموفق", "err", err)
-		http.Redirect(w, r, "/app/members?err=organize", http.StatusSeeOther)
-		return
-	}
-	http.Redirect(w, r, "/app/members?ok=organized", http.StatusSeeOther)
 }
 
 // SwitchWorkspace تغییر فضای کاری فعال.

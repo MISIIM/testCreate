@@ -510,7 +510,6 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	mux.Handle("POST /app/members/{id}/remove", user(http.HandlerFunc(pnl.RemoveMember)))
 	mux.Handle("POST /app/members/invites/{id}/revoke", user(http.HandlerFunc(pnl.RevokeInvite)))
 	mux.Handle("POST /app/workspace", user(http.HandlerFunc(pnl.SwitchWorkspace)))
-	mux.Handle("POST /app/workspace/organize", user(http.HandlerFunc(pnl.Organize)))
 	mux.Handle("GET /join/{token}", http.HandlerFunc(pnl.Join))
 
 	// --- پنل مدیر ---
@@ -523,6 +522,7 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	mux.Handle("GET /admin/tenants", super(http.HandlerFunc(adm.Tenants)))
 	mux.Handle("POST /admin/tenants/{id}/plan", super(http.HandlerFunc(adm.SetPlan)))
 	mux.Handle("POST /admin/tenants/{id}/status", super(http.HandlerFunc(adm.SetStatus)))
+	mux.Handle("POST /admin/tenants/{id}/seats", super(http.HandlerFunc(adm.SetSeats)))
 
 	// --- موتور آزمون (شرکت‌کننده، بدون ورود) ---
 	eng := &engine.App{DB: database, Log: log, R: r, Secret: cfg.Secret, BaseURL: cfg.BaseURL}

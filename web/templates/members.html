@@ -8,7 +8,6 @@
   {{if eq $d.OK "role"}}نقش عضو به‌روزرسانی شد.{{end}}
   {{if eq $d.OK "removed"}}عضو حذف شد.{{end}}
   {{if eq $d.OK "revoked"}}دعوت لغو شد.{{end}}
-  {{if eq $d.OK "organized"}}فضای کاری به سازمانی تبدیل شد.{{end}}
 </div>
 {{end}}
 {{if $d.Err}}
@@ -20,34 +19,36 @@
   {{if eq $d.Err "owner"}}مالک فضای کاری قابل حذف یا تغییر نقش نیست.{{end}}
   {{if eq $d.Err "input"}}ورودی نامعتبر است؛ رمز باید حداقل ۸ نویسه باشد.{{end}}
   {{if eq $d.Err "invite"}}ساخت دعوت ناموفق بود.{{end}}
-  {{if eq $d.Err "organize"}}تبدیل به سازمان ناموفق بود.{{end}}
 </div>
 {{end}}
 
 <div class="p-card p-model">
   <div class="p-card-head">
-    <h2>مدل دسترسی</h2>
-    <span class="b b-gray">شخصی یا سازمانی</span>
+    <h2>دسترسی اعضا</h2>
+    <span class="b b-gray">با نقش</span>
   </div>
   <div class="p-model-grid">
-    <div class="p-model-item {{if eq $d.Kind "personal"}}is-on{{end}}">
-      <h3>دسترسی شخصی</h3>
-      <p>یک نفر پلن می‌خرد و فقط خودش از آن استفاده می‌کند. یک صندلی، یک کاربر.</p>
+    <div class="p-model-item">
+      <h3>مالک</h3>
+      <p>همه‌کاره: صورت‌حساب، اعضا و آزمون‌ها.</p>
     </div>
-    <div class="p-model-item {{if eq $d.Kind "organization"}}is-on{{end}}">
-      <h3>دسترسی سازمانی</h3>
-      <p>سازمان پلن را می‌خرد و صندلی‌ها را بین اعضایش پخش می‌کند؛ هر عضو با نقش خودش وارد همان فضا می‌شود.</p>
+    <div class="p-model-item">
+      <h3>مدیر</h3>
+      <p>اعضا و آزمون‌ها؛ بدون دسترسی به صورت‌حساب.</p>
+    </div>
+    <div class="p-model-item">
+      <h3>مجری</h3>
+      <p>ساخت و اجرای آزمون؛ بدون مدیریت اعضا.</p>
+    </div>
+    <div class="p-model-item">
+      <h3>بیننده</h3>
+      <p>فقط دیدن نتایج و کارنامه‌ها.</p>
     </div>
   </div>
   <p class="p-note">
-    نقش‌ها: <strong>مالک</strong> همه‌کاره (صورت‌حساب، اعضا، آزمون) ·
-    <strong>مدیر</strong> اعضا و آزمون‌ها، بدون صورت‌حساب ·
-    <strong>مجری</strong> ساخت و اجرای آزمون، بدون دسترسی به اعضا ·
-    <strong>بیننده</strong> فقط دیدن نتایج.
+    هر نفر با شمارهٔ موبایل خودش وارد می‌شود و همان لحظه فقط کارهای نقشش را می‌بیند.
+    تعداد اعضای فعال از سقف پلن بیشتر نمی‌شود.
   </p>
-  {{if eq $d.Kind "personal"}}
-  <p class="p-note">این فضا الآن شخصی است؛ اگر می‌خواهی صندلی به چند نفر بدهی، از کارت «فضای کاری» آن را سازمانی کن.</p>
-  {{end}}
 </div>
 
 <div class="p-grid cols-2">
@@ -56,7 +57,7 @@
   <div class="p-card">
     <div class="p-card-head">
       <h2>فضای کاری</h2>
-      <span class="b {{if eq $d.Kind "organization"}}b-green{{else}}b-gray{{end}}">{{$d.KindText}}</span>
+      <span class="b b-gray">فعال</span>
     </div>
     <dl class="p-kv">
       <div><dt>نقش شما</dt><dd>{{$d.RoleText}}</dd></div>
@@ -70,16 +71,7 @@
       دعوت را پذیرفته‌اند شمرده می‌شوند.
     </p>
 
-    {{if and (eq $d.Kind "personal") $d.IsOwner}}
-    <form method="post" action="/app/workspace/organize" class="p-field-sm" style="margin-top:14px">
-      <input type="hidden" name="_csrf" value="{{.CSRF}}">
-      <label class="p-field-label" for="org-name">نام سازمان (برای فضای سازمانی)</label>
-      <div class="p-field-row">
-        <input class="p-input sm" id="org-name" name="name" placeholder="مثلاً آموزشگاه آفتاب" maxlength="80">
-        <button class="p-btn sm primary" type="submit">تبدیل به سازمان</button>
-      </div>
-    </form>
-    {{end}}
+
   </div>
 
   {{/* ---------- دعوت با لینک ---------- */}}

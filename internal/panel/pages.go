@@ -15,6 +15,7 @@ import (
 
 	"github.com/misiim/omegaform/internal/auth"
 	"github.com/misiim/omegaform/internal/db"
+	"github.com/misiim/omegaform/internal/jalali"
 )
 
 const tehranZone = "Asia/Tehran"
@@ -35,9 +36,58 @@ func parseLocal(s string) (time.Time, error) {
 	return t.UTC(), nil
 }
 
-func fmtLocal(t time.Time) string { return t.In(tehran()).Format("2006-01-02 15:04") }
+// fmtLocal نمایش تاریخ و ساعت برای کاربر، به شمسی و وقت تهران.
+func fmtLocal(t time.Time) string {
+	lt := t.In(tehran())
+	if lt.IsZero() {
+		return "—"
+	}
+	y, m, d := jalali.FromGregorian(lt)
+	return jalali.Format(y, m, d) + " · " + jalali.Clock(lt.Hour(), lt.Minute())
+}
 
 func fmtLocalInput(t time.Time) string { return t.In(tehran()).Format("2006-01-02T15:04") }
+
+// fmtJalaliDate تاریخ شمسی برای مقدار پیش‌فرض فیلد متنی (۱۴۰۴/۰۹/۱۲).
+func fmtJalaliDate(t time.Time) string {
+	y, m, d := jalali.FromGregorian(t.In(tehran()))
+	return jalali.Format(y, m, d)
+}
+
+// fmtJalaliClock ساعت را با ارقام فارسی برمی‌گرداند (۰۹:۳۰).
+func fmtJalaliClock(t time.Time) string {
+	lt := t.In(tehran())
+	return jalali.Clock(lt.Hour(), lt.Minute())
+}
+
+// parseWhen تاریخ شمسی + ساعت را به زمان UTC تبدیل می‌کند. اگر فیلدهای تازه خالی
+// باشند، مقدار قدیمی datetime-local خوانده می‌شود تا لینک‌های قبلی نشکنند.
+func parseWhen(dateStr, clockStr, legacy string) (time.Time, error) {
+	dateStr = strings.TrimSpace(dateStr)
+	clockStr = strings.TrimSpace(clockStr)
+	if dateStr == "" && clockStr == "" && legacy != "" {
+		return parseLocal(legacy)
+	}
+	if dateStr == "" {
+		return time.Time{}, jalali.ErrInvalid
+	}
+	jy, jm, jd, err := jalali.Parse(dateStr)
+	if err != nil {
+		return time.Time{}, err
+	}
+	h, mi := 0, 0
+	if clockStr != "" {
+		h, mi, err = jalali.ParseClock(clockStr)
+		if err != nil {
+			return time.Time{}, err
+		}
+	}
+	g, err := jalali.ToGregorian(jy, jm, jd)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return time.Date(g.Year(), g.Month(), g.Day(), h, mi, 0, 0, tehran()).UTC(), nil
+}
 
 // ---------------------------------------------------------------------
 //  میزکار
@@ -183,12 +233,16 @@ func (a *App) NewExamForm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
+	startAt := now.Add(24 * time.Hour)
+	endAt := now.Add(48 * time.Hour)
 	a.render(w, r, "panel", "exam_new", "آزمون جدید — OmegaForm",
 		"ساخت آزمون آنلاین جدید.", newExamData{
 			Limits: lim,
 			Defaults: map[string]string{
-				"starts_at": fmtLocalInput(now.Add(24 * time.Hour)),
-				"ends_at":   fmtLocalInput(now.Add(48 * time.Hour)),
+				"starts_date": fmtJalaliDate(startAt),
+				"starts_time": fmtJalaliClock(startAt),
+				"ends_date":   fmtJalaliDate(endAt),
+				"ends_time":   fmtJalaliClock(endAt),
 			},
 		})
 }
@@ -213,15 +267,24 @@ func (a *App) CreateExam(w http.ResponseWriter, r *http.Request) {
 	desc := strings.TrimSpace(r.FormValue("description"))
 	duration, _ := strconv.Atoi(r.FormValue("duration_minutes"))
 	negStr := strings.TrimSpace(r.FormValue("negative_ratio"))
-	startsRaw := r.FormValue("starts_at")
-	endsRaw := r.FormValue("ends_at")
+	// زمان شروع/پایان: تاریخ شمسی + ساعت، یا مقدار قدیمی starts_at
+	startsDate := r.FormValue("starts_date")
+	startsTime := r.FormValue("starts_time")
+	endsDate := r.FormValue("ends_date")
+	endsTime := r.FormValue("ends_time")
+	startsLegacy := r.FormValue("starts_at")
+	endsLegacy := r.FormValue("ends_at")
 
 	fail := func(msg string) {
 		a.render(w, r, "panel", "exam_new", "آزمون جدید — OmegaForm", "", newExamData{
 			Limits: lim, Error: msg,
-			Defaults: map[string]string{"starts_at": startsRaw, "ends_at": endsRaw,
-				"title": title, "description": desc, "duration_minutes": r.FormValue("duration_minutes"),
-				"negative_ratio": negStr},
+			Defaults: map[string]string{
+				"starts_date": startsDate, "starts_time": startsTime,
+				"ends_date": endsDate, "ends_time": endsTime,
+				"title": title, "description": desc,
+				"duration_minutes": r.FormValue("duration_minutes"),
+				"negative_ratio":   negStr,
+			},
 		})
 	}
 
@@ -233,14 +296,14 @@ func (a *App) CreateExam(w http.ResponseWriter, r *http.Request) {
 		fail("مدت آزمون باید بین ۱ تا ۶۰۰ دقیقه باشد.")
 		return
 	}
-	starts, err := parseLocal(startsRaw)
+	starts, err := parseWhen(startsDate, startsTime, startsLegacy)
 	if err != nil {
-		fail("زمان شروع معتبر نیست.")
+		fail("تاریخ/ساعت شروع معتبر نیست (نمونه: ۱۴۰۴/۰۹/۱۲ و ۰۹:۳۰).")
 		return
 	}
-	ends, err := parseLocal(endsRaw)
+	ends, err := parseWhen(endsDate, endsTime, endsLegacy)
 	if err != nil {
-		fail("زمان پایان معتبر نیست.")
+		fail("تاریخ/ساعت پایان معتبر نیست (نمونه: ۱۴۰۴/۰۹/۱۲ و ۰۹:۳۰).")
 		return
 	}
 	if !ends.After(starts) {

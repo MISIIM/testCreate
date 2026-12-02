@@ -76,9 +76,9 @@ type TenantRow struct {
 	Status    string
 	Exams     int
 	Attempts  int
-	Kind      string
 	Members   int
 	Seats     int
+	Extra     int
 	CreatedAt string
 }
 
@@ -143,9 +143,9 @@ func queryTenants(ctx context.Context, tx *sql.Tx, limit int) []TenantRow {
 		       COALESCE(p.code,'—'), COALESCE(v.state,'—'), t.status,
 		       (SELECT count(*) FROM exams e WHERE e.tenant_id=t.id AND e.deleted_at IS NULL),
 		       (SELECT count(*) FROM attempts a WHERE a.tenant_id=t.id AND a.deleted_at IS NULL),
-		       t.kind,
 		       (SELECT count(*) FROM tenant_members m WHERE m.tenant_id=t.id),
 		       COALESCE(p.max_members, 1) + COALESCE(t.extra_seats, 0),
+		       COALESCE(t.extra_seats, 0),
 		       to_char(t.created_at, 'YYYY-MM-DD')
 		  FROM tenants t
 		  LEFT JOIN users u ON u.id = t.owner_user_id
@@ -162,7 +162,7 @@ func queryTenants(ctx context.Context, tx *sql.Tx, limit int) []TenantRow {
 	for rows.Next() {
 		var t TenantRow
 		if err := rows.Scan(&t.ID, &t.Name, &t.Slug, &t.Owner, &t.Mobile, &t.PlanCode,
-			&t.State, &t.Status, &t.Exams, &t.Attempts, &t.Kind, &t.Members, &t.Seats,
+			&t.State, &t.Status, &t.Exams, &t.Attempts, &t.Members, &t.Seats, &t.Extra,
 			&t.CreatedAt); err != nil {
 			return out
 		}
@@ -210,6 +210,39 @@ func (a *App) SetPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/admin/tenants?ok=plan", http.StatusSeeOther)
+}
+
+// SetSeats صندلی‌های اضافهٔ مشتری را تنظیم می‌کند (بالاتر از سقف پلن).
+func (a *App) SetSeats(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		http.Error(w, "شناسه نامعتبر", 400)
+		return
+	}
+	n, _ := strconv.Atoi(strings.TrimSpace(r.FormValue("extra_seats")))
+	if n < 0 {
+		n = 0
+	}
+	if n > 500 {
+		n = 500
+	}
+	err = a.DB.InAdminTx(r.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		if _, e := tx.ExecContext(ctx,
+			`UPDATE tenants SET extra_seats = $2, updated_at = now() WHERE id = $1`, id, n); e != nil {
+			return e
+		}
+		_, e := tx.ExecContext(ctx, `
+			INSERT INTO audit_log (actor_id, actor_role, tenant_id, action, entity, entity_id, after)
+			VALUES ($1,'super_admin',$2,'seats.change','tenant',$2, jsonb_build_object('extra_seats',$3::int))`,
+			auth.From(r.Context()).ID, id, n)
+		return e
+	})
+	if err != nil {
+		a.Log.Error("تغییر صندلی ناموفق", "err", err)
+		http.Error(w, "تغییر صندلی ناموفق: "+err.Error(), 400)
+		return
+	}
+	http.Redirect(w, r, "/admin/tenants?ok=seats", http.StatusSeeOther)
 }
 
 // SetStatus وضعیت مشتری را تغییر می‌دهد (فعال/فقط‌خواندنی/مسدود).
