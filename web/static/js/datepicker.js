@@ -1,6 +1,7 @@
 /* ==========================================================================
-   OmegaForm — انتخابگر تاریخ شمسی و ساعت
-   بدون کتابخانه؛ روی هر input با data-jdate یا data-jtime کار می‌کند.
+   OmegaForm — انتخابگر تاریخ شمسی و ساعت (درون‌صفحه‌ای)
+   روی هر input با data-jdate یا data-jtime کار می‌کند. پنل زیر همان فیلد و
+   داخل جریان صفحه باز می‌شود تا با اسکرول جابه‌جا نشود.
    ========================================================================== */
 (function () {
   "use strict";
@@ -84,7 +85,7 @@
   function weekdayJ(jy, jm, jd) {
     var g = jToG(jy, jm, jd);
     var w = new Date(g.gy, g.gm - 1, g.gd).getDay(); // 0=Sunday
-    return (w + 1) % 7; // شنبه=0
+    return (w + 1) % 7;
   }
   function parseDate(v) {
     v = en(v).trim().replace(/[-.]/g, "/");
@@ -101,42 +102,51 @@
     return fa(o.jy) + "/" + fa(String(o.jm).padStart(2, "0")) + "/" + fa(String(o.jd).padStart(2, "0"));
   }
 
-  /* --- ساخت پنل --- */
-  var open = null;
+  var CHEV = {
+    next: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+    prev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>',
+    nextYear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 5l-7 7 7 7"/><path d="M11 5l-7 7 7 7"/></svg>',
+    prevYear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5l7 7-7 7"/><path d="M13 5l7 7-7 7"/></svg>'
+  };
+
+  var open = null; // { input, panel }
 
   function close() {
     if (!open) return;
-    open.panel.remove();
-    open.input.removeAttribute("aria-expanded");
+    if (open.panel.parentNode) open.panel.parentNode.removeChild(open.panel);
+    open.input.setAttribute("aria-expanded", "false");
     open.input.classList.remove("is-picking");
     open = null;
   }
 
-  function position(panel, input) {
-    var r = input.getBoundingClientRect();
-    panel.style.position = "fixed";
-    var width = panel.offsetWidth;
-    var left = r.left;
-    if (left + width > window.innerWidth - 8) left = window.innerWidth - width - 8;
-    if (left < 8) left = 8;
-    var top = r.bottom + 6;
-    if (top + panel.offsetHeight > window.innerHeight - 8) {
-      top = Math.max(8, r.top - panel.offsetHeight - 6);
+  // mount پنل را در جریان صفحه زیر همان ردیف فیلد می‌گذارد.
+  function mount(input, panel) {
+    var field = input.closest(".p-dt-field") || input.closest(".p-field") || input.parentNode;
+    if (field && field.parentNode) {
+      field.parentNode.insertBefore(panel, field.nextSibling);
+    } else {
+      (input.parentNode || document.body).appendChild(panel);
     }
-    panel.style.left = left + "px";
-    panel.style.top = top + "px";
+  }
+
+  function emit(input, value) {
+    input.value = value;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
   }
 
   /* --- تقویم --- */
   function buildCalendar(input) {
-    var cur = parseDate(input.value) || todayJ();
-    var view = { jy: cur.jy, jm: cur.jm };
     var selected = parseDate(input.value);
+    var start = selected || todayJ();
+    var view = { jy: start.jy, jm: start.jm };
 
     var panel = document.createElement("div");
-    panel.className = "jdp";
+    panel.className = "jdp is-inline";
     panel.setAttribute("role", "dialog");
-    panel.setAttribute("aria-label", "انتخاب تاریخ");
+    panel.setAttribute("aria-label", "انتخاب تاریخ شمسی");
+    // کلیک‌های داخل پنل نباید به شنوندهٔ بستن برسد (حتی وقتی محتوا دوباره ساخته می‌شود).
+    panel.addEventListener("click", function (e) { e.stopPropagation(); });
 
     function render() {
       var first = weekdayJ(view.jy, view.jm, 1);
@@ -148,9 +158,15 @@
 
       var html = "" +
         '<div class="jdp-head">' +
-        '<button type="button" class="jdp-nav" data-nav="-1" aria-label="ماه قبل">›</button>' +
+        '<div class="jdp-nav-group">' +
+        '<button type="button" class="jdp-nav" data-nav="-12" aria-label="سال قبل" title="سال قبل">' + CHEV.prevYear + "</button>" +
+        '<button type="button" class="jdp-nav" data-nav="-1" aria-label="ماه قبل" title="ماه قبل">' + CHEV.prev + "</button>" +
+        "</div>" +
         '<div class="jdp-title">' + MONTHS[view.jm - 1] + " " + fa(view.jy) + "</div>" +
-        '<button type="button" class="jdp-nav" data-nav="1" aria-label="ماه بعد">‹</button>' +
+        '<div class="jdp-nav-group">' +
+        '<button type="button" class="jdp-nav" data-nav="1" aria-label="ماه بعد" title="ماه بعد">' + CHEV.next + "</button>" +
+        '<button type="button" class="jdp-nav" data-nav="12" aria-label="سال بعد" title="سال بعد">' + CHEV.nextYear + "</button>" +
+        "</div>" +
         "</div>" +
         '<div class="jdp-week">' + WEEK.map(function (w) { return "<span>" + w + "</span>"; }).join("") + "</div>" +
         '<div class="jdp-grid">' + cells.map(function (d) {
@@ -162,40 +178,41 @@
         }).join("") + "</div>" +
         '<div class="jdp-foot">' +
         '<button type="button" class="p-btn sm" data-today>امروز</button>' +
-        '<span class="jdp-hint">می‌توانی تاریخ را دستی هم بنویسی</span>' +
+        '<span class="jdp-hint">تاریخ را می‌توانی دستی هم بنویسی</span>' +
+        '<button type="button" class="p-btn sm ghost" data-jdp-close>بستن</button>' +
         "</div>";
 
       panel.innerHTML = html;
 
       panel.querySelectorAll("[data-nav]").forEach(function (b) {
-        b.addEventListener("click", function () {
-          var dir = +b.getAttribute("data-nav");
-          view.jm += dir;
-          if (view.jm > 12) { view.jm = 1; view.jy++; }
-          if (view.jm < 1) { view.jm = 12; view.jy--; }
+        b.addEventListener("click", function (e) {
+          e.stopPropagation();
+          var step = +b.getAttribute("data-nav");
+          view.jm += step;
+          while (view.jm > 12) { view.jm -= 12; view.jy++; }
+          while (view.jm < 1) { view.jm += 12; view.jy--; }
           render();
         });
       });
       panel.querySelectorAll("[data-day]").forEach(function (b) {
-        b.addEventListener("click", function () {
-          var d = +b.getAttribute("data-day");
-          selected = { jy: view.jy, jm: view.jm, jd: d };
-          input.value = fmtDate(selected);
-          input.dispatchEvent(new Event("input", { bubbles: true }));
-          input.dispatchEvent(new Event("change", { bubbles: true }));
+        b.addEventListener("click", function (e) {
+          e.stopPropagation();
+          selected = { jy: view.jy, jm: view.jm, jd: +b.getAttribute("data-day") };
+          emit(input, fmtDate(selected));
           close();
-          input.focus();
         });
       });
       var tb = panel.querySelector("[data-today]");
-      if (tb) tb.addEventListener("click", function () {
-        input.value = fmtDate(t);
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-        input.dispatchEvent(new Event("change", { bubbles: true }));
+      if (tb) tb.addEventListener("click", function (e) {
+        e.stopPropagation();
+        selected = todayJ();
+        view.jy = selected.jy;
+        view.jm = selected.jm;
+        emit(input, fmtDate(selected));
         close();
-        input.focus();
       });
-      if (open) position(panel, input);
+      var cb = panel.querySelector("[data-jdp-close]");
+      if (cb) cb.addEventListener("click", function (e) { e.stopPropagation(); close(); });
     }
 
     render();
@@ -205,11 +222,16 @@
   /* --- لیست ساعت --- */
   function buildTimes(input) {
     var panel = document.createElement("div");
-    panel.className = "jdp jdp-time";
+    panel.className = "jdp jdp-time is-inline";
     panel.setAttribute("role", "dialog");
     panel.setAttribute("aria-label", "انتخاب ساعت");
+    panel.addEventListener("click", function (e) { e.stopPropagation(); });
+
     var cur = en(input.value).trim();
-    var html = '<div class="jdp-head"><div class="jdp-title">انتخاب ساعت</div></div><div class="jdp-times">';
+    var html = '<div class="jdp-head"><div class="jdp-nav-group"></div>' +
+      '<div class="jdp-title">انتخاب ساعت</div>' +
+      '<div class="jdp-nav-group"></div></div>' +
+      '<div class="jdp-times">';
     for (var h = 0; h < 24; h++) {
       for (var mi = 0; mi < 60; mi += 30) {
         var v = String(h).padStart(2, "0") + ":" + String(mi).padStart(2, "0");
@@ -217,18 +239,35 @@
         html += '<button type="button" class="' + cls + '" data-time="' + v + '">' + fa(v) + "</button>";
       }
     }
-    html += "</div>";
+    html += "</div>" +
+      '<div class="jdp-foot"><span class="jdp-hint">ساعت را می‌توانی دستی هم بنویسی</span>' +
+      '<button type="button" class="p-btn sm ghost" data-jdp-close>بستن</button></div>';
     panel.innerHTML = html;
+
     panel.querySelectorAll("[data-time]").forEach(function (b) {
-      b.addEventListener("click", function () {
-        input.value = fa(b.getAttribute("data-time"));
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-        input.dispatchEvent(new Event("change", { bubbles: true }));
+      b.addEventListener("click", function (e) {
+        e.stopPropagation();
+        emit(input, fa(b.getAttribute("data-time")));
         close();
-        input.focus();
       });
     });
+    var cb = panel.querySelector("[data-jdp-close]");
+    if (cb) cb.addEventListener("click", function (e) { e.stopPropagation(); close(); });
     return panel;
+  }
+
+  function openFor(input) {
+    if (open && open.input === input) { close(); return; }
+    close();
+    var panel = input.hasAttribute("data-jtime") ? buildTimes(input) : buildCalendar(input);
+    mount(input, panel);
+    open = { input: input, panel: panel };
+    input.setAttribute("aria-expanded", "true");
+    input.classList.add("is-picking");
+    // پنل درون‌صفحه است؛ اگر پایین صفحه بود، نرم به دید می‌آید.
+    if (typeof panel.scrollIntoView === "function") {
+      panel.scrollIntoView({ block: "nearest" });
+    }
   }
 
   function attach(input) {
@@ -237,46 +276,37 @@
     input.setAttribute("aria-expanded", "false");
     input.classList.add("is-pickable");
 
-    input.addEventListener("focus", function () { openFor(input); });
-    input.addEventListener("click", function () { openFor(input); });
+    // باز کردن با کلیک یا دکمه‌های صفحه‌کلید؛ focus تنها پنل را باز نمی‌کند تا
+    // بعد از انتخاب روز دوباره باز نشود.
+    input.addEventListener("click", function (e) { e.stopPropagation(); openFor(input); });
     input.addEventListener("keydown", function (e) {
-      if (e.key === "Escape") close();
-      if (e.key === "ArrowDown" && !open) { e.preventDefault(); openFor(input); }
+      if (e.key === "Enter" || e.key === " " || e.key === "ArrowDown") {
+        e.preventDefault();
+        openFor(input);
+      } else if (e.key === "Escape") {
+        close();
+      }
     });
 
-    /* دکمهٔ کنار فیلد */
     var btn = document.querySelector('[data-pick="' + input.id + '"]');
     if (btn) {
       btn.addEventListener("click", function (e) {
         e.preventDefault();
-        if (open && open.input === input) { close(); return; }
+        e.stopPropagation();
         openFor(input);
       });
     }
   }
 
-  function openFor(input) {
-    if (open && open.input === input) return;
-    close();
-    var isTime = input.hasAttribute("data-jtime");
-    var panel = isTime ? buildTimes(input) : buildCalendar(input);
-    document.body.appendChild(panel);
-    open = { input: input, panel: panel };
-    input.setAttribute("aria-expanded", "true");
-    input.classList.add("is-picking");
-    position(panel, input);
-  }
-
+  // بستن با کلیک بیرون یا Escape
   document.addEventListener("click", function (e) {
     if (!open) return;
-    if (open.panel.contains(e.target) || e.target === open.input) return;
-    if (e.target.closest && e.target.closest("[data-pick]")) return;
+    if (open.panel.contains(e.target) || open.input === e.target) return;
     close();
   });
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape") close();
   });
-  window.addEventListener("resize", close);
 
   function init() {
     document.querySelectorAll("[data-jdate]").forEach(attach);
@@ -286,5 +316,10 @@
     document.addEventListener("DOMContentLoaded", init);
   } else {
     init();
+  }
+
+  // برای تست/استفادهٔ بیرونی
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = { parseDate: parseDate, fmtDate: fmtDate, todayJ: todayJ, jToG: jToG, gToJ: gToJ };
   }
 })();
