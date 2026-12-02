@@ -1098,15 +1098,17 @@ html[data-theme="dark"] .p-model-item.is-on { background: rgba(91, 91, 214, .16)
 }
 
 /* ---------- پنل انتخابگر تاریخ/ساعت ---------- */
+/* پنل شناور کنار فیلد تاریخ/ساعت (جایش را JS تعیین می‌کند) */
 .jdp {
-  margin-top: 10px;
-  width: 100%;
-  max-width: 328px;
+  position: fixed;
+  z-index: 95;
+  width: 296px;
+  max-width: calc(100vw - 16px);
   padding: 10px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 14px;
-  box-shadow: 0 12px 30px -22px rgba(13, 20, 36, .38);
+  box-shadow: 0 18px 44px -20px rgba(13, 20, 36, .45);
   animation: of-card-in .16s var(--ease) both;
   direction: rtl;
 }
@@ -1189,14 +1191,14 @@ html[data-theme="dark"] .jdp { box-shadow: 0 18px 44px -12px rgba(0, 0, 0, .85);
 }
 .jdp-hint { font-size: 10.5px; color: var(--muted); flex: 1 1 auto; text-align: center; }
 
-/* موبایل: پنل تمام‌عرض */
-@media (max-width: 520px) {
+/* موبایل: پنل تمام‌عرض زیر فیلد (عرض را JS ست می‌کند) */
+@media (max-width: 560px) {
   .jdp { max-width: none; }
-  .jdp-times { grid-template-columns: repeat(4, 1fr); max-height: 260px; }
+  .jdp-times { grid-template-columns: repeat(4, 1fr); max-height: 240px; }
 }
 
 /* لیست ساعت */
-.jdp-time { max-width: 268px; }
+.jdp-time { width: 252px; }
 .jdp-times {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

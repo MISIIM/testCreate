@@ -119,15 +119,65 @@
     open = null;
   }
 
-  // mount پنل را در جریان صفحه زیر همان ردیف فیلد می‌گذارد.
-  function mount(input, panel) {
-    var field = input.closest(".p-dt-field") || input.closest(".p-field") || input.parentNode;
-    if (field && field.parentNode) {
-      field.parentNode.insertBefore(panel, field.nextSibling);
-    } else {
-      (input.parentNode || document.body).appendChild(panel);
-    }
+  // پنل شناور است و کنار فیلد می‌نشیند؛ با اسکرول دوباره به همان فیلد می‌چسبد.
+  var GAP = 10;
+
+  function isSmall() {
+    return (window.innerWidth || 1024) < 560;
   }
+
+  function place(panel, input) {
+    var r = input.getBoundingClientRect();
+    var pw = panel.offsetWidth || 296;
+    var ph = panel.offsetHeight || 300;
+    var vw = window.innerWidth || 1024;
+    var vh = window.innerHeight || 768;
+
+    if (isSmall()) {
+      // موبایل: زیر فیلد و هم‌عرض کادر دید
+      var leftM = 8;
+      panel.style.left = leftM + "px";
+      panel.style.top = Math.min(r.bottom + 8, vh - ph - 8) + "px";
+      panel.style.width = (vw - 16) + "px";
+      return;
+    }
+
+    panel.style.width = "";
+
+    // ترجیح: سمت چپِ فیلد (در RTL جای طبیعی بازشو)
+    var left = r.left - pw - GAP;
+    if (left < 8) left = r.right + GAP; // جا نبود → سمت راست
+    if (left + pw > vw - 8) left = Math.max(8, vw - pw - 8);
+
+    var top = r.top;
+    if (top + ph > vh - 8) top = vh - ph - 8;
+    if (top < 8) top = 8;
+
+    panel.style.left = left + "px";
+    panel.style.top = top + "px";
+  }
+
+  function inViewport(input) {
+    var r = input.getBoundingClientRect();
+    var vh = window.innerHeight || 768;
+    return r.bottom > 0 && r.top < vh && r.width >= 0;
+  }
+
+  // جا‌گذاری مجدد در اسکرول/تغییر اندازه، با throttle در rAF
+  var rafId = 0;
+  function reposition() {
+    if (!open) return;
+    if (rafId) return;
+    rafId = requestAnimationFrame(function () {
+      rafId = 0;
+      if (!open) return;
+      // اگر فیلد کامل از کادر دید بیرون رفت، پنل بسته می‌شود.
+      if (!inViewport(open.input)) { close(); return; }
+      place(open.panel, open.input);
+    });
+  }
+  window.addEventListener("scroll", reposition, { capture: true, passive: true });
+  window.addEventListener("resize", reposition);
 
   function emit(input, value) {
     input.value = value;
@@ -142,7 +192,7 @@
     var view = { jy: start.jy, jm: start.jm };
 
     var panel = document.createElement("div");
-    panel.className = "jdp is-inline";
+    panel.className = "jdp is-float";
     panel.setAttribute("role", "dialog");
     panel.setAttribute("aria-label", "انتخاب تاریخ شمسی");
     // کلیک‌های داخل پنل نباید به شنوندهٔ بستن برسد (حتی وقتی محتوا دوباره ساخته می‌شود).
@@ -222,7 +272,7 @@
   /* --- لیست ساعت --- */
   function buildTimes(input) {
     var panel = document.createElement("div");
-    panel.className = "jdp jdp-time is-inline";
+    panel.className = "jdp jdp-time is-float";
     panel.setAttribute("role", "dialog");
     panel.setAttribute("aria-label", "انتخاب ساعت");
     panel.addEventListener("click", function (e) { e.stopPropagation(); });
@@ -260,14 +310,11 @@
     if (open && open.input === input) { close(); return; }
     close();
     var panel = input.hasAttribute("data-jtime") ? buildTimes(input) : buildCalendar(input);
-    mount(input, panel);
+    document.body.appendChild(panel);
     open = { input: input, panel: panel };
     input.setAttribute("aria-expanded", "true");
     input.classList.add("is-picking");
-    // پنل درون‌صفحه است؛ اگر پایین صفحه بود، نرم به دید می‌آید.
-    if (typeof panel.scrollIntoView === "function") {
-      panel.scrollIntoView({ block: "nearest" });
-    }
+    place(panel, input);
   }
 
   function attach(input) {
