@@ -1,0 +1,39 @@
+/* OmegaForm — استایل صفحه exam_detail.html — از styleهای درون‌خطی منتقل شد.
+   فقط در همین صفحه بارگذاری می‌شود (نه در باندل مشترک). */
+
+/* لینک شرکت: تک‌خطی و LTR تا کد/نشانی درست خوانده شود. */
+.xd-public-link { display: inline-block; margin-top: .35rem; }
+
+/* کارت‌های آمار: وضعیت و «دقیقه» را کمی ریزتر/جدا نشان می‌دهد. */
+.xd-badge-wrap { margin-top: .2rem; }
+.xd-code { font-size: 1.25rem; letter-spacing: .12em; direction: ltr; }
+.xd-unit { font-size: .8rem; color: var(--muted); }
+
+/* ردیف دکمه‌های سربرگ کارت. */
+.xd-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+
+/* جدول مشخصات به‌صورت شبکه‌ای واکنش‌گرا (بدون <table>). */
+.xd-specs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+  margin: 0;
+}
+.xd-specs > div { min-width: 0; }
+.xd-specs .xd-full { grid-column: 1 / -1; }
+.xd-spec-val { margin: 0; font-size: .86rem; }
+.xd-spec-val.xd-pre { line-height: 1.8; white-space: pre-wrap; }
+
+/* سربرگ بخش سوال‌ها. */
+.xd-qhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: .9rem;
+  flex-wrap: wrap;
+}
+.xd-qhead h2 { font-size: 1rem; margin: 0; }
+
+/* فهرست سوال‌ها. */
+.xd-qlist { display: grid; gap: .7rem; }

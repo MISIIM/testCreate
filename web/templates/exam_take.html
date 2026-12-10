@@ -1,0 +1,73 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="tk" data-exam="{{$d.Code}}">
+  <header class="tk-bar">
+    <div class="tk-bar-in">
+      <div class="tk-id">
+        <span class="tk-dot"></span>
+        <div>
+          <strong>{{$d.Title}}</strong>
+          <small>{{$d.Name}}</small>
+        </div>
+      </div>
+      <div class="tk-timer" id="timer" aria-live="polite">
+        <span class="tk-timer-label">زمان باقی‌مانده</span>
+        <span class="tk-timer-value" id="timer-value">--:--</span>
+      </div>
+      <button class="tk-submit" id="submit" type="button">ارسال پاسخ‌ها</button>
+    </div>
+    <div class="tk-progress"><div class="tk-progress-fill" id="progress"></div></div>
+  </header>
+
+  <main id="main" tabindex="-1" class="tk-main">
+    <div class="tk-status" id="save-status" aria-live="polite"></div>
+
+    <nav class="tk-jump" id="qmap" aria-label="فهرست سوال‌های آزمون" hidden>
+      <div class="tk-jump-head">
+        <span class="tk-jump-title">فهرست سوال‌ها</span>
+        <span class="tk-jump-count" id="qcount" aria-live="polite">۰ از ۰ پاسخ داده‌شده</span>
+      </div>
+      <div class="tk-jump-grid" id="qmap-grid"></div>
+      <p class="tk-jump-legend">
+        <span class="tk-legend is-answered">پاسخ‌داده</span>
+        <span class="tk-legend">بی‌پاسخ</span>
+      </p>
+    </nav>
+
+    <div id="questions" class="tk-questions">
+      <div class="tk-loading">در حال بارگذاری آزمون…</div>
+    </div>
+    <div class="tk-end">
+      <button class="tk-submit" id="submit2" type="button">ارسال نهایی و مشاهده نتیجه</button>
+      <p class="tk-note">پس از ارسال، امکان تغییر پاسخ‌ها وجود ندارد.</p>
+    </div>
+  </main>
+
+  <div class="tk-navbar" id="navbar" hidden>
+    <button class="tk-nav-btn" id="prev" type="button" aria-label="سوال قبلی">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+      <span>قبلی</span>
+    </button>
+    <span class="tk-pos" id="pos" aria-live="polite">۱ از ۱</span>
+    <button class="tk-nav-btn" id="next" type="button" aria-label="سوال بعدی">
+      <span>بعدی</span>
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+    </button>
+  </div>
+</div>
+
+<div class="tk-modal" id="modal" hidden>
+  <div class="tk-modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-text">
+    <h2 id="modal-title">مطمئنی؟</h2>
+    <p id="modal-text">پاسخ‌های ارسال‌نشده ثبت نمی‌شوند.</p>
+    <div class="tk-modal-actions">
+      <button class="tk-submit" id="modal-ok" type="button">بله، ارسال کن</button>
+      <button class="p-btn" id="modal-cancel" type="button">بازگشت به آزمون</button>
+    </div>
+  </div>
+</div>
+
+
+
+<script src="{{asset "/static/js/exam.js"}}" defer></script>
+{{end}}

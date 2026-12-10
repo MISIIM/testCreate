@@ -1,0 +1,109 @@
+{{define "content"}}
+{{$d := .Data}}
+
+{{if $d.Errors}}<div class="p-alert err u-mb1" role="alert">فرم کامل نیست؛ موارد مشخص‌شده را اصلاح کنید.</div>{{end}}
+
+<p style="color:var(--muted);font-size:.86rem;margin:0 0 1.25rem">
+  آزمون: <strong style="color:var(--text)">{{$d.Exam.Title}}</strong>
+</p>
+
+<form class="p-form" method="post" action="/app/exams/{{$d.ExamID}}/questions" id="qform">
+  <input type="hidden" name="_csrf" value="{{.CSRF}}">
+
+  <div class="p-field">
+    <label for="type">نوع سوال</label>
+    <select class="p-select" id="type" name="type">
+      <option value="single_choice">تک‌گزینه‌ای</option>
+      <option value="multi_choice">چندگزینه‌ای</option>
+      <option value="descriptive">تشریحی</option>
+    </select>
+  </div>
+
+  <div class="p-field">
+    <label for="body">متن سوال</label>
+    <textarea class="p-textarea u-ta-md{{if fieldBad $d.Errors "body"}} is-bad{{end}}" id="body" name="body" required
+              placeholder="متن سوال را بنویس..."
+              {{if fieldBad $d.Errors "body"}}aria-invalid="true" aria-describedby="body-err"{{end}}>{{$d.Values.body}}</textarea>
+    {{if fieldErr $d.Errors "body"}}<p class="p-field-err" id="body-err">{{fieldErr $d.Errors "body"}}</p>{{end}}
+  </div>
+
+  <div class="p-field u-w200">
+    <label for="score">بارم</label>
+    <input class="p-input{{if fieldBad $d.Errors "score"}} is-bad{{end}}" id="score" name="score" type="number" step="0.25" min="0.25" max="100"
+           value="{{if $d.Values.score}}{{$d.Values.score}}{{else}}1{{end}}" required
+           {{if fieldBad $d.Errors "score"}}aria-invalid="true" aria-describedby="score-err"{{end}}>
+    {{if fieldErr $d.Errors "score"}}<p class="p-field-err" id="score-err">{{fieldErr $d.Errors "score"}}</p>{{end}}
+  </div>
+
+  <div id="options-block">
+    <label class="u-block-label">
+      گزینه‌ها <span class="p-hint">— گزینه درست را تیک بزن</span>
+    </label>
+    {{if fieldErr $d.Errors "options"}}<p class="p-field-err" role="alert">{{fieldErr $d.Errors "options"}}</p>{{end}}
+    <div id="options" class="u-opt-list">
+      <div class="opt-row u-opt-row">
+        <input type="checkbox" name="opt_correct" value="0" class="u-opt-check"{{if $d.Values.cor0}} checked{{end}}>
+        <input class="p-input" name="opt_text" value="{{$d.Values.opt0}}" placeholder="گزینه ۱">
+      </div>
+      <div class="opt-row u-opt-row">
+        <input type="checkbox" name="opt_correct" value="1" class="u-opt-check"{{if $d.Values.cor1}} checked{{end}}>
+        <input class="p-input" name="opt_text" value="{{$d.Values.opt1}}" placeholder="گزینه ۲">
+      </div>
+      <div class="opt-row u-opt-row">
+        <input type="checkbox" name="opt_correct" value="2" class="u-opt-check"{{if $d.Values.cor2}} checked{{end}}>
+        <input class="p-input" name="opt_text" value="{{$d.Values.opt2}}" placeholder="گزینه ۳">
+      </div>
+      <div class="opt-row u-opt-row">
+        <input type="checkbox" name="opt_correct" value="3" class="u-opt-check"{{if $d.Values.cor3}} checked{{end}}>
+        <input class="p-input" name="opt_text" value="{{$d.Values.opt3}}" placeholder="گزینه ۴">
+      </div>
+    </div>
+    <button type="button" class="p-btn sm ghost u-mt-6" id="add-opt">+ گزینه بیشتر</button>
+  </div>
+
+  <div class="p-actions">
+    <button class="p-btn primary" type="submit">ذخیره سوال</button>
+    <a class="p-btn ghost" href="/app/exams/{{$d.ExamID}}">بازگشت به آزمون</a>
+  </div>
+</form>
+
+<script>
+(function () {
+  var typeSel = document.getElementById('type');
+  var block = document.getElementById('options-block');
+  function sync() {
+    var descriptive = typeSel.value === 'descriptive';
+    block.style.display = descriptive ? 'none' : '';
+    block.querySelectorAll('input').forEach(function (i) { i.disabled = descriptive; });
+  }
+  typeSel.addEventListener('change', sync);
+  sync();
+
+  var list = document.getElementById('options');
+  document.getElementById('add-opt').addEventListener('click', function () {
+    var n = list.querySelectorAll('.opt-row').length;
+    if (n >= 6) { return; }
+    var row = document.createElement('div');
+    // ظاهر از کلاس مشترک .u-opt-row می‌آید؛ .opt-row فقط قلاب شمارش است.
+    row.className = 'opt-row u-opt-row';
+    row.innerHTML = '<input type="checkbox" name="opt_correct" value="' + n +
+      '" class="u-opt-check">' +
+      '<input class="p-input" name="opt_text" placeholder="گزینه ' + (n + 1) + '">';
+    list.appendChild(row);
+  });
+
+  document.getElementById('qform').addEventListener('submit', function (e) {
+    if (typeSel.value !== 'descriptive') {
+      var filled = 0, correct = 0;
+      list.querySelectorAll('.opt-row').forEach(function (r) {
+        var t = r.querySelector('input[name="opt_text"]');
+        var c = r.querySelector('input[name="opt_correct"]');
+        if (t.value.trim()) { filled++; if (c.checked) { correct++; } }
+      });
+      if (filled < 2) { e.preventDefault(); alert('حداقل دو گزینه پر کن.'); return; }
+      if (correct === 0) { e.preventDefault(); alert('حداقل یک گزینه را درست علامت بزن.'); }
+    }
+  });
+})();
+</script>
+{{end}}

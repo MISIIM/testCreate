@@ -1,0 +1,84 @@
+{{define "content"}}
+{{$d := .Data}}
+
+<div class="u-row">
+  {{if $d.CanCreate}}
+  <a class="p-btn primary" href="/app/exams/new">
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+    آزمون جدید
+  </a>
+  {{else}}
+  <a class="p-btn" href="/app/billing">ارتقای پلن برای ساخت آزمون</a>
+  {{end}}
+  <span class="b b-gray u-self-center">
+    {{fa $d.Limits.MaxActiveExams}} آزمون هم‌زمان در پلن {{$d.Limits.PlanCode}}
+  </span>
+</div>
+
+<form class="p-search" method="get" action="/app/exams" role="search">
+  <label class="p-sr" for="ex-q">جست‌وجوی آزمون</label>
+  <svg class="p-search-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+  <input class="p-input p-search-in" id="ex-q" name="q" type="search" value="{{$d.Q}}"
+         placeholder="جست‌وجو در عنوان، کد شرکت یا وضعیت…">
+  <button class="p-btn" type="submit">جست‌وجو</button>
+  {{if $d.Q}}<a class="p-btn ghost" href="/app/exams">پاک کردن</a>{{end}}
+</form>
+
+{{if $d.Q}}
+<p class="p-note">نتایج برای «<strong>{{$d.Q}}</strong>»: {{fa $d.Total}} آزمون.</p>
+{{end}}
+
+{{if $d.Exams}}
+<div class="p-table-wrap">
+  <table class="p-table">
+    <thead>
+      <tr>
+        <th scope="col">عنوان</th><th scope="col">کد شرکت</th><th scope="col">وضعیت</th><th scope="col">مدت</th>
+        <th scope="col">سوال</th><th scope="col">شرکت‌کننده</th><th scope="col">بازه برگزاری</th><th scope="col"><span class="p-sr">عملیات</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      {{range $d.Exams}}
+      <tr>
+        <td><strong>{{.Title}}</strong></td>
+        <td><span class="mono">{{.Code}}</span></td>
+        <td><span class="b {{.Badge}}">{{.StatusLabel}}</span></td>
+        <td class="p-num">{{fa .Duration}} دقیقه</td>
+        <td class="p-num">{{fa .Questions}}</td>
+        <td class="p-num">{{fa .Attempts}}</td>
+        <td class="u-dim-nowrap">
+          {{fa .StartsAt}}<br>{{fa .EndsAt}}
+        </td>
+        <td class="u-nowrap">
+          <a class="p-btn sm" href="/app/exams/{{.ID}}">مدیریت</a>
+          <a class="p-btn sm ghost" href="/app/exams/{{.ID}}/results">نتایج</a>
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{else if $d.Q}}
+<div class="p-empty">
+  <h3>آزمونی با «{{$d.Q}}» پیدا نشد</h3>
+  <p>املای عبارت را بررسی کن یا همه آزمون‌ها را ببین.</p>
+  <a class="p-btn" href="/app/exams">همه آزمون‌ها</a>
+</div>
+{{else}}
+<div class="p-empty">
+  <img class="p-empty-img" src="{{asset "/static/img/empty-exams.png"}}"
+       alt="" width="200" height="179" loading="lazy" decoding="async">
+  <h3>فهرست آزمون‌ها خالی است</h3>
+  <p>با ساخت اولین آزمون شروع کن؛ سوال‌ها را بعداً هم می‌توانی اضافه کنی.</p>
+  <a class="p-btn primary" href="/app/exams/new">ساخت آزمون</a>
+</div>
+{{end}}
+
+{{if gt $d.Pages 1}}
+<nav class="p-pager" aria-label="صفحه‌بندی آزمون‌ها">
+  {{if $d.PrevURL}}<a class="p-btn sm" href="{{$d.PrevURL}}" rel="prev">صفحه قبل</a>{{else}}<span class="p-btn sm" aria-disabled="true">صفحه قبل</span>{{end}}
+  <span class="p-pager-info">صفحه {{fa $d.Page}} از {{fa $d.Pages}} — {{fa $d.Total}} آزمون</span>
+  {{if $d.NextURL}}<a class="p-btn sm" href="{{$d.NextURL}}" rel="next">صفحه بعد</a>{{else}}<span class="p-btn sm" aria-disabled="true">صفحه بعد</span>{{end}}
+</nav>
+{{end}}
+{{end}}

@@ -1,0 +1,24 @@
+{{define "content"}}
+{{template "header" .}}
+
+<main id="main" tabindex="-1" class="section err-page">
+  <div class="container">
+    <div class="err-card">
+      <div class="err-code" aria-hidden="true">{{.Data.Code}}</div>
+      <h1 class="err-title">{{.Data.Title}}</h1>
+      <p class="err-text">{{.Data.Message}}</p>
+      {{if .Data.Hint}}<div class="err-hint" dir="auto">{{.Data.Hint}}</div>{{end}}
+      <div class="err-actions">
+        {{if .User}}
+          <a class="btn btn-primary" href="/app">بازگشت به میزکار</a>
+        {{else}}
+          <a class="btn btn-primary" href="/">بازگشت به صفحه اصلی</a>
+        {{end}}
+        <a class="btn" href="javascript:history.back()">صفحه قبلی</a>
+      </div>
+    </div>
+  </div>
+</main>
+
+{{template "footer" .}}
+{{end}}

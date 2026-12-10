@@ -1,0 +1,40 @@
+# نمونه سرویس systemd — install.sh همین را با مقادیر صحیح می‌سازد.
+# نصب دستی:
+#   sudo cp deploy/omegaform.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now omegaform
+
+[Unit]
+Description=OmegaForm — آزمون آنلاین
+# هرگز به‌خاطر چند شکست پشت‌سرهم تسلیم نشو: اگر دیتابیس دیر بالا بیاید
+# یا مهاجرت لحظه‌ای قفل باشد، سرویس باید خودش دوباره تلاش کند، نه اینکه
+# برای همیشه «failed» بماند و سایت از دسترس خارج شود.
+StartLimitIntervalSec=0
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=omegaform
+Group=omegaform
+EnvironmentFile=/etc/omegaform/env
+Environment=GOMEMLIMIT=1GiB
+WorkingDirectory=/var/lib/omegaform
+ExecStart=/opt/omegaform/omegaform
+Restart=always
+RestartSec=2
+TimeoutStopSec=25
+
+# سخت‌سازی: کمترین دسترسی ممکن
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ReadWritePaths=/var/lib/omegaform
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target
