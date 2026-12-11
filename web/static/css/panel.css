@@ -1037,75 +1037,75 @@ html[data-theme="dark"] .p-model-item.is-on { background: rgba(91, 91, 214, .16)
 .p-model-item p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.8; }
 .p-model .p-note strong { color: var(--text); font-weight: 600; }
 
-/* ---------- بازهٔ تاریخ/ساعت آزمون ---------- */
-.p-dt-group {
+/* ---------- فرم ساخت آزمون: بخش‌بندی و زمان‌بندی ---------- */
+.p-exam-form { max-width: 760px; gap: 16px; }
+.p-exam-section {
+  min-width: 0;
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
-  padding: 16px;
+  padding: clamp(16px, 2.5vw, 22px);
   margin: 0;
   background: var(--surface);
-}
-.p-dt-legend {
-  padding: 0 8px;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--text-2);
-}
-.p-dt-field + .p-dt-field { margin-top: 14px; }
-.p-dt-label {
-  display: block;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-2);
-  margin-bottom: 6px;
-}
-/* تاریخ | دکمهٔ تقویم | ساعت | دکمهٔ ساعت */
-.p-dt-row {
-  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 38px 96px 38px;
-  gap: 8px;
-  align-items: center;
+  gap: 16px;
 }
+.p-exam-section-head { display: flex; align-items: flex-start; gap: 11px; }
+.p-exam-section-head h2 { margin: 0; color: var(--text); font-size: 15px; line-height: 1.5; }
+.p-exam-section-head p, .p-exam-section-desc { margin: 3px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.7; }
+.p-exam-step {
+  width: 28px; height: 28px; flex: none; display: grid; place-items: center;
+  border-radius: 50%; background: var(--brand-50); color: var(--brand-700, var(--brand-600));
+  font-size: 13px; font-weight: 700;
+}
+.p-dt-group { display: grid; }
+.p-dt-legend {
+  display: flex; align-items: center; gap: 10px; width: auto;
+  padding: 0 8px; font-size: 15px; font-weight: 700; color: var(--text);
+}
+.p-dt-legend .p-exam-step { display: inline-grid; }
+.p-dt-field + .p-dt-field { margin-top: 0; }
+.p-dt-label { display: block; font-size: 13px; font-weight: 700; color: var(--text-2); margin-bottom: 8px; }
+.p-dt-row { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(150px, .75fr); gap: 14px; align-items: end; }
+.p-dt-control { display: grid; gap: 5px; min-width: 0; }
+.p-dt-control > span { font-size: 11.5px; color: var(--muted); }
+.p-dt-input-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 40px; gap: 7px; min-width: 0; }
 .p-dt-date, .p-dt-time {
-  height: 40px;
-  min-height: 40px;
-  padding: 0 10px;
-  font-size: 13.5px;
-  border-radius: 10px;
-  text-align: center;
-  letter-spacing: .03em;
-  direction: ltr;
+  height: 42px; min-height: 42px; padding: 0 10px; font-size: 14px; border-radius: 10px;
+  text-align: center; letter-spacing: .02em; direction: ltr;
 }
 .p-dt-btn {
-  height: 40px;
-  width: 38px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface);
-  color: var(--muted);
-  cursor: pointer;
+  height: 42px; width: 40px; display: grid; place-items: center;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
+  color: var(--muted); cursor: pointer;
   transition: border-color .16s var(--ease), color .16s var(--ease), background .16s var(--ease);
 }
-.p-dt-btn:hover { border-color: var(--brand-500); color: var(--brand-600); background: var(--brand-50); }
+.p-dt-btn:hover, .p-dt-btn:focus-visible { border-color: var(--brand-500); color: var(--brand-600); background: var(--brand-50); }
 .p-dt-btn svg { width: 17px; height: 17px; }
-.p-dt-hint { margin: 12px 0 0; }
-.p-sr {
-  position: absolute;
-  width: 1px; height: 1px;
-  padding: 0; margin: -1px;
-  overflow: hidden; clip: rect(0 0 0 0);
-  white-space: nowrap; border: 0;
+.p-dt-hint { margin: 0; }
+.p-required { color: var(--muted); font-size: 11px; font-weight: 400; }
+.p-exam-description { min-height: 84px; }
+.p-exam-advanced { border-top: 1px solid var(--border); padding-top: 13px; }
+.p-exam-advanced > summary {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  cursor: pointer; color: var(--text-2); font-size: 13px; font-weight: 650; list-style: none;
 }
+.p-exam-advanced > summary::-webkit-details-marker { display: none; }
+.p-exam-advanced > summary::before { content: "+"; order: 1; color: var(--brand-600); font-size: 19px; line-height: 1; }
+.p-exam-advanced[open] > summary::before { content: "−"; }
+.p-exam-advanced > summary span { margin-inline-start: auto; color: var(--muted); font-size: 11.5px; font-weight: 400; }
+.p-exam-advanced-body { display: grid; gap: 10px; padding-top: 13px; }
+.p-exam-section .p-check { background: var(--surface-2); }
+.p-exam-section .p-check:has(input:checked) { border-color: var(--brand-500); background: var(--brand-50); }
+.p-exam-actions { padding-top: 0; }
+.p-exam-actions .p-btn.primary { min-width: 150px; }
 @media (max-width: 520px) {
-  .p-dt-row {
-    grid-template-columns: minmax(0, 1fr) 38px 84px 38px;
-    gap: 6px;
-  }
-  .p-dt-group { padding: 13px; }
+  .p-exam-section { padding: 15px; gap: 14px; }
+  .p-dt-row { grid-template-columns: 1fr; gap: 10px; }
+  .p-dt-input-wrap { grid-template-columns: minmax(0, 1fr) 40px; }
+  .p-exam-advanced > summary { flex-wrap: wrap; }
+  .p-exam-advanced > summary span { margin-inline-start: 0; }
 }
+@media (max-width: 480px) { .p-exam-actions > .p-btn.primary { flex-basis: 100%; } }
 
 /* ---------- پنل انتخابگر تاریخ/ساعت ---------- */
 /* پنل شناور کنار فیلد تاریخ/ساعت (جایش را JS تعیین می‌کند) */
