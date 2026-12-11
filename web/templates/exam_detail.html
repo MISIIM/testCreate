@@ -3,10 +3,27 @@
 {{$e := $d.Exam}}
 
 {{if eq $e.Status "published"}}
-<div class="p-alert ok">
-  آزمون منتشر شده است. لینک شرکت را برای شرکت‌کنندگان بفرست:
-  <strong dir="ltr" class="xd-public-link">{{$d.PublicURL}}</strong>
-</div>
+<section class="p-card xd-share-card" aria-labelledby="share-title">
+  <div class="xd-share-copy">
+    <span class="p-stat-label">لینک آمادهٔ شرکت در آزمون</span>
+    <h2 id="share-title">آزمون منتشر شده و آمادهٔ اشتراک‌گذاری است</h2>
+    <div class="xd-share-link-row">
+      <input id="exam-share-url" class="p-input xd-public-link" type="url" readonly dir="ltr" value="{{$d.PublicURL}}" aria-label="لینک شرکت در آزمون">
+      <button class="p-btn primary" type="button" data-share-copy>کپی لینک</button>
+    </div>
+    <div class="xd-share-actions">
+      <button class="p-btn sm" type="button" data-native-share>اشتراک‌گذاری</button>
+      <button class="p-btn sm ghost" type="button" data-toggle-qr aria-expanded="false" aria-controls="exam-qr-panel">نمایش QR</button>
+      <span class="p-hint" id="share-feedback" role="status" aria-live="polite"></span>
+    </div>
+  </div>
+  <div class="xd-qr-panel" id="exam-qr-panel" hidden>
+    <div id="exam-qr" class="xd-qr" aria-label="کد QR لینک آزمون"></div>
+    <p class="p-hint">شرکت‌کننده می‌تواند با دوربین تلفن همراه این کد را اسکن کند.</p>
+  </div>
+</section>
+<script src="{{asset "/static/js/vendor/qrcode-generator-2.0.4.js"}}" defer></script>
+<script src="{{asset "/static/js/share-exam.js"}}" defer></script>
 {{end}}
 
 <div class="p-grid cols-4">
