@@ -493,7 +493,8 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	mux.HandleFunc("POST /logout", authSvc.LogoutHandler)
 
 	// --- پنل مشتری ---
-	pnl := &panel.App{DB: database, Log: log, R: r, Auth: authSvc, BaseURL: cfg.BaseURL, Secret: cfg.Secret}
+	pnl := &panel.App{DB: database, Log: log, R: r, Auth: authSvc, BaseURL: cfg.BaseURL, Secret: cfg.Secret, MediaDir: cfg.MediaDir}
+	mux.HandleFunc("GET /media/{id}", pnl.ServeQuestionImage)
 	user := authSvc.RequireUser
 	mux.Handle("GET /app", user(http.HandlerFunc(pnl.Dashboard)))
 	mux.Handle("GET /app/exams", user(http.HandlerFunc(pnl.Exams)))
@@ -593,8 +594,10 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 
 	// --- زنجیره میان‌افزارها: بیرونی‌ترین اول ---
 	var h http.Handler = mux
-	h = httpx.Gzip(h)               // فشرده‌سازی متن‌ها (~۸۵٪ کوچک‌تر)
-	h = httpx.BodyLimit(1 << 20)(h) // ۱ مگابایت سقف بدنه
+	h = httpx.Gzip(h) // فشرده‌سازی متن‌ها (~۸۵٪ کوچک‌تر)
+	h = httpx.BodyLimitWhen(1<<20, func(r *http.Request) bool {
+		return r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/app/exams/") && strings.HasSuffix(r.URL.Path, "/questions")
+	}, 9<<20)(h) // فقط فرم سؤال برای تصویر تا ۸ مگابایت افزایش می‌یابد
 	h = httpx.Security(h)
 	h = m.Middleware(h)
 	h = authSvc.Middleware(h)

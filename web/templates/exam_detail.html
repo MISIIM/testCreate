@@ -89,7 +89,8 @@
   <div class="p-q">
     <div class="p-q-num">{{fa (add $i 1)}}</div>
     <div class="p-q-body">
-      <p class="p-q-text">{{$q.Body}}</p>
+      {{if $q.Body}}<p class="p-q-text">{{$q.Body}}</p>{{end}}
+      {{if $q.ImageURL}}<img class="p-question-image" src="{{$q.ImageURL}}" alt="تصویر سؤال {{fa (add $i 1)}}" loading="lazy">{{end}}
       <div class="p-q-meta">
         <span class="b b-blue">{{$q.TypeLabel}}</span>
         <span>بارم {{fa $q.Score}}</span>

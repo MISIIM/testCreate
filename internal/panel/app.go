@@ -17,12 +17,13 @@ import (
 
 // App وابستگی‌های پنل را نگه می‌دارد.
 type App struct {
-	DB      *db.DB
-	Log     *slog.Logger
-	R       *web.Renderer
-	Auth    *auth.Service
-	BaseURL string
-	Secret  []byte
+	MediaDir string
+	DB       *db.DB
+	Log      *slog.Logger
+	R        *web.Renderer
+	Auth     *auth.Service
+	BaseURL  string
+	Secret   []byte
 }
 
 // Render نوشتن صفحه با چیدمان پنل.

@@ -271,6 +271,14 @@
         '<div class="tk-q-body"></div>' +
         '<span class="tk-q-score">' + toFa(q.score) + " نمره</span>";
       head.querySelector(".tk-q-body").textContent = q.body;
+      if (q.image_url) {
+        var questionImage = document.createElement("img");
+        questionImage.className = "tk-q-image";
+        questionImage.src = q.image_url;
+        questionImage.alt = "تصویر سؤال " + toFa(q.index);
+        questionImage.loading = "lazy";
+        head.appendChild(questionImage);
+      }
       card.appendChild(head);
 
       if (q.type === "descriptive") {

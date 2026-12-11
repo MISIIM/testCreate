@@ -14,6 +14,7 @@ import (
 )
 
 type Config struct {
+	MediaDir           string // مسیر فایل‌های بارگذاری‌شده
 	Env                string // production | development
 	Addr               string // آدرس شنود، مثلاً 127.0.0.1:8080
 	DatabaseURL        string // postgres://...
@@ -40,6 +41,7 @@ type Config struct {
 // Load تنظیمات را می‌سازد. اگر متغیر حیاتی نبود، خطای صریح می‌دهد.
 func Load() (*Config, error) {
 	c := &Config{
+		MediaDir:           env("MEDIA_DIR", "/var/lib/omegaform/media"),
 		Env:                env("APP_ENV", "production"),
 		Addr:               env("APP_ADDR", "127.0.0.1:8080"),
 		DatabaseURL:        os.Getenv("DATABASE_URL"),

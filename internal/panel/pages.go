@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -471,11 +472,12 @@ func uniqueCode(ctx context.Context, tx *sql.Tx) (string, error) {
 // ---------------------------------------------------------------------
 
 type questionRow struct {
-	ID      int64
-	Type    string
-	Body    string
-	Score   float64
-	Options int
+	ID       int64
+	Type     string
+	Body     string
+	ImageURL string
+	Score    float64
+	Options  int
 }
 
 func (q questionRow) TypeLabel() string {
@@ -536,7 +538,7 @@ func (a *App) ExamDetail(w http.ResponseWriter, r *http.Request) {
 		d.OneAttempt = strings.Contains(string(settings), `"one_attempt_only":true`)
 
 		rows, e := tx.QueryContext(ctx, `
-			SELECT id, type, body_html_clean, score, COALESCE(jsonb_array_length(options),0)
+			SELECT id, type, body_html_clean, COALESCE(image_file_id::text,''), score, COALESCE(jsonb_array_length(options),0)
 			  FROM questions WHERE exam_id = $1 AND deleted_at IS NULL
 			 ORDER BY sort_order`, id)
 		if e != nil {
@@ -545,8 +547,12 @@ func (a *App) ExamDetail(w http.ResponseWriter, r *http.Request) {
 		defer rows.Close()
 		for rows.Next() {
 			var q questionRow
-			if e := rows.Scan(&q.ID, &q.Type, &q.Body, &q.Score, &q.Options); e != nil {
+			var imageID string
+			if e := rows.Scan(&q.ID, &q.Type, &q.Body, &imageID, &q.Score, &q.Options); e != nil {
 				return e
+			}
+			if imageID != "" {
+				q.ImageURL = "/media/" + imageID
 			}
 			d.Questions = append(d.Questions, q)
 		}
@@ -626,6 +632,18 @@ func (a *App) CreateQuestion(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, 404, "آزمون یافت نشد.")
 		return
 	}
+	// محدودیت بدنه برای محافظت از حافظه و دیسک موقت هنگام multipart upload.
+	r.Body = http.MaxBytesReader(w, r.Body, 9<<20)
+	var parseErr error
+	if strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
+		parseErr = r.ParseMultipartForm(9 << 20)
+	} else {
+		parseErr = r.ParseForm()
+	}
+	if parseErr != nil {
+		http.Error(w, "حجم درخواست یا تصویر بیش از حد مجاز است (حداکثر ۸ مگابایت برای تصویر).", http.StatusRequestEntityTooLarge)
+		return
+	}
 	ctx := r.Context()
 	qtype := r.FormValue("type")
 	body := strings.TrimSpace(r.FormValue("body"))
@@ -659,11 +677,8 @@ func (a *App) CreateQuestion(w http.ResponseWriter, r *http.Request) {
 		a.render(w, r, "panel", "question_new", "سوال جدید — OmegaForm", "", d)
 	}
 	var errs Errors
-	if strings.TrimSpace(body) == "" {
-		errs.Add("body", "متن سوال نمی‌تواند خالی باشد.")
-	}
 	score, _ := strconv.ParseFloat(strings.ReplaceAll(scoreStr, "٫", "."), 64)
-	if score <= 0 || score > 100 {
+	if score < 0.25 || score > 100 {
 		if strings.TrimSpace(scoreStr) != "" {
 			errs.Add("score", "بارم باید بین ۰٫۲۵ تا ۱۰۰ باشد.")
 		}
@@ -729,20 +744,67 @@ func (a *App) CreateQuestion(w http.ResponseWriter, r *http.Request) {
 		options, answerKey = ob.String(), kb.String()
 	}
 
+	pic, picErr := a.prepareQuestionImage(r)
+	if picErr != nil {
+		errs.Add("image", picErr.Error())
+		fail(errs)
+		return
+	}
+	if strings.TrimSpace(body) == "" && pic == nil {
+		errs.Add("body", "متن یا تصویر سؤال را وارد کنید.")
+		fail(errs)
+		return
+	}
+
+	var storageLimitBytes int64
+	if pic != nil {
+		lim, limitErr := a.LimitsOf(ctx, u.TenantID)
+		if limitErr != nil {
+			_ = os.Remove(pic.Path)
+			a.fail(w, r, 500, "بررسی فضای ذخیره‌سازی ناموفق بود.")
+			return
+		}
+		storageLimitBytes = int64(lim.MaxStorageMB) << 20
+	}
+	var quotaExceeded bool
 	err := a.DB.InScope(ctx, db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
+		if pic != nil {
+			var used int64
+			if e := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(size_bytes),0) FROM files WHERE tenant_id=$1`, u.TenantID).Scan(&used); e != nil {
+				return e
+			}
+			if storageLimitBytes <= 0 || used+pic.Size > storageLimitBytes {
+				quotaExceeded = true
+				return errors.New("سهمیه فضای ذخیره‌سازی تکمیل شده است")
+			}
+		}
 		var order int
 		if e := tx.QueryRowContext(ctx,
 			`SELECT COALESCE(MAX(sort_order),0)+1 FROM questions WHERE exam_id = $1`, id).Scan(&order); e != nil {
 			return e
 		}
+		if pic != nil {
+			if e := pic.insert(ctx, tx, u.TenantID, u.ID); e != nil {
+				return e
+			}
+		}
 		_, e := tx.ExecContext(ctx, `
 			INSERT INTO questions (exam_id, type, body_html, body_html_clean, options, answer_key,
-			                       score, sort_order)
-			VALUES ($1,$2,$3,$3,$4::jsonb,$5::jsonb,$6,$7)`,
-			id, qtype, body, options, answerKey, score, order)
+			                       score, sort_order, image_file_id)
+			VALUES ($1,$2,$3,$3,$4::jsonb,$5::jsonb,$6,$7,$8)`,
+			id, qtype, body, options, answerKey, score, order, nullableImageID(pic))
 		return e
 	})
 	if err != nil {
+		if pic != nil {
+			_ = os.Remove(pic.Path)
+		}
+		if quotaExceeded {
+			var e Errors
+			e.Add("image", "فضای ذخیره‌سازی حساب کافی نیست؛ تصویر را کوچک‌تر کنید یا فضای حساب را افزایش دهید.")
+			fail(e)
+			return
+		}
 		a.Log.Error("ثبت سوال ناموفق", "err", err)
 		var e Errors
 		e.Add("form", "ذخیره سوال ناموفق بود؛ دوباره تلاش کن.")

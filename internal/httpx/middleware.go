@@ -131,9 +131,19 @@ func Security(next http.Handler) http.Handler {
 
 // BodyLimit سقف حجم بدنه درخواست را اعمال می‌کند.
 func BodyLimit(n int64) func(http.Handler) http.Handler {
+	return BodyLimitWhen(n, nil, n)
+}
+
+// BodyLimitWhen سقف پیش‌فرض را حفظ می‌کند و فقط برای مسیرهای مجازِ بارگذاری،
+// سقف بزرگ‌تر می‌گذارد.
+func BodyLimitWhen(n int64, allowLarge func(*http.Request) bool, large int64) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			r.Body = http.MaxBytesReader(w, r.Body, n)
+			limit := n
+			if allowLarge != nil && allowLarge(r) {
+				limit = large
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
 			next.ServeHTTP(w, r)
 		})
 	}

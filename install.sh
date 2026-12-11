@@ -955,6 +955,9 @@ if [ "$DRY_RUN" = "0" ] && [ -f "$ENV_FILE" ]; then
   if ! grep -q '^EXPOSE_OTP=' "$ENV_FILE"; then
     echo "EXPOSE_OTP=false" >> "$ENV_FILE"
   fi
+  if ! grep -q '^MEDIA_DIR=' "$ENV_FILE"; then
+    echo "MEDIA_DIR=${DATA_DIR}/media" >> "$ENV_FILE"
+  fi
   if ! grep -q '^SMS_ENABLED=' "$ENV_FILE"; then
     echo "SMS_ENABLED=false" >> "$ENV_FILE"
   fi
@@ -998,6 +1001,7 @@ AUTO_ROLES=false
 
 DB_MAX_OPEN=12
 DB_MAX_IDLE=4
+MEDIA_DIR=${DATA_DIR}/media
 
 TRUST_PROXY=true
 LOG_FORMAT=json
