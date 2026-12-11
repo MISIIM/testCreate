@@ -661,7 +661,9 @@ func (a *App) CreateQuestion(w http.ResponseWriter, r *http.Request) {
 		if i < len(r.Form["opt_text"]) {
 			vals[fmt.Sprintf("opt%d", i)] = r.Form["opt_text"][i]
 		}
-		if i < len(r.Form["opt_correct"]) {
+	}
+	for _, selected := range r.Form["opt_correct"] {
+		if i, err := strconv.Atoi(selected); err == nil && i >= 0 && i < 6 {
 			vals[fmt.Sprintf("cor%d", i)] = "on"
 		}
 	}
@@ -713,14 +715,16 @@ func (a *App) CreateQuestion(w http.ResponseWriter, r *http.Request) {
 		if len(opts) < 2 {
 			errs.Add("options", "حداقل دو گزینه لازم است.")
 		}
-		anyCorrect := false
+		correctCount := 0
 		for _, k := range keys {
 			if k {
-				anyCorrect = true
+				correctCount++
 			}
 		}
-		if !anyCorrect {
+		if correctCount == 0 {
 			errs.Add("options", "حداقل یک گزینه را به‌عنوان پاسخ درست علامت بزن.")
+		} else if qtype == "single_choice" && correctCount != 1 {
+			errs.Add("options", "در سؤال تک‌گزینه‌ای فقط یک پاسخ درست می‌تواند وجود داشته باشد.")
 		}
 		if !errs.Empty() {
 			fail(errs)

@@ -52,13 +52,13 @@
   </section>
 
   <section class="p-question-section" id="options-block" aria-labelledby="q-options-label">
-    <div class="p-question-section-head"><span class="p-question-step">۳</span><div><h2 id="q-options-label">گزینه‌ها و پاسخ درست</h2><p>برای هر گزینه، متن بنویسید و پاسخ صحیح را علامت بزنید.</p></div></div>
+    <div class="p-question-section-head"><span class="p-question-step">۳</span><div><h2 id="q-options-label">گزینه‌ها و پاسخ درست</h2><p id="correct-hint">برای تک‌گزینه‌ای یک پاسخ درست انتخاب کنید؛ در چندگزینه‌ای می‌توانید چند پاسخ درست داشته باشید.</p></div></div>
     {{if fieldErr $d.Errors "options"}}<p class="p-field-err" role="alert">{{fieldErr $d.Errors "options"}}</p>{{end}}
     <div id="options" class="p-question-options">
-      <div class="p-question-option"><label class="p-correct-choice"><input type="checkbox" name="opt_correct" value="0"{{if $d.Values.cor0}} checked{{end}}><span>درست</span></label><input class="p-input" name="opt_text" value="{{$d.Values.opt0}}" placeholder="گزینه ۱" aria-label="متن گزینه ۱"></div>
-      <div class="p-question-option"><label class="p-correct-choice"><input type="checkbox" name="opt_correct" value="1"{{if $d.Values.cor1}} checked{{end}}><span>درست</span></label><input class="p-input" name="opt_text" value="{{$d.Values.opt1}}" placeholder="گزینه ۲" aria-label="متن گزینه ۲"></div>
-      <div class="p-question-option"><label class="p-correct-choice"><input type="checkbox" name="opt_correct" value="2"{{if $d.Values.cor2}} checked{{end}}><span>درست</span></label><input class="p-input" name="opt_text" value="{{$d.Values.opt2}}" placeholder="گزینه ۳" aria-label="متن گزینه ۳"></div>
-      <div class="p-question-option"><label class="p-correct-choice"><input type="checkbox" name="opt_correct" value="3"{{if $d.Values.cor3}} checked{{end}}><span>درست</span></label><input class="p-input" name="opt_text" value="{{$d.Values.opt3}}" placeholder="گزینه ۴" aria-label="متن گزینه ۴"></div>
+      <div class="p-question-option"><label class="p-correct-choice"><input type="radio" name="opt_correct" value="0"{{if $d.Values.cor0}} checked{{end}}><span>درست</span></label><input class="p-input" name="opt_text" value="{{$d.Values.opt0}}" placeholder="گزینه ۱" aria-label="متن گزینه ۱"></div>
+      <div class="p-question-option"><label class="p-correct-choice"><input type="radio" name="opt_correct" value="1"{{if $d.Values.cor1}} checked{{end}}><span>درست</span></label><input class="p-input" name="opt_text" value="{{$d.Values.opt1}}" placeholder="گزینه ۲" aria-label="متن گزینه ۲"></div>
+      <div class="p-question-option"><label class="p-correct-choice"><input type="radio" name="opt_correct" value="2"{{if $d.Values.cor2}} checked{{end}}><span>درست</span></label><input class="p-input" name="opt_text" value="{{$d.Values.opt2}}" placeholder="گزینه ۳" aria-label="متن گزینه ۳"></div>
+      <div class="p-question-option"><label class="p-correct-choice"><input type="radio" name="opt_correct" value="3"{{if $d.Values.cor3}} checked{{end}}><span>درست</span></label><input class="p-input" name="opt_text" value="{{$d.Values.opt3}}" placeholder="گزینه ۴" aria-label="متن گزینه ۴"></div>
     </div>
     <button type="button" class="p-btn sm ghost" id="add-opt">＋ افزودن گزینه</button>
   </section>
@@ -75,6 +75,7 @@
   var typeSel = document.getElementById('type');
   var block = document.getElementById('options-block');
   var list = document.getElementById('options');
+  var correctHint = document.getElementById('correct-hint');
   var file = document.getElementById('question_image');
   var preview = document.getElementById('image-preview');
   var previewImg = document.getElementById('image-preview-img');
@@ -82,7 +83,11 @@
   function sync() {
     var descriptive = typeSel.value === 'descriptive';
     block.style.display = descriptive ? 'none' : '';
-    block.querySelectorAll('input').forEach(function (i) { i.disabled = descriptive; });
+    block.querySelectorAll('input').forEach(function (i) {
+      i.disabled = descriptive;
+      if (i.name === 'opt_correct') i.type = typeSel.value === 'multi_choice' ? 'checkbox' : 'radio';
+    });
+    correctHint.textContent = typeSel.value === 'multi_choice' ? 'یک یا چند پاسخ درست را انتخاب کنید.' : 'برای این نوع سؤال فقط یک پاسخ درست انتخاب کنید.';
     document.getElementById('add-opt').disabled = descriptive;
   }
   typeSel.addEventListener('change', sync); sync();
@@ -103,7 +108,7 @@
     var n = list.querySelectorAll('.p-question-option').length;
     if (n >= 6) { alert('حداکثر ۶ گزینه می‌توان افزود.'); return; }
     var row = document.createElement('div'); row.className = 'p-question-option';
-    row.innerHTML = '<label class="p-correct-choice"><input type="checkbox" name="opt_correct" value="' + n + '"><span>درست</span></label>' +
+    row.innerHTML = '<label class="p-correct-choice"><input type="' + (typeSel.value === 'multi_choice' ? 'checkbox' : 'radio') + '" name="opt_correct" value="' + n + '"><span>درست</span></label>' +
       '<input class="p-input" name="opt_text" placeholder="گزینه ' + (n + 1) + '" aria-label="متن گزینه ' + (n + 1) + '">';
     list.appendChild(row);
   });
