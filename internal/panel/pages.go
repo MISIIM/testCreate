@@ -493,15 +493,21 @@ func (q questionRow) TypeLabel() string {
 }
 
 type examDetailData struct {
-	Exam       ExamRow
-	Desc       string
-	Negative   float64
-	OneAttempt bool
-	Questions  []questionRow
-	Limits     Limits
-	PublicURL  string
-	CanEdit    bool
-	AvgScore   string
+	Exam             ExamRow
+	Desc             string
+	StartsDate       string
+	StartsTime       string
+	EndsDate         string
+	EndsTime         string
+	ScheduleEditable bool
+	ScheduleNotice   string
+	Negative         float64
+	OneAttempt       bool
+	Questions        []questionRow
+	Limits           Limits
+	PublicURL        string
+	CanEdit          bool
+	AvgScore         string
 }
 
 // ExamDetail صفحه یک آزمون.
@@ -535,6 +541,8 @@ func (a *App) ExamDetail(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		d.Exam.StartsAt, d.Exam.EndsAt, d.Exam.CreatedAt = fmtLocal(starts), fmtLocal(ends), fmtLocal(created)
+		d.StartsDate, d.StartsTime = fmtJalaliDate(starts), fmtJalaliClock(starts)
+		d.EndsDate, d.EndsTime = fmtJalaliDate(ends), fmtJalaliClock(ends)
 		d.OneAttempt = strings.Contains(string(settings), `"one_attempt_only":true`)
 
 		rows, e := tx.QueryContext(ctx, `
@@ -569,6 +577,17 @@ func (a *App) ExamDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	d.PublicURL = a.PublicURL(d.Exam.Code)
 	d.CanEdit = d.Exam.Status != "published" && lim.CanWrite()
+	d.ScheduleEditable = d.Exam.Status == "draft" && lim.CanWrite()
+	switch r.URL.Query().Get("schedule") {
+	case "saved":
+		d.ScheduleNotice = "زمان‌بندی آزمون به‌روزرسانی شد."
+	case "invalid":
+		d.ScheduleNotice = "تاریخ یا ساعت واردشده معتبر نیست؛ مقدارها را بررسی کنید."
+	case "range":
+		d.ScheduleNotice = "زمان پایان باید بعد از زمان شروع باشد."
+	case "locked":
+		d.ScheduleNotice = "زمان‌بندی فقط تا پیش از انتشار آزمون قابل تغییر است."
+	}
 	a.render(w, r, "panel", "exam_detail", d.Exam.Title+" — OmegaForm",
 		"جزئیات آزمون، سوال‌ها و انتشار.", d)
 }

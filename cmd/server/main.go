@@ -501,6 +501,7 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	mux.Handle("GET /app/exams/new", user(http.HandlerFunc(pnl.NewExamForm)))
 	mux.Handle("POST /app/exams", user(http.HandlerFunc(pnl.CreateExam)))
 	mux.Handle("GET /app/exams/{id}", user(http.HandlerFunc(pnl.ExamDetail)))
+	mux.Handle("POST /app/exams/{id}/schedule", user(http.HandlerFunc(pnl.UpdateSchedule)))
 	mux.Handle("POST /app/exams/{id}/publish", user(http.HandlerFunc(pnl.Publish)))
 	mux.Handle("POST /app/exams/{id}/close", user(http.HandlerFunc(pnl.Close)))
 	mux.Handle("POST /app/exams/{id}/delete", user(http.HandlerFunc(pnl.DeleteExam)))

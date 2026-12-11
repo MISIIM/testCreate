@@ -74,6 +74,45 @@
     </div>
     {{end}}
   </dl>
+
+  {{if $d.ScheduleNotice}}<div class="p-alert" role="status">{{$d.ScheduleNotice}}</div>{{end}}
+  {{if $d.ScheduleEditable}}
+  <details class="p-exam-advanced p-schedule-edit" {{if $d.ScheduleNotice}}open{{end}}>
+    <summary>ویرایش تاریخ و ساعت آزمون <span>فقط تا پیش از انتشار</span></summary>
+    <form class="p-form" method="post" action="/app/exams/{{$e.ID}}/schedule">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      <div class="p-dt-field">
+        <label class="p-dt-label" for="schedule_starts_date">شروع آزمون</label>
+        <div class="p-dt-row">
+          <div class="p-dt-control"><span>تاریخ شمسی</span><div class="p-dt-input-wrap">
+            <input class="p-input p-dt-date" id="schedule_starts_date" name="starts_date" data-jdate required maxlength="10" inputmode="numeric" value="{{$d.StartsDate}}">
+            <button type="button" class="p-dt-btn" data-pick="schedule_starts_date" aria-label="انتخاب تاریخ شروع"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg></button>
+          </div></div>
+          <div class="p-dt-control"><span>ساعت</span><div class="p-dt-input-wrap">
+            <input class="p-input p-dt-time" id="schedule_starts_time" name="starts_time" data-jtime required maxlength="5" inputmode="numeric" value="{{$d.StartsTime}}">
+            <button type="button" class="p-dt-btn" data-pick="schedule_starts_time" aria-label="انتخاب ساعت شروع"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3.2 2"/></svg></button>
+          </div></div>
+        </div>
+      </div>
+      <div class="p-dt-field">
+        <label class="p-dt-label" for="schedule_ends_date">پایان آزمون</label>
+        <div class="p-dt-row">
+          <div class="p-dt-control"><span>تاریخ شمسی</span><div class="p-dt-input-wrap">
+            <input class="p-input p-dt-date" id="schedule_ends_date" name="ends_date" data-jdate required maxlength="10" inputmode="numeric" value="{{$d.EndsDate}}">
+            <button type="button" class="p-dt-btn" data-pick="schedule_ends_date" aria-label="انتخاب تاریخ پایان"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg></button>
+          </div></div>
+          <div class="p-dt-control"><span>ساعت</span><div class="p-dt-input-wrap">
+            <input class="p-input p-dt-time" id="schedule_ends_time" name="ends_time" data-jtime required maxlength="5" inputmode="numeric" value="{{$d.EndsTime}}">
+            <button type="button" class="p-dt-btn" data-pick="schedule_ends_time" aria-label="انتخاب ساعت پایان"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3.2 2"/></svg></button>
+          </div></div>
+        </div>
+      </div>
+      <p class="p-hint">زمان‌ها بر اساس ساعت تهران هستند. پایان باید بعد از شروع باشد.</p>
+      <div class="p-actions"><button class="p-btn primary" type="submit">ذخیره زمان‌بندی</button></div>
+    </form>
+  </details>
+  <script src="{{asset "/static/js/datepicker.js"}}" defer></script>
+  {{end}}
 </div>
 
 <div id="questions" class="xd-qhead">
