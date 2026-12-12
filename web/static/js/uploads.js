@@ -7,11 +7,18 @@
   var LIMITS = {
     question_image: { bytes: 10 * MiB, maxSide: 1200, inspectDimensions: true, maxPixels: 36000000 },
     logo: { bytes: 10 * MiB, maxSide: 1800 },
-    favicon: { bytes: 10 * MiB, maxSide: 512 }
+    favicon: { bytes: 10 * MiB, maxSide: 512 },
+    media_file: { bytes: 10 * MiB, maxSide: 1800 }
   };
 
+  function faNumber(value) {
+    return String(value).replace(/[0-9]/g, function (d) { return "۰۱۲۳۴۵۶۷۸۹"[Number(d)]; }).replace(/\./g, "٫");
+  }
+
   function formatBytes(n) {
-    return n >= MiB ? (n / MiB).toFixed(1) + " مگابایت" : Math.max(1, Math.round(n / 1024)) + " کیلوبایت";
+    if (n >= MiB) return faNumber((n / MiB).toFixed(2)) + " مگابایت";
+    if (n >= 1024) return faNumber((n / 1024).toFixed(1)) + " کیلوبایت";
+    return faNumber(String(n)) + " بایت";
   }
 
   function blobFromCanvas(canvas, type, quality) {
@@ -99,7 +106,7 @@
     box.hidden = true;
     box.setAttribute("role", "group");
     box.setAttribute("aria-label", "پیشرفت بارگذاری فایل");
-    box.innerHTML = '<div class="upload-progress-top"><span class="upload-progress-label">آماده‌سازی فایل…</span><span class="upload-progress-percent">۰٪</span></div><div class="upload-progress-track" role="progressbar" aria-label="درصد بارگذاری" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="upload-progress-fill"></span></div><p class="upload-progress-message" aria-live="polite"></p>';
+    box.innerHTML = '<div class="upload-progress-top"><span class="upload-progress-label">آماده‌سازی فایل…</span><span class="upload-progress-percent">۰٪</span></div><div class="upload-progress-track" role="progressbar" aria-label="درصد بارگذاری" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="upload-progress-fill"></span></div><p class="upload-progress-caption">مجموع بدنهٔ درخواست ارسالی، شامل فایل‌ها و اطلاعات فرم</p><p class="upload-progress-message" aria-live="polite"></p>';
     var actions = form.querySelector(".p-actions, .p-form-submit, [type=submit]");
     if (actions && actions.matches("[type=submit]")) actions.insertAdjacentElement("beforebegin", box);
     else if (actions) actions.insertAdjacentElement("beforebegin", box);
@@ -115,7 +122,7 @@
   }
 
   function faPercent(value) {
-    return String(value).replace(/[0-9]/g, function (d) { return "۰۱۲۳۴۵۶۷۸۹"[Number(d)]; }) + "٪";
+    return faNumber(value) + "٪";
   }
 
   document.querySelectorAll('form[enctype="multipart/form-data"]').forEach(function (form) {
@@ -154,18 +161,22 @@
           }
         }
 
+        var requestTotal = 0;
         var xhr = new XMLHttpRequest();
         xhr.open((form.method || "POST").toUpperCase(), form.action || window.location.href, true);
         xhr.setRequestHeader("X-Requested-With", "XMLHttpRequest");
         var csrfInput = form.querySelector('input[name="_csrf"]');
         if (csrfInput && csrfInput.value) xhr.setRequestHeader("X-CSRF-Token", csrfInput.value);
         xhr.upload.addEventListener("progress", function (e) {
-          if (!e.lengthComputable) {
+          if (!e.lengthComputable || !e.total) {
             progress.label.textContent = "در حال بارگذاری فایل…";
             return;
           }
-          var p = Math.max(0, Math.min(100, Math.round(e.loaded * 100 / e.total)));
-          progress.label.textContent = "در حال بارگذاری " + formatBytes(e.loaded) + " از " + formatBytes(e.total);
+          requestTotal = e.total;
+          var loaded = Math.min(e.loaded, e.total);
+          var remaining = Math.max(0, e.total - loaded);
+          var p = Math.max(0, Math.min(100, Math.round(loaded * 1000 / e.total) / 10));
+          progress.label.textContent = "ارسال‌شده: " + formatBytes(loaded) + " · باقی‌مانده: " + formatBytes(remaining) + " · کل: " + formatBytes(e.total);
           progress.percent.textContent = faPercent(p);
           progress.fill.style.width = p + "%";
           progress.track.setAttribute("aria-valuenow", String(p));
@@ -183,7 +194,7 @@
               return;
             }
             if (finalURL.pathname !== actionURL.pathname || finalURL.search !== actionURL.search) {
-              progress.label.textContent = "بارگذاری کامل شد؛ در حال نمایش نتیجه…";
+              progress.label.textContent = requestTotal ? "ارسال‌شده: " + formatBytes(requestTotal) + " · باقی‌مانده: ۰ بایت · کل: " + formatBytes(requestTotal) : "بارگذاری کامل شد؛ در حال نمایش نتیجه…";
               progress.percent.textContent = faPercent(100);
               progress.fill.style.width = "100%";
               progress.track.setAttribute("aria-valuenow", "100");
@@ -197,7 +208,7 @@
               document.close();
               return;
             }
-            progress.label.textContent = "بارگذاری کامل شد.";
+            progress.label.textContent = requestTotal ? "ارسال‌شده: " + formatBytes(requestTotal) + " · باقی‌مانده: ۰ بایت · کل: " + formatBytes(requestTotal) : "بارگذاری کامل شد.";
             progress.percent.textContent = faPercent(100);
             progress.fill.style.width = "100%";
             progress.track.setAttribute("aria-valuenow", "100");

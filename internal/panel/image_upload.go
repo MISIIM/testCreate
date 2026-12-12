@@ -114,6 +114,10 @@ func (p *preparedImage) insert(ctx context.Context, tx *sql.Tx, tenantID, userID
 	return err
 }
 
+func FitImage(src image.Image, maxSide int) image.Image {
+	return fitImage(src, maxSide)
+}
+
 func fitImage(src image.Image, maxSide int) image.Image {
 	b := src.Bounds()
 	w, h := b.Dx(), b.Dy()

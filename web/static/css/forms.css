@@ -232,6 +232,7 @@ html[data-theme="dark"] .p-alert.info { color: var(--brand-300); }
 .upload-progress-percent { flex: none; color: var(--brand-600); font-variant-numeric: tabular-nums; }
 .upload-progress-track { height: 7px; margin-top: 9px; overflow: hidden; border-radius: 99px; background: var(--border); }
 .upload-progress-fill { display: block; width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--brand-600), var(--teal-500)); transition: width .16s linear; }
+.upload-progress-caption { margin-top: 5px; color: var(--muted); font-size: 11px; line-height: 1.6; }
 .upload-progress-message { margin-top: 7px; color: var(--muted); font-size: 12px; line-height: 1.65; }
 .upload-progress-message:empty { display: none; }
 .upload-progress.is-done { border-color: color-mix(in srgb, var(--success) 38%, var(--border)); }

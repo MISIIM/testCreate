@@ -417,7 +417,7 @@ func allowLargeRequestBody(r *http.Request) bool {
 	if r.Method != http.MethodPost {
 		return false
 	}
-	if r.URL.Path == "/admin/system/branding" {
+	if r.URL.Path == "/admin/system/branding" || r.URL.Path == "/admin/media/upload" {
 		return true
 	}
 	return strings.HasPrefix(r.URL.Path, "/app/exams/") && strings.HasSuffix(r.URL.Path, "/questions")
@@ -572,6 +572,11 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	mux.Handle("GET /admin/system", super(http.HandlerFunc(adm.System)))
 	mux.Handle("POST /admin/system/support", super(http.HandlerFunc(adm.SaveSupport)))
 	mux.Handle("POST /admin/system/branding", super(http.HandlerFunc(adm.SaveBranding)))
+	mux.Handle("GET /admin/media", super(http.HandlerFunc(adm.Media)))
+	mux.Handle("POST /admin/media/upload", super(http.HandlerFunc(adm.UploadMedia)))
+	mux.Handle("GET /admin/media/{id}/file", super(http.HandlerFunc(adm.MediaFile)))
+	mux.Handle("POST /admin/media/{id}/{target}", super(http.HandlerFunc(adm.UseMediaAsBrand)))
+	mux.Handle("POST /admin/media/{id}/delete", super(http.HandlerFunc(adm.DeleteMedia)))
 	mux.HandleFunc("GET /site-assets/{asset}", adm.BrandAsset)
 	mux.Handle("GET /admin/tenants", super(http.HandlerFunc(adm.Tenants)))
 	mux.Handle("POST /admin/tenants/{id}/plan", super(http.HandlerFunc(adm.SetPlan)))

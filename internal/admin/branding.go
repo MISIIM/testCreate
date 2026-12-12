@@ -181,6 +181,9 @@ func (a *App) storeBrandFile(w http.ResponseWriter, r *http.Request, field strin
 		if err := a.SaveSetting(r.Context(), "site_"+field+"_ext", strings.TrimPrefix(ext, ".")); err != nil {
 			return err
 		}
+		if err := a.SaveSetting(r.Context(), "site_"+field+"_media_id", ""); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -191,6 +194,11 @@ func (a *App) BrandAsset(w http.ResponseWriter, r *http.Request) {
 	if field != "logo" && field != "favicon" {
 		http.NotFound(w, r)
 		return
+	}
+	if mediaID, err := a.DB.Setting(r.Context(), "site_"+field+"_media_id"); err == nil && mediaID != "" {
+		if a.serveMediaID(w, r, mediaID) {
+			return
+		}
 	}
 	ext, _ := a.DB.Setting(r.Context(), "site_"+field+"_ext")
 	if (ext == "png" || ext == "jpg") && a.UploadDir != "" {

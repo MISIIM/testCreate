@@ -1380,3 +1380,20 @@ html[data-theme="dark"] .dash-stat { box-shadow:none;border-color:var(--border);
 }
 .dash-stats { grid-template-columns:repeat(4,minmax(0,1fr)); }
 @media (max-width:980px) { .dash-stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+
+/* ---------- کتابخانهٔ رسانه ---------- */
+.media-current-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; margin-top: 18px; }
+.media-current-item { display: flex; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-2); }
+.media-current-item img { width: 52px; height: 52px; flex: none; object-fit: contain; }
+.media-current-item div { display: grid; gap: 3px; }
+.media-current-item a { color: var(--brand-600); font-size: 12px; font-weight: 600; }
+.media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 235px), 1fr)); gap: 14px; }
+.media-card { min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); }
+.media-thumb { height: 180px; display: grid; place-items: center; padding: 12px; background: var(--surface-2); border-bottom: 1px solid var(--border); }
+.media-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.media-info { display: grid; gap: 4px; padding: 12px 13px 8px; color: var(--muted); font-size: 11.5px; }
+.media-name { overflow: hidden; color: var(--text); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.media-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 12px 12px; }
+.media-actions form { margin: 0; }
+.media-protected { color: var(--muted); font-size: 11px; }
+.p-pagination { display: flex; justify-content: space-between; gap: 12px; margin-top: 18px; }

@@ -1,0 +1,62 @@
+{{define "content"}}
+<div class="p-card">
+  <div class="p-card-head">
+    <div><h2>کتابخانهٔ چندرسانه‌ای</h2><p class="p-sub">تصویرهای سؤال‌ها و رسانه‌های بارگذاری‌شدهٔ سایت در این صفحه نگهداری می‌شوند.</p></div>
+    <span class="b b-blue">{{fa .Data.Total}} فایل</span>
+  </div>
+  {{if eq .Data.Notice "upload"}}<div class="p-alert ok" role="status">تصویر بهینه و به کتابخانه اضافه شد.</div>{{end}}
+  {{if eq .Data.Notice "logo"}}<div class="p-alert ok" role="status">تصویر انتخاب‌شده به‌عنوان لوگوی سایت فعال شد.</div>{{end}}
+  {{if eq .Data.Notice "favicon"}}<div class="p-alert ok" role="status">تصویر انتخاب‌شده به‌عنوان آیکن مرورگر فعال شد.</div>{{end}}
+  {{if eq .Data.Notice "delete"}}<div class="p-alert ok" role="status">فایل بلااستفاده حذف شد.</div>{{end}}
+  {{if eq .Data.Notice "used"}}<div class="p-alert info" role="status">این فایل به سؤال، لوگو یا آیکن متصل است و حذف نشد.</div>{{end}}
+
+  <div class="media-current-grid">
+    <div class="media-current-item"><img src="{{.Data.CurrentLogo}}" alt="لوگوی فعلی"><div><strong>لوگوی فعلی</strong><a href="/admin/system">تغییر لوگو</a></div></div>
+    <div class="media-current-item"><img src="{{.Data.CurrentFavicon}}" alt="آیکن فعلی"><div><strong>آیکن مرورگر</strong><a href="/admin/system">تنظیمات هویت سایت</a></div></div>
+  </div>
+</div>
+
+<div class="p-card">
+  <div class="p-card-head"><h2>افزودن تصویر به کتابخانه</h2><span class="b b-gray">PNG یا JPEG · حداکثر ۱۰ مگابایت</span></div>
+  <p class="p-note u-mt0">تصویر پیش از ذخیره در سمت سرور اعتبارسنجی و بهینه می‌شود. متن و نمودارهای PNG بدون فشرده‌سازی مخرب حفظ می‌شوند.</p>
+  <form method="post" action="/admin/media/upload" enctype="multipart/form-data" class="p-form-grid">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <label class="p-field-sm p-field-grow" for="media_file"><span class="p-field-label">انتخاب تصویر</span>
+      <input class="p-input" id="media_file" name="media_file" type="file" accept="image/png,image/jpeg" required>
+    </label>
+    <div class="p-form-submit"><button class="p-btn primary" type="submit">بارگذاری و بهینه‌سازی</button></div>
+  </form>
+</div>
+
+<div class="p-card">
+  <div class="p-card-head"><h2>تصاویر ذخیره‌شده</h2><span class="b b-gray">صفحه {{fa .Data.Page}} از {{fa .Data.Pages}}</span></div>
+  {{if .Data.Items}}
+  <div class="media-grid">
+    {{range .Data.Items}}
+    <article class="media-card">
+      <a class="media-thumb" href="{{.URL}}" target="_blank" rel="noopener"><img src="{{.URL}}" alt="پیش‌نمایش {{.Name}}" loading="lazy"></a>
+      <div class="media-info">
+        <strong class="media-name" title="{{.Name}}">{{.Name}}</strong>
+        <span>{{.Kind}}{{if .Owner}} · {{.Owner}}{{end}}</span>
+        <span>{{fa .Width}}×{{fa .Height}} · {{.SizeLabel}}</span>
+        <span>{{.Created}}{{if .Used}} · در حال استفاده{{else}} · بلااستفاده{{end}}</span>
+      </div>
+      <div class="media-actions">
+        {{if .LogoSelected}}<span class="b b-green">لوگو</span>{{else}}<form method="post" action="/admin/media/{{.ID}}/logo"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="p-btn sm" type="submit">انتخاب لوگو</button></form>{{end}}
+        {{if .FaviconSelected}}<span class="b b-green">آیکن</span>{{else}}<form method="post" action="/admin/media/{{.ID}}/favicon"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="p-btn sm ghost" type="submit">انتخاب آیکن</button></form>{{end}}
+        {{if .CanDelete}}<form method="post" action="/admin/media/{{.ID}}/delete" data-confirm="حذف این فایل؟"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="p-btn sm danger" type="submit">حذف</button></form>{{else}}<span class="media-protected">فایلِ استفاده‌شده</span>{{end}}
+      </div>
+    </article>
+    {{end}}
+  </div>
+  {{else}}
+  <div class="p-empty"><strong>هنوز تصویری در کتابخانه نیست.</strong><p>تصویرهای سؤال‌های قبلی و تصویرهای جدید پس از بارگذاری اینجا دیده می‌شوند.</p></div>
+  {{end}}
+  {{if or .Data.PrevURL .Data.NextURL}}
+  <nav class="p-pagination" aria-label="صفحه‌های رسانه">
+    {{if .Data.PrevURL}}<a class="p-btn sm" href="{{.Data.PrevURL}}">صفحهٔ قبل</a>{{end}}
+    {{if .Data.NextURL}}<a class="p-btn sm" href="{{.Data.NextURL}}">صفحهٔ بعد</a>{{end}}
+  </nav>
+  {{end}}
+</div>
+{{end}}
