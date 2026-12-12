@@ -28,10 +28,10 @@
           <td>
             <a href="/admin/tenants?q={{.Tenant}}" style="color:var(--text);font-weight:600">{{.Tenant}}</a>
           </td>
-          <td class="mono">{{.Mobile}}</td>
+          <td><span class="mono">{{.Mobile}}</span></td>
           <td><span class="b b-blue">{{.PlanText}}</span></td>
           <td style="color:var(--muted);font-size:12.5px;max-width:220px">{{if .Note}}{{.Note}}{{else}}—{{end}}</td>
-          <td class="mono u-note-xs">{{.Created}}</td>
+          <td class="u-note-xs"><span class="mono">{{.Created}}</span></td>
           <td>
             {{if eq .Status "pending"}}<span class="b b-amber">در انتظار</span>
             {{else if eq .Status "approved"}}<span class="b b-green">تأییدشده</span>
