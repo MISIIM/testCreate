@@ -1008,25 +1008,106 @@ func (a *App) startTrialIfPossible(ctx context.Context, u *auth.User) {
 	})
 }
 
-// Close آزمون را می‌بندد.
+// Close آزمون منتشرشده را پس از تأیید کاربر می‌بندد.
 func (a *App) Close(w http.ResponseWriter, r *http.Request) {
 	u := a.need(w, r)
 	if u == nil {
 		return
 	}
-	id, ok := pathID(r, "id")
-	if !ok {
-		a.fail(w, r, 404, "آزمون یافت نشد.")
+	if !a.requireRole(w, r, "بستن آزمون", u.CanOperate()) {
 		return
 	}
-	ctx := r.Context()
-	_ = a.DB.InScope(ctx, db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
-		_, e := tx.ExecContext(ctx,
-			`UPDATE exams SET status = 'closed' WHERE id = $1 AND tenant_id = $2`, id, u.TenantID)
-		return e
+	id, ok := pathID(r, "id")
+	if !ok {
+		a.fail(w, r, http.StatusNotFound, "آزمون یافت نشد.")
+		return
+	}
+	var changed int64
+	err := a.DB.InScope(r.Context(), db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE exams SET status='closed'
+			WHERE id=$1 AND tenant_id=$2 AND deleted_at IS NULL AND status='published'`, id, u.TenantID)
+		if err != nil {
+			return err
+		}
+		changed, err = res.RowsAffected()
+		return err
 	})
-	a.logAudit(ctx, u, "exam.close", "exam", id)
+	if err != nil {
+		a.Log.Error("بستن آزمون ناموفق", "err", err, "exam_id", id)
+		a.fail(w, r, http.StatusInternalServerError, "بستن آزمون ناموفق بود.")
+		return
+	}
+	if changed == 0 {
+		a.fail(w, r, http.StatusConflict, "فقط آزمون منتشرشده را می‌توان بست.")
+		return
+	}
+	a.logAudit(r.Context(), u, "exam.close", "exam", id)
 	http.Redirect(w, r, fmt.Sprintf("/app/exams/%d?ok=closed", id), http.StatusSeeOther)
+}
+
+// Reopen آزمون بسته‌شده را با رعایت زمان‌بندی و سهمیه دوباره منتشر می‌کند.
+func (a *App) Reopen(w http.ResponseWriter, r *http.Request) {
+	u := a.need(w, r)
+	if u == nil {
+		return
+	}
+	if !a.requireRole(w, r, "بازکردن دوبارهٔ آزمون", u.CanOperate()) {
+		return
+	}
+	id, ok := pathID(r, "id")
+	if !ok {
+		a.fail(w, r, http.StatusNotFound, "آزمون یافت نشد.")
+		return
+	}
+	lim, err := a.LimitsOf(r.Context(), u.TenantID)
+	if err != nil {
+		a.fail(w, r, http.StatusInternalServerError, "خواندن محدودیت‌های حساب ناموفق بود.")
+		return
+	}
+	if !lim.CanWrite() {
+		a.fail(w, r, http.StatusForbidden, "وضعیت حساب اجازهٔ بازکردن آزمون را نمی‌دهد.")
+		return
+	}
+	var problems []string
+	err = a.DB.InScope(r.Context(), db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
+		var status string
+		var ends time.Time
+		if err := tx.QueryRowContext(ctx, `SELECT status, ends_at FROM exams
+			WHERE id=$1 AND tenant_id=$2 AND deleted_at IS NULL FOR UPDATE`, id, u.TenantID).Scan(&status, &ends); err != nil {
+			return err
+		}
+		if status != "closed" {
+			problems = append(problems, "فقط آزمون بسته‌شده را می‌توان دوباره باز کرد.")
+			return nil
+		}
+		if !ends.After(time.Now().UTC()) {
+			problems = append(problems, "زمان پایان آزمون گذشته است؛ ابتدا زمان‌بندی را اصلاح کنید.")
+			return nil
+		}
+		var active int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM exams
+			WHERE tenant_id=$1 AND status='published' AND deleted_at IS NULL`, u.TenantID).Scan(&active); err != nil {
+			return err
+		}
+		if lim.MaxActiveExams > 0 && active >= lim.MaxActiveExams {
+			problems = append(problems, fmt.Sprintf("سقف آزمون فعال پلن پر شده است (%d از %d). یک آزمون را ببند یا پلن را ارتقا بده.", active, lim.MaxActiveExams))
+			return nil
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE exams SET status='published'
+			WHERE id=$1 AND tenant_id=$2 AND status='closed'`, id, u.TenantID)
+		return err
+	})
+	if err != nil {
+		a.Log.Error("بازکردن آزمون ناموفق", "err", err, "exam_id", id)
+		a.fail(w, r, http.StatusInternalServerError, "بازکردن آزمون ناموفق بود یا آزمون یافت نشد.")
+		return
+	}
+	if len(problems) > 0 {
+		a.fail(w, r, http.StatusUnprocessableEntity, strings.Join(problems, " "))
+		return
+	}
+	a.logAudit(r.Context(), u, "exam.reopen", "exam", id)
+	http.Redirect(w, r, fmt.Sprintf("/app/exams/%d?ok=reopened", id), http.StatusSeeOther)
 }
 
 // DeleteExam حذف نرم.

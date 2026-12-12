@@ -58,9 +58,17 @@
       </form>
       {{end}}
       {{if eq $e.Status "published"}}
-      <form method="post" action="/app/exams/{{$e.ID}}/close" class="u-mt0">
+      <form method="post" action="/app/exams/{{$e.ID}}/close" class="u-mt0"
+            data-confirm="با بستن آزمون، شرکت‌کنندگان جدید دیگر نمی‌توانند وارد شوند. آیا مطمئن هستید؟">
         <input type="hidden" name="_csrf" value="{{.CSRF}}">
         <button class="p-btn sm" type="submit">بستن آزمون</button>
+      </form>
+      {{end}}
+      {{if eq $e.Status "closed"}}
+      <form method="post" action="/app/exams/{{$e.ID}}/reopen" class="u-mt0"
+            data-confirm="آزمون دوباره برای شرکت‌کنندگان باز می‌شود. ادامه می‌دهید؟">
+        <input type="hidden" name="_csrf" value="{{.CSRF}}">
+        <button class="p-btn sm primary" type="submit">بازکردن آزمون</button>
       </form>
       {{end}}
       <a class="p-btn sm" href="/app/exams/{{$e.ID}}/results">نتایج</a>

@@ -191,6 +191,8 @@ func Flash(r *http.Request) string {
 		return "آزمون منتشر شد؛ لینک شرکت را برای شرکت‌کنندگان بفرست."
 	case "closed":
 		return "آزمون بسته شد."
+	case "reopened":
+		return "آزمون دوباره منتشر شد و امکان شرکت فراهم است."
 	case "deleted":
 		return "آزمون حذف شد."
 	case "graded":
