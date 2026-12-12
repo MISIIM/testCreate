@@ -28,26 +28,26 @@
 /* ---------- ۱) توکن‌ها ---------- */
 :root {
   /* رنگ برند */
-  --brand-50:  #eef0ff;
-  --brand-100: #dcdefe;
-  --brand-200: #c3c6fc;
-  --brand-300: #a5a8fb;
-  --brand-500: #5b5bd6;
-  --brand-600: #4f46e5;
-  --brand-700: #4338ca;
-  --violet-500: #7c3aed;
-  --teal-500:  #0ea5a4;
+  --brand-50:  #eff6ff;
+  --brand-100: #dbeafe;
+  --brand-200: #bfdbfe;
+  --brand-300: #93c5fd;
+  --brand-500: #2563eb;
+  --brand-600: #1d4ed8;
+  --brand-700: #1e40af;
+  --violet-500: #0891b2;
+  --teal-500:  #0e7490;
 
   /* سطوح */
-  --bg:        #f6f7fa;
-  --bg-soft:   #eceff5;
+  --bg:        #f4f7fb;
+  --bg-soft:   #eaf0f7;
   --surface:   #ffffff;
-  --surface-2: #f8f9fc;
-  --text:      #0e1526;
-  --text-2:    #3a4460;
-  --muted:     #68718b;
-  --border:    #e3e7ef;
-  --border-2:  #eef0f5;
+  --surface-2: #f7f9fc;
+  --text:      #102033;
+  --text-2:    #3c5068;
+  --muted:     #62738b;
+  --border:    #dce5ef;
+  --border-2:  #edf2f7;
 
   --success: #0f9d58;
   --warn:    #d97706;
@@ -63,49 +63,49 @@
   --gutter:    clamp(16px, 4.5vw, 28px);
 
   /* شعاع */
-  --r-sm: 8px;
-  --r-md: 12px;
-  --r-lg: 16px;
-  --r-xl: 22px;
+  --r-sm: 9px;
+  --r-md: 13px;
+  --r-lg: 18px;
+  --r-xl: 24px;
   --r-full: 999px;
 
-  --container: 1140px;
+  --container: 1200px;
   --header-h: 64px;
 
-  --ring: 0 0 0 3px rgba(91, 91, 214, .28);
+  --ring: 0 0 0 3px rgba(37, 99, 235, .25);
 
   /* سایه‌های لایه‌ای و نرم */
   --shadow-xs: 0 1px 2px rgba(13, 20, 36, .05);
   --shadow-sm: 0 1px 2px rgba(13, 20, 36, .06), 0 1px 3px rgba(13, 20, 36, .04);
   --shadow-md: 0 6px 16px -6px rgba(13, 20, 36, .12), 0 2px 6px -2px rgba(13, 20, 36, .06);
   --shadow-lg: 0 24px 48px -18px rgba(13, 20, 36, .22);
-  --shadow-glow: 0 24px 60px -26px rgba(79, 70, 229, .45);
+  --shadow-glow: 0 24px 60px -26px rgba(37, 99, 235, .38);
 
   --ease: cubic-bezier(.22, .61, .36, 1);
 }
 
 html[data-theme="dark"] {
-  --bg:        #070b14;
-  --bg-soft:   #0b1120;
-  --surface:   #0f1626;
-  --surface-2: #0c1322;
-  --text:      #e9eefb;
-  --text-2:    #c2cbe0;
-  --muted:     #8b96b0;
-  --border:    #1c2539;
-  --border-2:  #151d2e;
+  --bg:        #08111e;
+  --bg-soft:   #0d1a2b;
+  --surface:   #101d2e;
+  --surface-2: #0c1726;
+  --text:      #eaf2fc;
+  --text-2:    #c2d2e5;
+  --muted:     #91a4bb;
+  --border:    #20344a;
+  --border-2:  #17283b;
 
-  --brand-50:  #171a3a;
-  --brand-100: #1e2150;
-  --brand-200: #262a63;
-  --brand-300: #8b8ef7;
+  --brand-50:  #102945;
+  --brand-100: #153858;
+  --brand-200: #1b4d73;
+  --brand-300: #7db7f7;
 
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, .5);
   --shadow-sm: 0 2px 6px rgba(0, 0, 0, .45);
   --shadow-md: 0 8px 20px -8px rgba(0, 0, 0, .6);
   --shadow-lg: 0 28px 60px -20px rgba(0, 0, 0, .75);
-  --shadow-glow: 0 24px 70px -28px rgba(99, 102, 241, .55);
-  --ring: 0 0 0 3px rgba(139, 142, 247, .35);
+  --shadow-glow: 0 24px 70px -28px rgba(37, 99, 235, .42);
+  --ring: 0 0 0 3px rgba(96, 165, 250, .35);
 }
 
 /* ---------- ۲) پایه ---------- */
@@ -206,11 +206,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
   background: color-mix(in srgb, var(--bg) 88%, transparent);
   backdrop-filter: saturate(180%) blur(16px);
   border-bottom: 1px solid transparent;
-  transition: border-color .25s var(--ease), background .25s var(--ease);
+  box-shadow: 0 4px 18px rgba(16, 32, 51, .025);
+  transition: border-color .25s var(--ease), background .25s var(--ease), box-shadow .25s var(--ease);
 }
 .site-header.is-stuck {
   border-bottom-color: var(--border);
-  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  box-shadow: var(--shadow-xs);
 }
 
 .nav {
@@ -235,7 +237,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   display: grid;
   place-items: center;
   background: linear-gradient(135deg, var(--brand-600), var(--violet-500));
-  box-shadow: 0 6px 16px -8px rgba(79, 70, 229, .9);
+  box-shadow: 0 6px 16px -8px rgba(29, 78, 216, .9);
   color: #fff;
   font-size: 17px;
   flex: none;
@@ -254,10 +256,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .nav-actions .btn-ghost { display: none; }
 
 .icon-btn {
-  width: 40px; height: 40px;
+  width: 44px; height: 44px;
   display: grid;
   place-items: center;
-  border-radius: var(--r-sm);
+  border-radius: var(--r-md);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-2);
@@ -385,7 +387,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .hero::before {
   width: min(520px, 90vw); height: min(520px, 90vw);
   top: -200px; inset-inline-start: -140px;
-  background: radial-gradient(circle, rgba(91, 91, 214, .5), transparent 70%);
+  background: radial-gradient(circle, rgba(37, 99, 235, .5), transparent 70%);
 }
 .hero::after {
   width: min(440px, 80vw); height: min(440px, 80vw);
@@ -731,8 +733,9 @@ html[data-theme="dark"] .timer { color: var(--brand-300); }
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  padding: clamp(20px, 3.5vw, 26px);
+  border-radius: var(--r-xl);
+  padding: clamp(22px, 3.5vw, 28px);
+  box-shadow: var(--shadow-xs);
   transition: transform .25s var(--ease), box-shadow .25s var(--ease), border-color .25s var(--ease);
 }
 .card:hover {
@@ -786,7 +789,7 @@ html[data-theme="dark"] .f-icon { color: var(--brand-300); }
   color: #fff;
   font-size: 14px;
   font-weight: 700;
-  box-shadow: 0 8px 18px -8px rgba(79, 70, 229, .9);
+  box-shadow: 0 8px 18px -8px rgba(29, 78, 216, .9);
 }
 .step h3 { font-size: 16px; margin-bottom: var(--sp-2); }
 .step p { color: var(--text-2); font-size: 14.5px; line-height: 1.85; }
@@ -985,7 +988,7 @@ html[data-theme="dark"] .f-icon { color: var(--brand-300); }
   z-index: 9999;
   width: 0;
   background: linear-gradient(90deg, var(--brand-500), var(--violet-500));
-  box-shadow: 0 0 8px rgba(91, 91, 214, .6);
+  box-shadow: 0 0 8px rgba(37, 99, 235, .6);
   opacity: 0;
   transition: width .25s var(--ease), opacity .2s var(--ease);
   pointer-events: none;

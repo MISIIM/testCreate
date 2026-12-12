@@ -6,7 +6,7 @@
     place-items: center;
     padding: clamp(16px, 4vw, 40px) var(--gutter);
     background:
-      radial-gradient(900px 500px at 70% -10%, rgba(91,91,214,.12), transparent 60%),
+      radial-gradient(900px 500px at 70% -10%, rgba(37,99,235,.12), transparent 60%),
       var(--bg);
   }
   .join-card {

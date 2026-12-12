@@ -4,7 +4,7 @@
     display: grid;
     place-items: center;
     padding: 2rem 1rem;
-    background: radial-gradient(900px 500px at 50% -20%, rgba(91,91,214,.12), transparent 60%), var(--bg);
+    background: radial-gradient(900px 500px at 50% -20%, rgba(37,99,235,.12), transparent 60%), var(--bg);
   }
   .done-card {
     width: 100%;
