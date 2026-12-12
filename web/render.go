@@ -27,10 +27,12 @@ func SetSiteBranding(name, description, color string) {
 	}
 	siteBranding.description = strings.TrimSpace(description)
 	validColor := len(color) == 7 && color[0] == '#'
-	for _, c := range color[1:] {
-		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
-			validColor = false
-			break
+	if validColor {
+		for _, c := range color[1:] {
+			if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+				validColor = false
+				break
+			}
 		}
 	}
 	if validColor {
