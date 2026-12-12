@@ -54,7 +54,7 @@ func (a *App) SaveBranding(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "ذخیره تنظیمات در دسترس نیست", http.StatusServiceUnavailable)
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 21<<20)
+	r.Body = http.MaxBytesReader(w, r.Body, 22<<20)
 	if err := r.ParseMultipartForm(1 << 20); err != nil {
 		http.Error(w, "حجم اطلاعات ارسالی بیش از حد مجاز است", http.StatusRequestEntityTooLarge)
 		return

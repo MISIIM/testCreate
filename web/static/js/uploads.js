@@ -6,8 +6,8 @@
   var MAX_INPUT_BYTES = 40 * MiB;
   var LIMITS = {
     question_image: { bytes: 10 * MiB, maxSide: 1200, inspectDimensions: true, maxPixels: 36000000 },
-    logo: { bytes: 10 * MiB, maxSide: 1800 },
-    favicon: { bytes: 10 * MiB, maxSide: 512 },
+    logo: { bytes: 10 * MiB, maxSide: 1800, inspectDimensions: true, maxPixels: 36000000 },
+    favicon: { bytes: 10 * MiB, maxSide: 512, inspectDimensions: true, maxPixels: 36000000 },
     media_file: { bytes: 10 * MiB, maxSide: 1800 }
   };
 
@@ -96,7 +96,7 @@
     text = text.replace(/\s+/g, " ").trim();
     if (text.length > 260) text = text.slice(0, 260) + "…";
     return text || (xhr.status === 413
-      ? "حجم فایل از سقف مجاز بیشتر است. تصویر را کوچک‌تر کنید و دوباره تلاش کنید."
+      ? "ارسال به پایان رسید، اما سرور کل درخواست را نپذیرفت. اگر چند فایل انتخاب کرده‌اید، هر فایل را جداگانه بفرستید یا حجم فایل‌ها را کمتر کنید."
       : "ارسال فایل ناموفق بود. اتصال را بررسی کنید و دوباره تلاش کنید.");
   }
 
