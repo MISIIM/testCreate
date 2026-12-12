@@ -18,36 +18,38 @@
     </div>
   </div>
   <div class="xd-qr-panel" id="exam-qr-panel" hidden>
-    <div id="exam-qr" class="xd-qr" aria-label="کد QR لینک آزمون"></div>
-    <p class="p-hint">شرکت‌کننده می‌تواند با دوربین تلفن همراه این کد را اسکن کند.</p>
+    <figure class="xd-qr-figure">
+      <div id="exam-qr" class="xd-qr" role="img" aria-label="کد QR لینک شرکت در آزمون"></div>
+      <figcaption class="p-hint">برای بازکردن لینک آزمون، کد را با دوربین تلفن همراه اسکن کنید. لینک متنی بالا نیز قابل کپی است.</figcaption>
+    </figure>
   </div>
 </section>
 <script src="{{asset "/static/js/vendor/qrcode-generator-2.0.4.js"}}" defer></script>
 <script src="{{asset "/static/js/share-exam.js"}}" defer></script>
 {{end}}
 
-<div class="p-grid cols-4">
-  <div class="p-card p-stat">
-    <span class="p-stat-label">وضعیت</span>
-    <span class="xd-badge-wrap"><span class="b {{$e.Badge}}">{{$e.StatusLabel}}</span></span>
-  </div>
-  <div class="p-card p-stat">
-    <span class="p-stat-label">کد شرکت</span>
-    <span class="p-stat-value xd-code">{{$e.Code}}</span>
-  </div>
-  <div class="p-card p-stat">
-    <span class="p-stat-label">مدت پاسخ‌گویی</span>
-    <span class="p-stat-value u-title-sm">{{fa $e.Duration}} <small class="xd-unit">دقیقه</small></span>
-  </div>
-  <div class="p-card p-stat">
-    <span class="p-stat-label">شرکت‌کنندگان</span>
-    <span class="p-stat-value">{{fa $e.Attempts}}</span>
-  </div>
-</div>
+<section class="p-grid cols-4 xd-stat-grid" aria-label="خلاصه آزمون">
+  <dl class="p-card p-stat">
+    <dt class="p-stat-label">وضعیت</dt>
+    <dd class="xd-badge-wrap"><span class="b {{$e.Badge}}">{{$e.StatusLabel}}</span></dd>
+  </dl>
+  <dl class="p-card p-stat">
+    <dt class="p-stat-label">کد شرکت</dt>
+    <dd class="p-stat-value xd-code">{{$e.Code}}</dd>
+  </dl>
+  <dl class="p-card p-stat">
+    <dt class="p-stat-label">مدت پاسخ‌گویی</dt>
+    <dd class="p-stat-value u-title-sm">{{fa $e.Duration}} <small class="xd-unit">دقیقه</small></dd>
+  </dl>
+  <dl class="p-card p-stat">
+    <dt class="p-stat-label">شرکت‌کنندگان</dt>
+    <dd class="p-stat-value">{{fa $e.Attempts}}</dd>
+  </dl>
+</section>
 
-<div class="p-card">
+<section class="p-card" aria-labelledby="exam-info-title">
   <div class="p-card-head">
-    <h2>اطلاعات آزمون</h2>
+    <h2 id="exam-info-title">اطلاعات آزمون</h2>
     <div class="xd-actions">
       {{if eq $e.Status "draft"}}
       <form method="post" action="/app/exams/{{$e.ID}}/publish" class="u-mt0">
@@ -130,20 +132,21 @@
   </details>
   <script src="{{asset "/static/js/datepicker.js"}}" defer></script>
   {{end}}
-</div>
+</section>
 
-<div id="questions" class="xd-qhead">
-  <h2>سوال‌ها <span class="b b-gray">{{fa $e.Questions}}</span></h2>
+<section id="questions" aria-labelledby="questions-title">
+<div class="xd-qhead">
+  <h2 id="questions-title">سوال‌ها <span class="b b-gray">{{fa $e.Questions}}</span></h2>
   {{if $d.CanEdit}}
   <a class="p-btn primary sm" href="/app/exams/{{$e.ID}}/questions/new">افزودن سوال</a>
   {{end}}
 </div>
 
 {{if $d.Questions}}
-<div class="xd-qlist">
+<ol class="xd-qlist" aria-label="سوال‌های آزمون">
   {{range $i, $q := $d.Questions}}
-  <div class="p-q">
-    <div class="p-q-num">{{fa (add $i 1)}}</div>
+  <li class="p-q">
+    <div class="p-q-num" aria-hidden="true">{{fa (add $i 1)}}</div>
     <div class="p-q-body">
       {{if $q.Body}}<p class="p-q-text">{{$q.Body}}</p>{{end}}
       {{if $q.ImageURL}}<img class="p-question-image" src="{{$q.ImageURL}}" alt="تصویر سؤال {{fa (add $i 1)}}" loading="lazy">{{end}}
@@ -153,9 +156,9 @@
         {{if $q.Options}}<span>{{fa $q.Options}} گزینه</span>{{end}}
       </div>
     </div>
-  </div>
+  </li>
   {{end}}
-</div>
+</ol>
 {{else}}
 <div class="p-empty">
   <div class="p-empty-icon">
@@ -166,4 +169,5 @@
   {{if $d.CanEdit}}<a class="p-btn primary" href="/app/exams/{{$e.ID}}/questions/new">افزودن سوال</a>{{end}}
 </div>
 {{end}}
+</section>
 {{end}}

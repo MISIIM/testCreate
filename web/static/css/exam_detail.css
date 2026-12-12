@@ -6,6 +6,9 @@
 
 /* کارت‌های آمار: وضعیت و «دقیقه» را کمی ریزتر/جدا نشان می‌دهد. */
 .xd-badge-wrap { margin-top: .2rem; }
+.xd-stat-grid .p-stat { margin: 0; }
+.xd-stat-grid .p-stat dd { margin: 0; min-width: 0; }
+.xd-stat-grid .p-stat dt { margin: 0; }
 .xd-code { font-size: 1.25rem; letter-spacing: .12em; direction: ltr; }
 .xd-unit { font-size: .8rem; color: var(--muted); }
 
@@ -36,4 +39,6 @@
 .xd-qhead h2 { font-size: 1rem; margin: 0; }
 
 /* فهرست سوال‌ها. */
-.xd-qlist { display: grid; gap: .7rem; }
+.xd-qlist { display: grid; gap: .7rem; margin: 0; padding: 0; list-style: none; }
+.xd-qr-figure { display: grid; justify-items: center; gap: .6rem; margin: 0; }
+.xd-qr-figure figcaption { max-width: 42ch; margin: 0; text-align: center; }
