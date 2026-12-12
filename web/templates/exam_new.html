@@ -90,9 +90,8 @@
     <div class="p-field">
       <label for="access_mode">دسترسی شرکت‌کنندگان</label>
       <select class="p-select" id="access_mode" name="access_mode">
-        <option value="open">آزاد؛ ورود برای همه</option>
-        <option value="password">فقط فهرست مجاز با رمز</option>
-        <option value="otp">فقط فهرست مجاز با رمز یک‌بارمصرف پیامکی</option>
+        <option value="open" {{if or (eq $f.access_mode "") (eq $f.access_mode "open")}}selected{{end}}>آزاد؛ ورود برای همه</option>
+        <option value="password" {{if eq $f.access_mode "password"}}selected{{end}}>فقط فهرست مجاز با رمز</option>
       </select>
       <span class="p-hint">پس از ساخت آزمون، فهرست را از فایل Excel در صفحه جزئیات آزمون بارگذاری کنید.</span>
     </div>
