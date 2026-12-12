@@ -236,10 +236,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
   border-radius: 11px;
   display: grid;
   place-items: center;
-  background: linear-gradient(135deg, var(--brand-600), var(--violet-500));
-  box-shadow: 0 6px 16px -8px rgba(29, 78, 216, .9);
-  color: #fff;
-  font-size: 17px;
+  background: transparent;
+  box-shadow: none;
+  object-fit: contain;
   flex: none;
 }
 
@@ -279,7 +278,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 @media (max-width: 400px) {
   .nav { gap: var(--sp-2); }
   .nav-actions .btn-primary { padding: 8px 12px; font-size: 13px; }
-  .brand-mark { width: 30px; height: 30px; border-radius: 9px; font-size: 15px; }
+  .brand-mark { width: 30px; height: 30px; border-radius: 0; }
 }
 
 .nav-toggle .bars { display: grid; gap: 4px; width: 18px; }

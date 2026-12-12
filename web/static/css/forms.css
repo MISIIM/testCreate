@@ -72,7 +72,7 @@
 .u-opt-list { display: grid; gap: .55rem; }
 .u-dim-nowrap { color: var(--muted); font-size: .78rem; white-space: nowrap; }
 .u-kicker { font-size: .75rem; color: var(--muted); margin-bottom: .2rem; }
-.u-logo-admin { background: linear-gradient(135deg, #0f172a, #334155); }
+.u-logo-admin { background: transparent; }
 .u-chip-dark { background: #0f172a; color: #fff; }
 .u-mb1 { margin-bottom: 1rem !important; }
 .u-muted { color: var(--muted); }
@@ -198,12 +198,10 @@ html[data-theme="dark"] .p-alert.info { color: var(--brand-300); }
   height: 38px;
   display: grid;
   place-items: center;
-  border-radius: 12px;
-  background: linear-gradient(135deg, var(--brand-600), var(--violet-500));
-  color: #fff;
-  font-size: 19px;
-  font-weight: 700;
-  box-shadow: var(--shadow-glow);
+  border-radius: 0;
+  background: transparent;
+  object-fit: contain;
+  box-shadow: none;
   flex: none;
 }
 .p-brand-text {
