@@ -73,10 +73,10 @@
   <div class="p-card">
     <div class="p-card-head">
       <h2>نسخه و بیلد</h2>
-      <span class="b b-blue">v{{.Data.Build.Version}}</span>
+      <span class="b b-blue">v{{version}}</span>
     </div>
     <dl class="p-kv">
-      <div><dt>نسخه</dt><dd class="mono">{{.Data.Build.Version}}</dd></div>
+      <div><dt>نسخه</dt><dd class="mono">{{version}}</dd></div>
       <div><dt>کامیت</dt><dd class="mono">{{.Data.Build.Commit}}</dd></div>
       <div><dt>زمان ساخت</dt><dd class="mono">{{if .Data.Build.Built}}{{.Data.Build.Built}}{{else}}—{{end}}</dd></div>
       <div><dt>نسخه Go</dt><dd class="mono">{{.Data.Build.GoVersion}}</dd></div>
