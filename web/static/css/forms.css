@@ -216,3 +216,26 @@ html[data-theme="dark"] .p-alert.info { color: var(--brand-300); }
   font-size: 11.5px;
   color: var(--muted);
 }
+
+/* ---------- پیشرفت بارگذاری فایل‌ها ---------- */
+.upload-progress {
+  width: 100%;
+  margin: 12px 0 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.upload-progress[hidden] { display: none; }
+.upload-progress-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 12.5px; font-weight: 600; }
+.upload-progress-percent { flex: none; color: var(--brand-600); font-variant-numeric: tabular-nums; }
+.upload-progress-track { height: 7px; margin-top: 9px; overflow: hidden; border-radius: 99px; background: var(--border); }
+.upload-progress-fill { display: block; width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--brand-600), var(--teal-500)); transition: width .16s linear; }
+.upload-progress-message { margin-top: 7px; color: var(--muted); font-size: 12px; line-height: 1.65; }
+.upload-progress-message:empty { display: none; }
+.upload-progress.is-done { border-color: color-mix(in srgb, var(--success) 38%, var(--border)); }
+.upload-progress.is-done .upload-progress-fill { background: var(--success); }
+.upload-progress.is-error { border-color: color-mix(in srgb, var(--danger) 38%, var(--border)); background: color-mix(in srgb, var(--danger) 5%, var(--surface)); }
+.upload-progress.is-error .upload-progress-label,
+.upload-progress.is-error .upload-progress-message { color: var(--danger); }

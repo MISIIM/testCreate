@@ -11,6 +11,7 @@
   var preview = document.getElementById("image-preview");
   var previewImg = document.getElementById("image-preview-img");
   var objectURL = "";
+  var imageNote = document.getElementById("image-upload-note");
 
   function syncType() {
     var descriptive = typeSel.value === "descriptive";
@@ -41,12 +42,16 @@
   file.addEventListener("change", function () {
     if (objectURL) URL.revokeObjectURL(objectURL);
     var selectedFile = file.files && file.files[0];
+    if (imageNote) imageNote.textContent = "";
     if (!selectedFile) { preview.hidden = true; return; }
-    if (!/^image\/(png|jpeg)$/.test(selectedFile.type) || selectedFile.size > 8 * 1024 * 1024) {
+    if (!/^image\/(png|jpeg)$/.test(selectedFile.type) || selectedFile.size > 40 * 1024 * 1024) {
       file.value = "";
       preview.hidden = true;
-      window.alert("فرمت تصویر باید PNG یا JPEG و حجم آن حداکثر ۸ مگابایت باشد.");
+      if (imageNote) imageNote.textContent = "تصویر باید PNG یا JPEG باشد و حجم اولیهٔ آن کمتر از ۴۰ مگابایت باشد.";
       return;
+    }
+    if (selectedFile.size > 8 * 1024 * 1024 && imageNote) {
+      imageNote.textContent = "این تصویر پیش از ارسال به‌صورت امن بهینه می‌شود؛ خوانایی متن را بیش از حد کاهش نمی‌دهیم.";
     }
     objectURL = URL.createObjectURL(selectedFile);
     previewImg.src = objectURL;

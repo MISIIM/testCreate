@@ -30,8 +30,9 @@
       <label class="p-image-upload" for="question_image">
         <input id="question_image" name="question_image" type="file" accept="image/png,image/jpeg">
         <span class="p-image-upload-icon" aria-hidden="true">＋</span>
-        <span><strong>انتخاب تصویر</strong><small>تصویر هنگام بارگذاری بهینه می‌شود؛ PNG برای نمودار و نوشته مناسب است.</small></span>
+        <span><strong>انتخاب تصویر</strong><small>تصویرهای بزرگ‌تر از سقف، پیش از ارسال بهینه می‌شوند؛ PNG برای نمودار و نوشته مناسب است.</small></span>
       </label>
+      <p id="image-upload-note" class="p-hint" role="status" aria-live="polite"></p>
       {{if fieldErr $d.Errors "image"}}<p class="p-field-err" role="alert">{{fieldErr $d.Errors "image"}}</p>{{end}}
       <div class="p-image-preview" id="image-preview" hidden>
         <img id="image-preview-img" alt="پیش‌نمایش تصویر سؤال">
