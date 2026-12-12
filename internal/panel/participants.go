@@ -1,0 +1,282 @@
+package panel
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/csv"
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/misiim/omegaform/internal/auth"
+	"github.com/misiim/omegaform/internal/db"
+)
+
+var errParticipantLimit = errors.New("participant roster limit reached")
+var errPlanParticipantLimit = errors.New("plan participant limit reached")
+
+type participantExamOption struct {
+	ID     int64
+	Title  string
+	Status string
+	Count  int
+}
+type participantEntry struct {
+	Name     string
+	Mobile   string
+	Username string
+	Created  string
+}
+type participantsPageData struct {
+	Exams        []participantExamOption
+	SelectedExam int64
+	FormExam     int64
+	Entries      []participantEntry
+	Error        string
+	Values       map[string]string
+}
+
+func (a *App) participantPageAccess(w http.ResponseWriter, r *http.Request) *auth.User {
+	u := a.need(w, r)
+	if u == nil || !a.requireRole(w, r, "مدیریت شرکت‌کنندگان", u.CanOperate()) {
+		return nil
+	}
+	limits, err := a.LimitsOf(r.Context(), u.TenantID)
+	if err != nil || !limits.CanWrite() {
+		a.fail(w, r, http.StatusForbidden, "وضعیت حساب اجازهٔ مدیریت فهرست شرکت‌کنندگان را نمی‌دهد.")
+		return nil
+	}
+	return u
+}
+
+// Participants is the sidebar destination for viewing and managing exam rosters.
+func (a *App) Participants(w http.ResponseWriter, r *http.Request) {
+	u := a.participantPageAccess(w, r)
+	if u == nil {
+		return
+	}
+	selected, _ := strconv.ParseInt(r.URL.Query().Get("exam"), 10, 64)
+	d := participantsPageData{SelectedExam: selected, FormExam: selected, Values: map[string]string{}}
+	err := a.DB.InScope(r.Context(), db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT e.id,e.title,e.status,(SELECT count(*) FROM exam_roster p WHERE p.exam_id=e.id AND p.tenant_id=e.tenant_id) FROM exams e WHERE e.tenant_id=$1 AND e.deleted_at IS NULL ORDER BY e.created_at DESC`, u.TenantID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var e participantExamOption
+			if err := rows.Scan(&e.ID, &e.Title, &e.Status, &e.Count); err != nil {
+				return err
+			}
+			d.Exams = append(d.Exams, e)
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if d.SelectedExam == 0 && len(d.Exams) > 0 {
+			d.SelectedExam = d.Exams[0].ID
+		}
+		allowed := false
+		for _, e := range d.Exams {
+			if e.ID == d.SelectedExam {
+				allowed = true
+				break
+			}
+		}
+		if !allowed {
+			d.SelectedExam = 0
+			return nil
+		}
+		entries, err := tx.QueryContext(ctx, `SELECT full_name,mobile,identifier,created_at FROM exam_roster WHERE exam_id=$1 AND tenant_id=$2 ORDER BY full_name,identifier LIMIT 500`, d.SelectedExam, u.TenantID)
+		if err != nil {
+			return err
+		}
+		defer entries.Close()
+		for entries.Next() {
+			var p participantEntry
+			var created time.Time
+			if err := entries.Scan(&p.Name, &p.Mobile, &p.Username, &created); err != nil {
+				return err
+			}
+			p.Created = fmtLocal(created)
+			d.Entries = append(d.Entries, p)
+		}
+		return entries.Err()
+	})
+	if err != nil {
+		a.Log.Error("خواندن فهرست شرکت‌کنندگان ناموفق", "err", err)
+		a.fail(w, r, http.StatusInternalServerError, "خواندن فهرست شرکت‌کنندگان ناموفق بود.")
+		return
+	}
+	d.FormExam = d.SelectedExam
+	a.render(w, r, "panel", "participants", "شرکت‌کنندگان آزمون — OmegaForm", "مدیریت فهرست و ورود شرکت‌کنندگان", d)
+}
+
+// AddParticipant manually adds one participant; any generated password is returned only in this response.
+func (a *App) AddParticipant(w http.ResponseWriter, r *http.Request) {
+	u := a.participantPageAccess(w, r)
+	if u == nil {
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "درخواست نامعتبر است", http.StatusBadRequest)
+		return
+	}
+	values := map[string]string{"exam": r.FormValue("exam"), "name": strings.TrimSpace(r.FormValue("name")), "mobile": strings.TrimSpace(r.FormValue("mobile")), "username": strings.TrimSpace(r.FormValue("username"))}
+	id, err := strconv.ParseInt(values["exam"], 10, 64)
+	if err != nil || id <= 0 {
+		a.renderParticipantsError(w, r, u, 0, values, "آزمون را انتخاب کنید.")
+		return
+	}
+	name := values["name"]
+	mobile := auth.NormalizeMobile(values["mobile"])
+	username := values["username"]
+	password := r.FormValue("password")
+	if len([]rune(name)) < 2 || len([]rune(name)) > 100 {
+		a.renderParticipantsError(w, r, u, id, values, "نام باید بین ۲ تا ۱۰۰ نویسه باشد.")
+		return
+	}
+	if !auth.ValidMobile(mobile) {
+		a.renderParticipantsError(w, r, u, id, values, "شماره موبایل معتبر نیست.")
+		return
+	}
+	if len([]rune(username)) < 3 || len([]rune(username)) > 64 {
+		a.renderParticipantsError(w, r, u, id, values, "نام کاربری باید بین ۳ تا ۶۴ نویسه باشد.")
+		return
+	}
+	if strings.TrimSpace(password) == "" {
+		password, err = randomRosterPassword()
+		if err != nil {
+			a.renderParticipantsError(w, r, u, id, values, "ساخت رمز تصادفی ناموفق شد.")
+			return
+		}
+	}
+	if len([]rune(password)) > 128 {
+		a.renderParticipantsError(w, r, u, id, values, "رمز عبور نباید بیشتر از ۱۲۸ نویسه باشد.")
+		return
+	}
+	hash, err := auth.HashPassword(password)
+	if err != nil {
+		a.renderParticipantsError(w, r, u, id, values, "ذخیرهٔ رمز ناموفق بود.")
+		return
+	}
+	err = a.DB.InScope(r.Context(), db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
+		var lockedID int64
+		if err := tx.QueryRowContext(ctx, `SELECT id FROM exams WHERE id=$1 AND tenant_id=$2 AND deleted_at IS NULL FOR UPDATE`, id, u.TenantID).Scan(&lockedID); err != nil {
+			return err
+		}
+		var count int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM exam_roster WHERE exam_id=$1 AND tenant_id=$2`, id, u.TenantID).Scan(&count); err != nil {
+			return err
+		}
+		if count >= rosterMaxRows {
+			return errParticipantLimit
+		}
+		var planLimit int
+		if err := tx.QueryRowContext(ctx, `SELECT max_participants_per_exam FROM v_tenant_effective_plan WHERE tenant_id=$1`, u.TenantID).Scan(&planLimit); err != nil {
+			return err
+		}
+		if planLimit > 0 && count >= planLimit {
+			return errPlanParticipantLimit
+		}
+		result, err := tx.ExecContext(ctx, `INSERT INTO exam_roster(tenant_id,exam_id,full_name,mobile,identifier,password_hash) SELECT $1,e.id,$3,$4,$5,$6 FROM exams e WHERE e.id=$2 AND e.tenant_id=$1 AND e.deleted_at IS NULL`, u.TenantID, id, name, mobile, username, hash)
+		if err != nil {
+			return err
+		}
+		inserted, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if inserted == 0 {
+			return sql.ErrNoRows
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE exams SET settings=jsonb_set(COALESCE(settings,'{}'::jsonb),'{access_mode}','"password"'::jsonb,true) WHERE id=$1 AND tenant_id=$2`, id, u.TenantID)
+		return err
+	})
+	if err != nil {
+		if err == sql.ErrNoRows {
+			a.renderParticipantsError(w, r, u, id, values, "آزمون پیدا نشد.")
+			return
+		}
+		if errors.Is(err, errParticipantLimit) {
+			a.renderParticipantsError(w, r, u, id, values, "حداکثر ۵۰۰ شرکت‌کننده برای هر آزمون مجاز است.")
+			return
+		}
+		if errors.Is(err, errPlanParticipantLimit) {
+			a.renderParticipantsError(w, r, u, id, values, "ظرفیت پلن این آزمون تکمیل شده است.")
+			return
+		}
+		if strings.Contains(strings.ToLower(err.Error()), "duplicate key") {
+			a.renderParticipantsError(w, r, u, id, values, "این نام کاربری یا شماره موبایل قبلاً در فهرست آزمون ثبت شده است.")
+			return
+		}
+		a.Log.Error("افزودن دستی شرکت‌کننده ناموفق", "err", err, "exam", id)
+		a.renderParticipantsError(w, r, u, id, values, "ثبت شرکت‌کننده ناموفق بود.")
+		return
+	}
+	var output bytes.Buffer
+	writer := csv.NewWriter(&output)
+	_ = writer.Write([]string{"name", "mobile", "username", "password"})
+	_ = writer.Write([]string{csvSafeCell(name), csvSafeCell(mobile), csvSafeCell(username), csvSafeCell(password)})
+	writer.Flush()
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=participant-%d-credentials.csv", id))
+	w.Header().Set("Cache-Control", "no-store, private")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write([]byte{0xEF, 0xBB, 0xBF})
+	_, _ = w.Write(output.Bytes())
+}
+
+func (a *App) renderParticipantsError(w http.ResponseWriter, r *http.Request, u *auth.User, examID int64, values map[string]string, message string) {
+	d := participantsPageData{SelectedExam: examID, FormExam: examID, Error: message, Values: values}
+	_ = a.DB.InScope(r.Context(), db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT e.id,e.title,e.status,(SELECT count(*) FROM exam_roster p WHERE p.exam_id=e.id AND p.tenant_id=e.tenant_id) FROM exams e WHERE e.tenant_id=$1 AND e.deleted_at IS NULL ORDER BY e.created_at DESC`, u.TenantID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var e participantExamOption
+			if err := rows.Scan(&e.ID, &e.Title, &e.Status, &e.Count); err != nil {
+				return err
+			}
+			d.Exams = append(d.Exams, e)
+		}
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		selectedExists := false
+		for _, e := range d.Exams {
+			if e.ID == d.SelectedExam {
+				selectedExists = true
+				break
+			}
+		}
+		if !selectedExists && len(d.Exams) > 0 {
+			d.SelectedExam = d.Exams[0].ID
+		}
+		if d.FormExam == 0 {
+			d.FormExam = d.SelectedExam
+		}
+		entries, err := tx.QueryContext(ctx, `SELECT full_name,mobile,identifier,created_at FROM exam_roster WHERE exam_id=$1 AND tenant_id=$2 ORDER BY full_name,identifier LIMIT 500`, d.SelectedExam, u.TenantID)
+		if err != nil {
+			return err
+		}
+		defer entries.Close()
+		for entries.Next() {
+			var e participantEntry
+			var created time.Time
+			if err := entries.Scan(&e.Name, &e.Mobile, &e.Username, &created); err != nil {
+				return err
+			}
+			e.Created = fmtLocal(created)
+			d.Entries = append(d.Entries, e)
+		}
+		return entries.Err()
+	})
+	a.render(w, r, "panel", "participants", "شرکت‌کنندگان آزمون — OmegaForm", "مدیریت فهرست و ورود شرکت‌کنندگان", d)
+}

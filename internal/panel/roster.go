@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/csv"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"math/big"
@@ -462,6 +463,17 @@ func (a *App) CommitRoster(w http.ResponseWriter, r *http.Request) {
 		items = append(items, participant{name, mobile, login, password, hash})
 	}
 	err = a.DB.InScope(r.Context(), db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
+		var lockedID int64
+		if err := tx.QueryRowContext(ctx, `SELECT id FROM exams WHERE id=$1 AND tenant_id=$2 AND deleted_at IS NULL FOR UPDATE`, id, u.TenantID).Scan(&lockedID); err != nil {
+			return err
+		}
+		var planLimit int
+		if err := tx.QueryRowContext(ctx, `SELECT max_participants_per_exam FROM v_tenant_effective_plan WHERE tenant_id=$1`, u.TenantID).Scan(&planLimit); err != nil {
+			return err
+		}
+		if planLimit > 0 && len(items) > planLimit {
+			return errPlanParticipantLimit
+		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM exam_roster WHERE exam_id=$1 AND tenant_id=$2`, id, u.TenantID); err != nil {
 			return err
 		}
@@ -474,6 +486,10 @@ func (a *App) CommitRoster(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
+		if errors.Is(err, errPlanParticipantLimit) {
+			a.showRosterPreview(w, r, d, "تعداد افراد فایل از ظرفیت پلن این آزمون بیشتر است؛ فهرست قبلی حفظ شد.")
+			return
+		}
 		a.Log.Error("ذخیره فهرست آزمون ناموفق", "err", err, "exam", id)
 		a.showRosterPreview(w, r, d, "ثبت فهرست ناموفق بود؛ فهرست قبلی حفظ شده است")
 		return

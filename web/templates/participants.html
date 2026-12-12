@@ -1,0 +1,54 @@
+{{define "content"}}
+{{$d := .Data}}
+<section class="p-card" style="padding:1.5rem;margin-bottom:1.5rem">
+  <h1>شرکت‌کنندگان</h1>
+  <p class="p-hint">فهرست هر آزمون جداگانه است. از این بخش می‌توانید شرکت‌کنندگان را ببینید یا یک نفر را دستی اضافه کنید.</p>
+  {{if $d.Error}}<div class="p-alert err" role="alert">{{$d.Error}}</div>{{end}}
+  <form method="get" action="/app/participants" class="p-form" style="max-width:600px">
+    <label for="roster-exam">انتخاب آزمون برای مشاهدهٔ فهرست</label>
+    <div class="p-field-row">
+      <select class="p-select" id="roster-exam" name="exam" required>
+        {{range $d.Exams}}<option value="{{.ID}}" {{if eq .ID $d.SelectedExam}}selected{{end}}>{{.Title}} — {{fa .Count}} نفر</option>{{end}}
+      </select>
+      <button class="p-btn" type="submit">نمایش</button>
+    </div>
+  </form>
+</section>
+
+<section class="p-card" style="padding:1.5rem;margin-bottom:1.5rem">
+  <h2>افزودن دستی شرکت‌کننده</h2>
+  <p class="p-hint">نام کاربری باید برای همان آزمون یکتا باشد. اگر رمز را خالی بگذارید، رمز شش‌رقمی ساخته و فایل CSV اطلاعات ورود بلافاصله دانلود می‌شود.</p>
+  <form method="post" action="/app/participants/manual" class="p-form" style="max-width:720px">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <div class="p-field">
+      <label for="manual-exam">آزمون</label>
+      <select class="p-select" id="manual-exam" name="exam" required>
+        {{range $d.Exams}}<option value="{{.ID}}" {{if eq .ID $d.FormExam}}selected{{end}}>{{.Title}}</option>{{end}}
+      </select>
+    </div>
+    <div class="p-row">
+      <div class="p-field"><label for="manual-name">نام و نام خانوادگی</label><input class="p-input" id="manual-name" name="name" required maxlength="100" value="{{$d.Values.name}}"></div>
+      <div class="p-field"><label for="manual-mobile">موبایل</label><input class="p-input" id="manual-mobile" name="mobile" required dir="ltr" inputmode="tel" placeholder="09120000000" value="{{$d.Values.mobile}}"></div>
+    </div>
+    <div class="p-row">
+      <div class="p-field"><label for="manual-username">نام کاربری</label><input class="p-input" id="manual-username" name="username" required maxlength="64" value="{{$d.Values.username}}"></div>
+      <div class="p-field"><label for="manual-password">رمز عبور <span class="p-hint">اختیاری؛ رمز خالی تصادفی ساخته می‌شود</span></label><input class="p-input" id="manual-password" name="password" type="password" maxlength="128" autocomplete="new-password"></div>
+    </div>
+    <button class="p-btn primary" type="submit" {{if not $d.Exams}}disabled{{end}}>افزودن و دریافت اطلاعات ورود</button>
+  </form>
+</section>
+
+<section class="p-card" style="padding:1.5rem">
+  <h2>فهرست آزمون انتخاب‌شده</h2>
+  {{if $d.SelectedExam}}
+  <div style="overflow:auto">
+    <table class="p-table">
+      <thead><tr><th>نام</th><th>موبایل</th><th>نام کاربری</th><th>ثبت‌شده در</th></tr></thead>
+      <tbody>
+        {{range $d.Entries}}<tr><td>{{.Name}}</td><td dir="ltr">{{.Mobile}}</td><td dir="ltr">{{.Username}}</td><td>{{.Created}}</td></tr>{{else}}<tr><td colspan="4">هنوز شرکت‌کننده‌ای برای این آزمون ثبت نشده است.</td></tr>{{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else}}<p class="p-hint">ابتدا یک آزمون بسازید تا بتوانید فهرست آن را مدیریت کنید.</p>{{end}}
+</section>
+{{end}}
