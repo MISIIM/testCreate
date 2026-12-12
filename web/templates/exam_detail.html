@@ -48,7 +48,7 @@
 </section>
 
 <section class="p-card" aria-labelledby="exam-info-title">
-  <div class="p-card-head">
+  <div class="p-card-head xd-info-head">
     <h2 id="exam-info-title">اطلاعات آزمون</h2>
     <div class="xd-actions">
       {{if eq $e.Status "draft"}}
@@ -76,7 +76,10 @@
   <dl class="xd-specs">
     <div>
       <dt class="u-kicker">بازه برگزاری</dt>
-      <dd class="xd-spec-val">{{fa $e.StartsAt}} تا {{fa $e.EndsAt}}</dd>
+      <dd class="xd-spec-val xd-date-range">
+        <span><small>شروع</small>{{fa $e.StartsAt}}</span>
+        <span><small>پایان</small>{{fa $e.EndsAt}}</span>
+      </dd>
     </div>
     <div>
       <dt class="u-kicker">نمره منفی</dt>
@@ -87,7 +90,7 @@
       <dd class="xd-spec-val">{{if $d.OneAttempt}}فعال{{else}}آزاد{{end}}</dd>
     </div>
     {{if $d.Desc}}
-    <div class="xd-full">
+    <div class="xd-full xd-description">
       <dt class="u-kicker">توضیح</dt>
       <dd class="xd-spec-val xd-pre">{{$d.Desc}}</dd>
     </div>

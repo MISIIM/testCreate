@@ -12,20 +12,28 @@
 .xd-code { font-size: 1.25rem; letter-spacing: .12em; direction: ltr; }
 .xd-unit { font-size: .8rem; color: var(--muted); }
 
-/* ردیف دکمه‌های سربرگ کارت. */
+/* سربرگ نزدیک و فشرده: عنوان و اقدام‌ها به‌جای دو سوی کارت کنار هم‌اند. */
+.xd-info-head { justify-content: flex-start; gap: 1rem; }
+.xd-info-head h2 { flex: none; }
 .xd-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
 
-/* جدول مشخصات به‌صورت شبکه‌ای واکنش‌گرا (بدون <table>). */
+/* مشخصات در شبکه‌ای کوتاه و هم‌تراز، با عرض کنترل‌شده. */
 .xd-specs {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem 1.5rem;
+  max-width: 920px;
   margin: 0;
 }
 .xd-specs > div { min-width: 0; }
 .xd-specs .xd-full { grid-column: 1 / -1; }
 .xd-spec-val { margin: 0; font-size: .86rem; }
+.xd-date-range { display: grid; gap: .4rem; }
+.xd-date-range span { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem; }
+.xd-date-range small { color: var(--muted); font-size: .72rem; }
 .xd-spec-val.xd-pre { line-height: 1.8; white-space: pre-wrap; }
+.xd-description { margin-top: .25rem; padding: .75rem 1rem; border-radius: var(--r-sm); background: var(--surface-2); }
+.xd-description .u-kicker { margin-bottom: .3rem; }
 
 /* سربرگ بخش سوال‌ها. */
 .xd-qhead {
@@ -42,3 +50,12 @@
 .xd-qlist { display: grid; gap: .7rem; margin: 0; padding: 0; list-style: none; }
 .xd-qr-figure { display: grid; justify-items: center; gap: .6rem; margin: 0; }
 .xd-qr-figure figcaption { max-width: 42ch; margin: 0; text-align: center; }
+
+@media (max-width:760px) {
+  .xd-info-head { align-items: flex-start; }
+  .xd-specs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem; }
+}
+@media (max-width:480px) {
+  .xd-info-head { flex-direction: column; }
+  .xd-specs { grid-template-columns: 1fr; }
+}
