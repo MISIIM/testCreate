@@ -38,8 +38,22 @@ func TestMediaPageTemplateRenders(t *testing.T) {
 	if err := r.RenderLayout(&out, "admin", "admin_media", web.Page{Title: "کتابخانه", Path: "/admin/media", CSRF: "token", Data: page}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "انتخاب لوگو") || !strings.Contains(out.String(), "diagram.png") {
-		t.Fatal("media library page is missing file or selection controls")
+	if !strings.Contains(out.String(), "diagram.png") || strings.Contains(out.String(), "انتخاب لوگو") || strings.Contains(out.String(), "انتخاب آیکن") {
+		t.Fatal("media library should show files without branding selection controls")
+	}
+}
+
+func TestBrandMediaPickerRendersInSiteSettings(t *testing.T) {
+	r := web.NewRenderer()
+	var out strings.Builder
+	data := sysData{BrandMedia: []MediaItem{{ID: "12345678-1234-4234-8234-123456789012", Name: "brand.png", URL: "/admin/media/12345678-1234-4234-8234-123456789012/file"}}}
+	if err := r.RenderLayout(&out, "admin", "admin_system", web.Page{Title: "تنظیمات", Path: "/admin/system", CSRF: "token", Data: data}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"انتخاب لوگو از کتابخانه", "انتخاب آیکن مرورگر از کتابخانه", "brand.png", "/admin/media/12345678-1234-4234-8234-123456789012/logo?from=settings"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("site settings picker is missing %q", want)
+		}
 	}
 }
 

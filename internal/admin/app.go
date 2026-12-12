@@ -472,6 +472,7 @@ type sysData struct {
 	SiteName        string
 	SiteDescription string
 	SiteColor       string
+	BrandMedia      []MediaItem
 	BrandSaved      bool
 }
 
@@ -581,6 +582,12 @@ func (a *App) System(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		a.Log.Error("داشبورد سیستم ناموفق", "err", err)
+		a.fail(w, r, err)
+		return
+	}
+	d.BrandMedia, err = a.loadBrandMedia(r.Context())
+	if err != nil {
+		a.Log.Error("خواندن رسانه‌های تنظیمات برند ناموفق", "err", err)
 		a.fail(w, r, err)
 		return
 	}

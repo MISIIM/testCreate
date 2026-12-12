@@ -1389,8 +1389,14 @@ html[data-theme="dark"] .dash-stat { box-shadow:none;border-color:var(--border);
 .media-current-item a { color: var(--brand-600); font-size: 12px; font-weight: 600; }
 .media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 235px), 1fr)); gap: 14px; }
 .media-card { min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface); }
-.media-thumb { height: 180px; display: grid; place-items: center; padding: 12px; background: var(--surface-2); border-bottom: 1px solid var(--border); }
-.media-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.media-thumb { height: 180px; box-sizing: border-box; display: grid; place-items: center; padding: 12px; background: var(--surface-2); border-bottom: 1px solid var(--border); overflow: hidden; }
+.media-thumb img { display: block; width: auto; height: auto; max-width: 100%; max-height: 154px; object-fit: contain; }
+.brand-library-picker { margin-top: 14px; border: 1px solid var(--border); border-radius: var(--r-md); padding: 12px; }
+.brand-library-picker > summary { cursor: pointer; color: var(--brand-600); font-weight: 700; }
+.brand-library-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; max-height: 420px; overflow: auto; margin-top: 12px; }
+.brand-library-choice { display: grid; justify-items: center; align-content: start; gap: 7px; min-width: 0; padding: 9px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-2); }
+.brand-library-choice img { display: block; width: 100%; height: 100px; object-fit: contain; }
+.brand-library-choice span { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-size: 11px; color: var(--muted); }
 .media-info { display: grid; gap: 4px; padding: 12px 13px 8px; color: var(--muted); font-size: 11.5px; }
 .media-name { overflow: hidden; color: var(--text); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .media-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 12px 12px; }

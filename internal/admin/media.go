@@ -131,6 +131,40 @@ func (a *App) Media(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, "admin_media", "کتابخانه چندرسانه‌ای — پنل مدیر", "تصاویر سایت و سؤال‌ها؛ بارگذاری‌ها پیش از ذخیره بهینه می‌شوند.", v)
 }
 
+// loadBrandMedia returns image assets for the in-place branding picker.
+func (a *App) loadBrandMedia(ctx context.Context) ([]MediaItem, error) {
+	items := make([]MediaItem, 0)
+	err := a.DB.InAdminTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `
+			SELECT id, name, mime, width_px, height_px, size_bytes, source
+			  FROM (
+				SELECT m.id::text AS id, m.name, m.mime, m.width_px, m.height_px, m.size_bytes,
+				       'site'::text AS source, m.created_at
+				  FROM site_media m
+				UNION ALL
+				SELECT f.id::text, COALESCE((SELECT e.title FROM questions q JOIN exams e ON e.id=q.exam_id
+					WHERE q.image_file_id=f.id ORDER BY q.id DESC LIMIT 1), 'تصویر سؤال'),
+				       f.mime, f.width_px, f.height_px, f.size_bytes, 'tenant'::text, f.created_at
+				  FROM files f WHERE f.mime IN ('image/png','image/jpeg','image/webp')
+			) media ORDER BY created_at DESC, id`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var item MediaItem
+			if err := rows.Scan(&item.ID, &item.Name, &item.MIME, &item.Width, &item.Height, &item.Bytes, &item.Origin); err != nil {
+				return err
+			}
+			item.URL = "/admin/media/" + item.ID + "/file"
+			item.SizeLabel = fmt.Sprintf("%.2f مگابایت", float64(item.Bytes)/(1024*1024))
+			items = append(items, item)
+		}
+		return rows.Err()
+	})
+	return items, err
+}
+
 // UploadMedia safely decodes, downsizes and stores a new image in the site library.
 func (a *App) UploadMedia(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 22<<20)
@@ -363,6 +397,10 @@ func (a *App) UseMediaAsBrand(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, ext := range []string{"png", "jpg"} {
 		_ = os.Remove(filepath.Join(a.UploadDir, "site-branding", field+"."+ext))
+	}
+	if r.URL.Query().Get("from") == "settings" {
+		http.Redirect(w, r, "/admin/system?ok=branding", http.StatusSeeOther)
+		return
 	}
 	http.Redirect(w, r, "/admin/media?ok="+field, http.StatusSeeOther)
 }

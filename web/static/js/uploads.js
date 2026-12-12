@@ -168,6 +168,11 @@
         xhr.setRequestHeader("X-Requested-With", "XMLHttpRequest");
         var csrfInput = form.querySelector('input[name="_csrf"]');
         if (csrfInput && csrfInput.value) xhr.setRequestHeader("X-CSRF-Token", csrfInput.value);
+        xhr.upload.addEventListener("load", function () {
+          // 100٪ فقط تأیید می‌کند که مرورگر همهٔ بایت‌ها را فرستاده؛ سرور هنوز
+          // ممکن است فایل را اعتبارسنجی یا ذخیره کند.
+          progress.message.textContent = "ارسال بایت‌ها کامل شد؛ در انتظار پاسخ سرور برای نتیجهٔ ذخیره‌سازی…";
+        });
         xhr.upload.addEventListener("progress", function (e) {
           if (!e.lengthComputable || !e.total) {
             progress.label.textContent = "در حال بارگذاری فایل…";
