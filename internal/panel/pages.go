@@ -688,7 +688,7 @@ func (a *App) CreateQuestion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// محدودیت بدنه برای محافظت از حافظه و دیسک موقت هنگام multipart upload.
-	r.Body = http.MaxBytesReader(w, r.Body, 11<<20)
+	r.Body = http.MaxBytesReader(w, r.Body, 22<<20)
 	var parseErr error
 	if strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
 		parseErr = r.ParseMultipartForm(1 << 20)

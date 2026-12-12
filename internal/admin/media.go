@@ -133,7 +133,7 @@ func (a *App) Media(w http.ResponseWriter, r *http.Request) {
 
 // UploadMedia safely decodes, downsizes and stores a new image in the site library.
 func (a *App) UploadMedia(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, 11<<20)
+	r.Body = http.MaxBytesReader(w, r.Body, 22<<20)
 	if err := r.ParseMultipartForm(1 << 20); err != nil {
 		http.Error(w, "حجم درخواست از سقف مجاز بیشتر است (حداکثر ۱۰ مگابایت برای تصویر).", http.StatusRequestEntityTooLarge)
 		return
