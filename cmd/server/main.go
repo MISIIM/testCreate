@@ -413,6 +413,16 @@ func run(log *slog.Logger, migrateOnly bool) error {
 	return nil
 }
 
+func allowLargeRequestBody(r *http.Request) bool {
+	if r.Method != http.MethodPost {
+		return false
+	}
+	if r.URL.Path == "/admin/system/branding" {
+		return true
+	}
+	return strings.HasPrefix(r.URL.Path, "/app/exams/") && strings.HasSuffix(r.URL.Path, "/questions")
+}
+
 func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Renderer, m *httpx.Metrics) *http.Server {
 	brandName, _ := database.Setting(context.Background(), "site_name")
 	brandDesc, _ := database.Setting(context.Background(), "site_description")
@@ -607,10 +617,8 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 
 	// --- زنجیره میان‌افزارها: بیرونی‌ترین اول ---
 	var h http.Handler = mux
-	h = httpx.Gzip(h) // فشرده‌سازی متن‌ها (~۸۵٪ کوچک‌تر)
-	h = httpx.BodyLimitWhen(1<<20, func(r *http.Request) bool {
-		return r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/app/exams/") && strings.HasSuffix(r.URL.Path, "/questions")
-	}, 9<<20)(h) // فقط فرم سؤال برای تصویر تا ۸ مگابایت افزایش می‌یابد
+	h = httpx.Gzip(h)                                               // فشرده‌سازی متن‌ها (~۸۵٪ کوچک‌تر)
+	h = httpx.BodyLimitWhen(1<<20, allowLargeRequestBody, 9<<20)(h) // فرم سؤال و تنظیمات برند فایل‌های تصویر می‌پذیرند.
 	h = httpx.Security(h)
 	h = m.Middleware(h)
 	h = authSvc.Middleware(h)
