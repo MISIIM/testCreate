@@ -2,7 +2,7 @@
 {{$d := .Data}}
 <section class="p-card" style="padding:1.5rem;margin-bottom:1.5rem">
   <h1>شرکت‌کنندگان</h1>
-  <p class="p-hint">فهرست هر آزمون جداگانه است. از این بخش می‌توانید شرکت‌کنندگان را ببینید یا یک نفر را دستی اضافه کنید.</p>
+  <p class="p-hint">فهرست هر آزمون جداگانه است. می‌توانید فایل اکسل بارگذاری کنید یا شرکت‌کننده را تکی اضافه کنید.</p>
   {{if $d.Error}}<div class="p-alert err" role="alert">{{$d.Error}}</div>{{end}}
   <form method="get" action="/app/participants" class="p-form" style="max-width:600px">
     <label for="roster-exam">انتخاب آزمون برای مشاهدهٔ فهرست</label>
@@ -16,7 +16,20 @@
 </section>
 
 <section class="p-card" style="padding:1.5rem;margin-bottom:1.5rem">
-  <h2>افزودن دستی شرکت‌کننده</h2>
+  <h2>افزودن گروهی با فایل اکسل</h2>
+  <p><a class="p-btn ghost" href="/app/participants/template.xlsx">دریافت فایل نمونه اکسل</a></p>
+  <form method="post" action="/app/participants/upload" enctype="multipart/form-data" class="p-form" style="max-width:720px">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <div class="p-field"><label for="upload-exam">آزمون</label>
+      <select class="p-select" id="upload-exam" name="exam" required>{{range $d.Exams}}<option value="{{.ID}}" {{if eq .ID $d.SelectedExam}}selected{{end}}>{{.Title}}</option>{{end}}</select>
+    </div>
+    <div class="p-field"><label for="participants-file">فایل اکسل (.xlsx)</label><input class="p-input" id="participants-file" type="file" name="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required></div>
+    <button class="p-btn primary" type="submit" {{if not $d.Exams}}disabled{{end}}>بارگذاری و پیش‌نمایش</button>
+  </form>
+</section>
+
+<section class="p-card" style="padding:1.5rem;margin-bottom:1.5rem">
+  <h2>افزودن تکی شرکت‌کننده</h2>
   <p class="p-hint">نام کاربری باید برای همان آزمون یکتا باشد. اگر رمز را خالی بگذارید، رمز شش‌رقمی ساخته و فایل CSV اطلاعات ورود بلافاصله دانلود می‌شود.</p>
   <form method="post" action="/app/participants/manual" class="p-form" style="max-width:720px">
     <input type="hidden" name="_csrf" value="{{.CSRF}}">

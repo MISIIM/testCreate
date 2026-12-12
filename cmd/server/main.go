@@ -512,6 +512,8 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	user := authSvc.RequireUser
 	mux.Handle("GET /app", user(http.HandlerFunc(pnl.Dashboard)))
 	mux.Handle("GET /app/participants", user(http.HandlerFunc(pnl.Participants)))
+	mux.Handle("GET /app/participants/template.xlsx", user(http.HandlerFunc(pnl.ParticipantTemplate)))
+	mux.Handle("POST /app/participants/upload", user(http.HandlerFunc(pnl.PreviewRosterFromParticipants)))
 	mux.Handle("POST /app/participants/manual", user(http.HandlerFunc(pnl.AddParticipant)))
 	mux.Handle("GET /app/exams", user(http.HandlerFunc(pnl.Exams)))
 	mux.Handle("GET /app/exams/new", user(http.HandlerFunc(pnl.NewExamForm)))

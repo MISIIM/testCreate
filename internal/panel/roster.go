@@ -97,6 +97,25 @@ func (a *App) rosterManager(w http.ResponseWriter, r *http.Request) (*auth.User,
 	return u, id, true
 }
 
+// PreviewRosterFromParticipants adapts the roster preview workflow for the central participants page.
+func (a *App) PreviewRosterFromParticipants(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 12<<20)
+	if err := r.ParseMultipartForm(12 << 20); err != nil {
+		http.Error(w, "درخواست نامعتبر است", http.StatusBadRequest)
+		return
+	}
+	if r.MultipartForm != nil {
+		defer r.MultipartForm.RemoveAll()
+	}
+	examID := strings.TrimSpace(r.FormValue("exam"))
+	if examID == "" {
+		http.Error(w, "آزمون را انتخاب کنید", http.StatusBadRequest)
+		return
+	}
+	r.SetPathValue("id", examID)
+	a.PreviewRoster(w, r)
+}
+
 // PreviewRoster accepts an XLSX and stages it in short-lived process memory.
 // No participant rows are written until the organizer confirms the reviewed preview.
 func (a *App) PreviewRoster(w http.ResponseWriter, r *http.Request) {
@@ -537,6 +556,6 @@ func csvSafeCell(s string) string {
 func normalizeHeader(s string) string {
 	s = strings.ToLower(strings.TrimSpace(strings.ReplaceAll(s, "‌", " ")))
 	s = strings.NewReplacer(" ", "_", "-", "_").Replace(s)
-	s = strings.NewReplacer("full_name", "name", "fullname", "name", "نام_کامل", "name", "نام_و_نام_خانوادگی", "name", "نام_خانوادگی", "last_name", "نام", "first_name", "mobile_number", "mobile", "phone_number", "mobile", "phone", "mobile", "موبایل", "mobile", "تلفن", "mobile", "شماره_موبایل", "mobile", "national_id", "identifier", "student_id", "identifier", "کد_ملی", "identifier", "شناسه", "identifier", "رمز_عبور", "password", "رمز", "password").Replace(s)
+	s = strings.NewReplacer("full_name", "name", "fullname", "name", "نام_کامل", "name", "نام_و_نام_خانوادگی", "name", "نام_خانوادگی", "last_name", "نام", "first_name", "mobile_number", "mobile", "phone_number", "mobile", "phone", "mobile", "موبایل", "mobile", "تلفن", "mobile", "شماره_موبایل", "mobile", "national_id", "identifier", "student_id", "identifier", "کد_ملی", "identifier", "شناسه", "identifier", "رمز_عبور", "password", "رمز", "password", "نام_کاربری", "username").Replace(s)
 	return s
 }
