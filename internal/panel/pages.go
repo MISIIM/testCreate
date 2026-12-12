@@ -96,18 +96,24 @@ func parseWhen(dateStr, clockStr, legacy string) (time.Time, error) {
 // ---------------------------------------------------------------------
 
 type dashData struct {
-	ExamsTotal     int
-	ExamsPublished int
-	AttemptsTotal  int
-	Attempts24h    int
-	PendingGrading int
-	ActiveExams    int
-	MaxActiveExams int
-	StorageMB      int
-	MaxStorageMB   int
-	Recent         []ExamRow
-	Limits         Limits
-	CanCreate      bool
+	ExamsTotal         int
+	ExamsWithQuestions int
+	QuickStepsDone     int
+	QuickProgress      int
+	NextActionURL      string
+	NextActionLabel    string
+	ExamsPublished     int
+	AttemptsTotal      int
+	Attempts24h        int
+	PendingGrading     int
+	ActiveExams        int
+	MaxActiveExams     int
+	StorageMB          int
+	MaxStorageMB       int
+	Recent             []ExamRow
+	Limits             Limits
+	CanCreate          bool
+	CanOperate         bool
 }
 
 // Dashboard میزکار مشتری.
@@ -128,14 +134,16 @@ func (a *App) Dashboard(w http.ResponseWriter, r *http.Request) {
 	d.MaxActiveExams = lim.MaxActiveExams
 	d.MaxStorageMB = lim.MaxStorageMB
 	d.CanCreate = lim.CanWrite() && u != nil && u.CanOperate()
+	d.CanOperate = u.CanOperate()
 
 	_ = a.DB.InScope(ctx, db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
 		_ = tx.QueryRowContext(ctx, `
 			SELECT count(*),
-			       count(*) FILTER (WHERE status = 'published'),
-			       count(*) FILTER (WHERE status = 'published' AND deleted_at IS NULL)
-			  FROM exams WHERE tenant_id = $1 AND deleted_at IS NULL`, u.TenantID).
-			Scan(&d.ExamsTotal, &d.ExamsPublished, &d.ActiveExams)
+			       count(*) FILTER (WHERE e.status = 'published'),
+			       count(*) FILTER (WHERE e.status = 'published'),
+			       count(*) FILTER (WHERE EXISTS (SELECT 1 FROM questions q WHERE q.exam_id=e.id AND q.deleted_at IS NULL))
+			  FROM exams e WHERE e.tenant_id = $1 AND e.deleted_at IS NULL`, u.TenantID).
+			Scan(&d.ExamsTotal, &d.ExamsPublished, &d.ActiveExams, &d.ExamsWithQuestions)
 		_ = tx.QueryRowContext(ctx,
 			`SELECT count(*), count(*) FILTER (WHERE created_at > now() - interval '24 hours')
 			   FROM attempts WHERE tenant_id = $1 AND deleted_at IS NULL`, u.TenantID).
@@ -143,9 +151,37 @@ func (a *App) Dashboard(w http.ResponseWriter, r *http.Request) {
 		_ = tx.QueryRowContext(ctx,
 			`SELECT count(*) FROM attempts WHERE tenant_id = $1 AND status = 'pending_manual'`,
 			u.TenantID).Scan(&d.PendingGrading)
+		_ = tx.QueryRowContext(ctx,
+			`SELECT COALESCE(CEIL(SUM(size_bytes)::numeric / 1048576),0)::int FROM files WHERE tenant_id=$1`,
+			u.TenantID).Scan(&d.StorageMB)
 		d.Recent = queryExams(ctx, tx, u.TenantID, 5)
 		return nil
 	})
+
+	if d.ExamsTotal > 0 {
+		d.QuickStepsDone++
+	}
+	if d.ExamsWithQuestions > 0 {
+		d.QuickStepsDone++
+	}
+	if d.ExamsPublished > 0 {
+		d.QuickStepsDone++
+	}
+	d.QuickProgress = d.QuickStepsDone * 100 / 3
+	switch {
+	case !lim.CanWrite():
+		d.NextActionURL, d.NextActionLabel = "/app/billing", "بررسی پلن"
+	case !u.CanOperate():
+		d.NextActionURL, d.NextActionLabel = "/app/exams", "مشاهده آزمون‌ها"
+	case d.ExamsTotal == 0:
+		d.NextActionURL, d.NextActionLabel = "/app/exams/new", "ساخت اولین آزمون"
+	case d.ExamsWithQuestions == 0:
+		d.NextActionURL, d.NextActionLabel = "/app/exams", "افزودن سؤال به آزمون"
+	case d.ExamsPublished == 0:
+		d.NextActionURL, d.NextActionLabel = "/app/exams", "انتشار آزمون"
+	default:
+		d.NextActionURL, d.NextActionLabel = "/app/exams/new", "ساخت آزمون جدید"
+	}
 
 	a.render(w, r, "panel", "dashboard",
 		"میزکار — OmegaForm",
