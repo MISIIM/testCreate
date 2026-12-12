@@ -7,14 +7,12 @@ package engine
 
 import (
 	"context"
-	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"math/big"
 	"net/http"
@@ -29,9 +27,6 @@ import (
 
 // App وابستگی‌های موتور آزمون.
 type App struct {
-	SMS interface {
-		SendOTP(context.Context, string, string) error
-	}
 	DB      *db.DB
 	Log     *slog.Logger
 	R       *web.Renderer
@@ -81,12 +76,6 @@ func (a *App) clearAccessFailures(ctx context.Context, e *Exam, identityHash []b
 		_, err := tx.ExecContext(ctx, `DELETE FROM exam_access_throttle WHERE exam_id=$1 AND identity_hash=$2`, e.ID, identityHash)
 		return err
 	})
-}
-
-func (a *App) otpHash(examID int64, mobile, code string) []byte {
-	m := hmac.New(sha256.New, a.Secret)
-	_, _ = fmt.Fprintf(m, "%d|%s|%s", examID, mobile, code)
-	return m.Sum(nil)
 }
 
 func (a *App) resolve(ctx context.Context, code string) (*Exam, error) {
@@ -148,7 +137,6 @@ type joinData struct {
 	Ident      string
 	Message    string
 	AccessMode string
-	OTPPending bool
 }
 
 // Join صفحه ورود شرکت‌کننده.
@@ -193,10 +181,6 @@ func (a *App) Start(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.FormValue("name"))
 	ident := strings.TrimSpace(r.FormValue("identifier"))
 	rejoin := func(msg string) {
-		if e.AccessMode == "otp" && r.FormValue("otp") != "" {
-			a.render(w, r, "exam_join", e.Title+" — OmegaForm", "ورود به آزمون", joinData{Exam: e, Error: "کد معتبر نیست یا منقضی شده است.", Name: name, Ident: ident, AccessMode: e.AccessMode, OTPPending: true})
-			return
-		}
 		if msg != "" {
 			http.Redirect(w, r, "/e/"+code+"?msg="+msg, http.StatusSeeOther)
 			return
@@ -211,16 +195,16 @@ func (a *App) Start(w http.ResponseWriter, r *http.Request) {
 	}
 	// Legacy exams have an empty access_mode and remain open. Once roster access
 	// is selected, authorization is checked against the server-side roster only.
-	if e.AccessMode == "password" || e.AccessMode == "otp" {
+	if e.AccessMode == "password" {
 		accessHash := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(ident))))
 		locked, lockErr := a.accessLocked(ctx, e, accessHash[:])
 		if lockErr != nil || locked {
 			rejoin("denied")
 			return
 		}
-		var registeredName, registeredIdent, registeredMobile, passwordHash string
+		var registeredName, registeredIdent, passwordHash string
 		lookupErr := a.DB.InScope(ctx, db.Scope{TenantID: e.TenantID}, func(ctx context.Context, tx *sql.Tx) error {
-			return tx.QueryRowContext(ctx, `SELECT full_name, identifier, mobile, COALESCE(password_hash,'') FROM exam_roster WHERE exam_id=$1 AND tenant_id=$2 AND (identifier=$3 OR mobile=$4)`, e.ID, e.TenantID, ident, auth.NormalizeMobile(ident)).Scan(&registeredName, &registeredIdent, &registeredMobile, &passwordHash)
+			return tx.QueryRowContext(ctx, `SELECT full_name, identifier, COALESCE(password_hash,'') FROM exam_roster WHERE exam_id=$1 AND tenant_id=$2 AND identifier=$3`, e.ID, e.TenantID, ident).Scan(&registeredName, &registeredIdent, &passwordHash)
 		})
 		if lookupErr != nil {
 			rejoin("denied")
@@ -230,64 +214,6 @@ func (a *App) Start(w http.ResponseWriter, r *http.Request) {
 			_ = a.recordAccessFailure(ctx, e, accessHash[:])
 			rejoin("denied")
 			return
-		}
-		if e.AccessMode == "otp" {
-			code := strings.TrimSpace(r.FormValue("otp"))
-			if code == "" {
-				if a.SMS == nil {
-					rejoin("sms_unavailable")
-					return
-				}
-				var recentlySent bool
-				rateErr := a.DB.InScope(ctx, db.Scope{TenantID: e.TenantID}, func(ctx context.Context, tx *sql.Tx) error {
-					return tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM exam_otp_codes WHERE exam_id=$1 AND mobile=$2 AND created_at > now()-interval '60 seconds')`, e.ID, registeredMobile).Scan(&recentlySent)
-				})
-				if rateErr != nil {
-					rejoin("sms_unavailable")
-					return
-				}
-				if recentlySent {
-					rejoin("sms_rate")
-					return
-				}
-				value, err := rand.Int(rand.Reader, big.NewInt(900000))
-				if err != nil {
-					rejoin("err")
-					return
-				}
-				code = strconv.FormatInt(value.Int64()+100000, 10)
-				hash := a.otpHash(e.ID, registeredMobile, code)
-				err = a.DB.InScope(ctx, db.Scope{TenantID: e.TenantID}, func(ctx context.Context, tx *sql.Tx) error {
-					_, err := tx.ExecContext(ctx, `INSERT INTO exam_otp_codes(tenant_id,exam_id,mobile,code_hash,attempts,expires_at) VALUES($1,$2,$3,$4,0,now()+interval '5 minutes') ON CONFLICT(exam_id,mobile) DO UPDATE SET code_hash=EXCLUDED.code_hash,attempts=0,expires_at=EXCLUDED.expires_at,created_at=now()`, e.TenantID, e.ID, registeredMobile, hash[:])
-					return err
-				})
-				if err != nil || a.SMS.SendOTP(ctx, registeredMobile, code) != nil {
-					rejoin("sms_unavailable")
-					return
-				}
-				a.render(w, r, "exam_join", e.Title+" — OmegaForm", "ورود به آزمون", joinData{Exam: e, AccessMode: e.AccessMode, OTPPending: true, Name: registeredName, Ident: registeredIdent, Message: "otp_sent"})
-				return
-			}
-			got := a.otpHash(e.ID, registeredMobile, code)
-			var consumed bool
-			consumeErr := a.DB.InScope(ctx, db.Scope{TenantID: e.TenantID}, func(ctx context.Context, tx *sql.Tx) error {
-				var consumedID int64
-				err := tx.QueryRowContext(ctx, `DELETE FROM exam_otp_codes WHERE exam_id=$1 AND mobile=$2 AND code_hash=$3 AND attempts<5 AND expires_at>now() RETURNING exam_id`, e.ID, registeredMobile, got[:]).Scan(&consumedID)
-				if err == nil {
-					consumed = true
-					return nil
-				}
-				if !errors.Is(err, sql.ErrNoRows) {
-					return err
-				}
-				_, _ = tx.ExecContext(ctx, `UPDATE exam_otp_codes SET attempts=attempts+1 WHERE exam_id=$1 AND mobile=$2 AND attempts<5`, e.ID, registeredMobile)
-				return nil
-			})
-			if consumeErr != nil || !consumed {
-				_ = a.recordAccessFailure(ctx, e, accessHash[:])
-				rejoin("denied")
-				return
-			}
 		}
 		_ = a.clearAccessFailures(ctx, e, accessHash[:])
 		name, ident = registeredName, registeredIdent

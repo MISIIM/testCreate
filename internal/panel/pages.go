@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/csv"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -416,6 +417,7 @@ func (a *App) CreateExam(w http.ResponseWriter, r *http.Request) {
 				"title": title, "description": desc,
 				"duration_minutes": r.FormValue("duration_minutes"),
 				"negative_ratio":   negStr,
+				"access_mode":      r.FormValue("access_mode"),
 			},
 		})
 	}
@@ -454,7 +456,9 @@ func (a *App) CreateExam(w http.ResponseWriter, r *http.Request) {
 	shuffle := r.FormValue("shuffle") != "off"
 
 	accessMode := r.FormValue("access_mode")
-	if accessMode != "open" && accessMode != "password" && accessMode != "otp" { accessMode = "open" }
+	if accessMode != "open" && accessMode != "password" {
+		accessMode = "open"
+	}
 	settings := fmt.Sprintf(`{"one_attempt_only":%t,"show_result":%t,"shuffle":%t,"require_password":false,"access_mode":%q}`,
 		oneAttempt, showResult, shuffle, accessMode)
 
@@ -545,6 +549,9 @@ type examDetailData struct {
 	Limits           Limits
 	PublicURL        string
 	CanEdit          bool
+	CanManageRoster  bool
+	RosterCount      int
+	AccessMode       string
 	AvgScore         string
 }
 
@@ -582,6 +589,14 @@ func (a *App) ExamDetail(w http.ResponseWriter, r *http.Request) {
 		d.StartsDate, d.StartsTime = fmtJalaliDate(starts), fmtJalaliClock(starts)
 		d.EndsDate, d.EndsTime = fmtJalaliDate(ends), fmtJalaliClock(ends)
 		d.OneAttempt = strings.Contains(string(settings), `"one_attempt_only":true`)
+		var access struct {
+			Mode string `json:"access_mode"`
+		}
+		_ = json.Unmarshal(settings, &access)
+		d.AccessMode = access.Mode
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM exam_roster WHERE exam_id=$1 AND tenant_id=$2`, id, u.TenantID).Scan(&d.RosterCount); err != nil {
+			return err
+		}
 
 		rows, e := tx.QueryContext(ctx, `
 			SELECT id, type, body_html_clean, COALESCE(image_file_id::text,''), score, COALESCE(jsonb_array_length(options),0)
@@ -615,6 +630,7 @@ func (a *App) ExamDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	d.PublicURL = a.PublicURL(d.Exam.Code)
 	d.CanEdit = d.Exam.Status != "published" && lim.CanWrite()
+	d.CanManageRoster = u.CanOperate() && lim.CanWrite()
 	d.ScheduleEditable = d.Exam.Status == "draft" && lim.CanWrite()
 	switch r.URL.Query().Get("schedule") {
 	case "saved":
@@ -907,14 +923,16 @@ func (a *App) Publish(w http.ResponseWriter, r *http.Request) {
 	var problems []string
 	err = a.DB.InScope(ctx, db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
 		var status string
-		var questions int
+		var questions, rosterCount int
 		var starts, ends time.Time
+		var settings []byte
 		if e := tx.QueryRowContext(ctx, `
 			SELECT status,
 			       (SELECT count(*) FROM questions q WHERE q.exam_id = e.id AND q.deleted_at IS NULL),
-			       starts_at, ends_at
+			       (SELECT count(*) FROM exam_roster p WHERE p.exam_id=e.id AND p.tenant_id=e.tenant_id),
+			       starts_at, ends_at, settings
 			  FROM exams e WHERE e.id = $1 AND tenant_id = $2 AND deleted_at IS NULL`,
-			id, u.TenantID).Scan(&status, &questions, &starts, &ends); e != nil {
+			id, u.TenantID).Scan(&status, &questions, &rosterCount, &starts, &ends, &settings); e != nil {
 			return e
 		}
 		if status != "draft" {
@@ -923,6 +941,13 @@ func (a *App) Publish(w http.ResponseWriter, r *http.Request) {
 		}
 		if questions == 0 {
 			problems = append(problems, "آزمون بدون سوال قابل انتشار نیست.")
+		}
+		var access struct {
+			Mode string `json:"access_mode"`
+		}
+		_ = json.Unmarshal(settings, &access)
+		if access.Mode == "password" && rosterCount == 0 {
+			problems = append(problems, "برای آزمون محدود، ابتدا فهرست شرکت‌کنندگان را در بخش مدیریت فهرست بارگذاری کنید.")
 		}
 		now := time.Now().UTC()
 		if ends.Before(now) {

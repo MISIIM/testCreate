@@ -34,10 +34,6 @@ type Config struct {
 	SuperAdminPhoneRaw string // همان مقدار، پیش از یکدست‌سازی (برای پیام خطا)
 	ExposeOTP          bool   // نمایش کد ورود در صفحه (فقط توسعه/بدون پیامک)
 	SMSEnabled         bool   // سرویس پیامک وصل است → ورود با کد فعال می‌شود
-	SMSIRAPIKey        string
-	SMSIRLineNumber    int64
-	SMSIRTemplateID    int64
-	SMSIROTPParameter  string
 	SupportContact     string // راه تماس پشتیبانی برای «رمز را فراموش کردم» (ایمیل/تلفن/آیدی)
 	SupportURL         string // لینک تماس پشتیبانی (اختیاری)؛ پیش‌فرض پیوند wa.me اگر تلفن باشد
 }
@@ -65,10 +61,6 @@ func Load() (*Config, error) {
 		SuperAdminPhoneRaw: strings.TrimSpace(os.Getenv("SUPER_ADMIN_PHONE")),
 		ExposeOTP:          envBool("EXPOSE_OTP", false),
 		SMSEnabled:         envBool("SMS_ENABLED", false),
-		SMSIRAPIKey:        strings.TrimSpace(os.Getenv("SMSIR_API_KEY")),
-		SMSIRLineNumber:    envInt64("SMSIR_LINE_NUMBER", 0),
-		SMSIRTemplateID:    envInt64("SMSIR_TEMPLATE_ID", 0),
-		SMSIROTPParameter:  strings.TrimSpace(env("SMSIR_OTP_PARAMETER", "Code")),
 		SupportContact:     strings.TrimSpace(os.Getenv("SUPPORT_CONTACT")),
 		SupportURL:         strings.TrimSpace(os.Getenv("SUPPORT_URL")),
 	}
@@ -98,10 +90,6 @@ func Load() (*Config, error) {
 		c.Secret = []byte(hex.EncodeToString(b))
 	}
 
-	if c.SMSEnabled && (c.SMSIRAPIKey == "" || c.SMSIRLineNumber <= 0 || c.SMSIRTemplateID <= 0) {
-		return nil, fmt.Errorf("config: SMS_ENABLED requires SMSIR_API_KEY, SMSIR_LINE_NUMBER and SMSIR_TEMPLATE_ID")
-	}
-
 	if c.DBMaxOpen < 2 {
 		return nil, fmt.Errorf("config: DB_MAX_OPEN باید حداقل ۲ باشد")
 	}
@@ -118,15 +106,6 @@ func env(k, def string) string {
 func envInt(k string, def int) int {
 	if v := os.Getenv(k); v != "" {
 		if n, err := strconv.Atoi(v); err == nil {
-			return n
-		}
-	}
-	return def
-}
-
-func envInt64(k string, def int64) int64 {
-	if v := os.Getenv(k); v != "" {
-		if n, err := strconv.ParseInt(v, 10, 64); err == nil {
 			return n
 		}
 	}

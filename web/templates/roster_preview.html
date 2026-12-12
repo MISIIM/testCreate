@@ -1,0 +1,37 @@
+{{define "content"}}
+{{$d := .Data}}
+<section class="p-card" style="max-width:1100px;margin:2rem auto;padding:1.5rem">
+  <a class="p-btn ghost sm" href="/app/exams/{{$d.ExamID}}">بازگشت به آزمون</a>
+  <h1 style="margin-top:1rem">پیش‌نمایش فهرست — {{$d.ExamTitle}}</h1>
+  <p class="p-hint">در این مرحله هیچ داده‌ای در فهرست آزمون ثبت نشده است. ستون نام کاربری را انتخاب کنید و پیش‌نمایش را بررسی کنید.</p>
+  {{if $d.Error}}<div class="p-alert err" role="alert">{{$d.Error}}</div>{{end}}
+  <form method="post" action="/app/exams/{{$d.ExamID}}/roster/review" class="p-form">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <input type="hidden" name="draft" value="{{$d.Token}}">
+    <label for="login-column">ستون نام کاربری</label>
+    <select class="p-select" id="login-column" name="login_column" required>
+      {{range $d.Headers}}<option value="{{.Index}}" {{if eq .Index $d.SelectedCol}}selected{{end}}>{{.Label}}</option>{{end}}
+    </select>
+    <button class="p-btn" type="submit">بررسی این ستون و پیش‌نمایش</button>
+  </form>
+
+  {{if $d.Reviewed}}
+  <div class="p-alert {{if eq $d.Errors 0}}ok{{else}}err{{end}}" role="status">
+    {{if eq $d.Errors 0}}همهٔ {{fa (len $d.Rows)}} ردیف معتبر هستند. برای ثبت نهایی تأیید کنید.{{else}}{{fa $d.Errors}} ردیف مشکل دارد؛ فهرست ثبت نشده است. فایل را اصلاح و دوباره بارگذاری کنید.{{end}}
+  </div>
+  <div style="overflow:auto;margin-top:1rem">
+    <table class="p-table">
+      <thead><tr><th>ردیف فایل</th><th>نام</th><th>موبایل</th><th>نام کاربری انتخاب‌شده</th><th>نتیجه</th></tr></thead>
+      <tbody>{{range $d.Rows}}<tr><td>{{fa .Number}}</td><td>{{.Name}}</td><td dir="ltr">{{.Mobile}}</td><td dir="ltr">{{.Login}}</td><td>{{if .Problem}}<span class="b b-red">{{.Problem}}</span>{{else}}<span class="b b-green">معتبر</span>{{end}}</td></tr>{{end}}</tbody>
+    </table>
+  </div>
+  {{if eq $d.Errors 0}}
+  <form method="post" action="/app/exams/{{$d.ExamID}}/roster/commit" class="p-actions" style="margin-top:1.25rem">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="draft" value="{{$d.Token}}"><input type="hidden" name="login_column" value="{{$d.SelectedCol}}">
+    <button class="p-btn primary" type="submit">تأیید و ثبت فهرست</button>
+    <a class="p-btn ghost" href="/app/exams/{{$d.ExamID}}">لغو</a>
+  </form>
+  {{end}}
+  {{end}}
+</section>
+{{end}}

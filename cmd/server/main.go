@@ -27,7 +27,6 @@ import (
 	"github.com/misiim/omegaform/internal/engine"
 	"github.com/misiim/omegaform/internal/httpx"
 	"github.com/misiim/omegaform/internal/panel"
-	"github.com/misiim/omegaform/internal/sms"
 	"github.com/misiim/omegaform/web"
 )
 
@@ -471,11 +470,6 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 
 	// --- احراز هویت ---
 	authSvc := auth.New(database, log, cfg.Secret, secureCookies)
-	var smsSender *sms.SMSIR
-	if cfg.SMSEnabled && cfg.SMSIRAPIKey != "" && cfg.SMSIRLineNumber > 0 {
-		smsSender = &sms.SMSIR{APIKey: cfg.SMSIRAPIKey, LineNumber: cfg.SMSIRLineNumber, TemplateID: cfg.SMSIRTemplateID, OTPParameter: cfg.SMSIROTPParameter}
-		authSvc.Sender = smsSender
-	}
 	authSvc.ExposeOTP = cfg.ExposeOTP || cfg.Env == "development"
 	authSvc.SuperPhone = cfg.SuperAdminPhone
 	// ورود با کد پیامکی فقط وقتی سرویس پیامک وصل باشد (یا در محیط توسعه).
@@ -520,7 +514,9 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	mux.Handle("GET /app/exams", user(http.HandlerFunc(pnl.Exams)))
 	mux.Handle("GET /app/exams/new", user(http.HandlerFunc(pnl.NewExamForm)))
 	mux.Handle("POST /app/exams", user(http.HandlerFunc(pnl.CreateExam)))
-	mux.Handle("POST /app/exams/{id}/roster", user(http.HandlerFunc(pnl.ImportRoster)))
+	mux.Handle("POST /app/exams/{id}/roster/preview", user(http.HandlerFunc(pnl.PreviewRoster)))
+	mux.Handle("POST /app/exams/{id}/roster/review", user(http.HandlerFunc(pnl.ReviewRoster)))
+	mux.Handle("POST /app/exams/{id}/roster/commit", user(http.HandlerFunc(pnl.CommitRoster)))
 	mux.Handle("GET /app/exams/{id}", user(http.HandlerFunc(pnl.ExamDetail)))
 	mux.Handle("POST /app/exams/{id}/schedule", user(http.HandlerFunc(pnl.UpdateSchedule)))
 	mux.Handle("POST /app/exams/{id}/publish", user(http.HandlerFunc(pnl.Publish)))
@@ -592,7 +588,7 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	mux.Handle("POST /admin/tenants/{id}/seats", super(http.HandlerFunc(adm.SetSeats)))
 
 	// --- موتور آزمون (شرکت‌کننده، بدون ورود) ---
-	eng := &engine.App{DB: database, Log: log, R: r, Secret: cfg.Secret, BaseURL: cfg.BaseURL, SMS: smsSender}
+	eng := &engine.App{DB: database, Log: log, R: r, Secret: cfg.Secret, BaseURL: cfg.BaseURL}
 	mux.HandleFunc("GET /e/{code}", eng.Join)
 	mux.HandleFunc("POST /e/{code}/start", eng.Start)
 	mux.HandleFunc("GET /e/{code}/take", eng.Take)
