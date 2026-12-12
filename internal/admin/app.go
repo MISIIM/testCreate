@@ -585,6 +585,11 @@ func (a *App) System(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
+	for _, field := range []string{"logo", "favicon"} {
+		if importErr := a.importLegacyBrandFile(r.Context(), field); importErr != nil {
+			a.Log.Warn("انتقال تصویر قدیمی برند به کتابخانه ناموفق", "field", field, "err", importErr)
+		}
+	}
 	d.BrandMedia, err = a.loadBrandMedia(r.Context())
 	if err != nil {
 		a.Log.Error("خواندن رسانه‌های تنظیمات برند ناموفق", "err", err)

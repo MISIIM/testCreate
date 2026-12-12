@@ -2,6 +2,9 @@ package admin
 
 import (
 	"bytes"
+	"context"
+	"crypto/sha256"
+	"database/sql"
 	"fmt"
 	"image"
 	"image/jpeg"
@@ -143,48 +146,117 @@ func (a *App) storeBrandFile(w http.ResponseWriter, r *http.Request, field strin
 	if a.UploadDir == "" {
 		return fmt.Errorf("مسیر ذخیره‌سازی فایل تنظیم نشده است")
 	}
-	dir := filepath.Join(a.UploadDir, "site-branding")
-	if err := os.MkdirAll(dir, 0750); err != nil {
+	id, err := newMediaID()
+	if err != nil {
+		return fmt.Errorf("شناسهٔ رسانه ساخته نشد")
+	}
+	name := cleanMediaName(header.Filename)
+	if name == "" {
+		name = field + ".png"
+		if format == "jpeg" {
+			name = field + ".jpg"
+		}
+	}
+	mediaDir := filepath.Join(a.UploadDir, "site-media")
+	if err := os.MkdirAll(mediaDir, 0750); err != nil {
 		return err
 	}
-	ext := ".png"
-	if format == "jpeg" {
-		ext = ".jpg"
+	mediaPath := filepath.Join(mediaDir, id+".img")
+	if err := writeAtomic(mediaPath, data); err != nil {
+		return err
 	}
-	dst := filepath.Join(dir, field+ext)
-	tmp, err := os.CreateTemp(dir, ".brand-*")
+	bounds := decoded.Bounds()
+	mime := "image/png"
+	if format == "jpeg" {
+		mime = "image/jpeg"
+	}
+	sum := sha256.Sum256(data)
+	if a.DB == nil {
+		_ = os.Remove(mediaPath)
+		return fmt.Errorf("پایگاه دادهٔ رسانه در دسترس نیست")
+	}
+	if err := a.DB.InAdminTx(r.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO site_media(id,name,mime,width_px,height_px,size_bytes,sha256)
+			VALUES($1,$2,$3,$4,$5,$6,$7)`, id, name, mime, bounds.Dx(), bounds.Dy(), len(data), sum[:])
+		return err
+	}); err != nil {
+		_ = os.Remove(mediaPath)
+		return fmt.Errorf("ثبت تصویر در کتابخانه ناموفق بود")
+	}
+	if err := a.SaveSetting(r.Context(), "site_"+field+"_media_id", id); err != nil {
+		_ = os.Remove(mediaPath)
+		_ = a.DB.InAdminTx(r.Context(), func(ctx context.Context, tx *sql.Tx) error {
+			_, deleteErr := tx.ExecContext(ctx, `DELETE FROM site_media WHERE id=$1`, id)
+			return deleteErr
+		})
+		return err
+	}
+	_ = a.SaveSetting(r.Context(), "site_"+field+"_ext", "")
+	for _, ext := range []string{"png", "jpg"} {
+		_ = os.Remove(filepath.Join(a.UploadDir, "site-branding", field+"."+ext))
+	}
+	return nil
+}
+
+// importLegacyBrandFile brings an image uploaded before the media-library integration
+// into site_media so it appears in the library and can be selected like any other asset.
+func (a *App) importLegacyBrandFile(ctx context.Context, field string) error {
+	if field != "logo" && field != "favicon" {
+		return nil
+	}
+	if a.DB == nil || a.SaveSetting == nil {
+		return fmt.Errorf("ذخیره تنظیمات رسانه در دسترس نیست")
+	}
+	if id, err := a.DB.Setting(ctx, "site_"+field+"_media_id"); err == nil && id != "" {
+		return nil
+	}
+	ext, err := a.DB.Setting(ctx, "site_"+field+"_ext")
+	if err != nil || (ext != "png" && ext != "jpg") || a.UploadDir == "" {
+		return nil
+	}
+	legacyPath := filepath.Join(a.UploadDir, "site-branding", field+"."+ext)
+	data, err := os.ReadFile(legacyPath)
+	if err != nil || len(data) == 0 || len(data) > 10<<20 {
+		return nil
+	}
+	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil || (format != "png" && format != "jpeg") || cfg.Width < 16 || cfg.Height < 16 || cfg.Width > 3000 || cfg.Height > 3000 {
+		return nil
+	}
+	id, err := newMediaID()
 	if err != nil {
 		return err
 	}
-	tmpName := tmp.Name()
-	defer os.Remove(tmpName)
-	if _, err = tmp.Write(data); err != nil {
-		tmp.Close()
+	mediaDir := filepath.Join(a.UploadDir, "site-media")
+	if err := os.MkdirAll(mediaDir, 0750); err != nil {
 		return err
 	}
-	if err = tmp.Sync(); err != nil {
-		tmp.Close()
+	mediaPath := filepath.Join(mediaDir, id+".img")
+	if err := writeAtomic(mediaPath, data); err != nil {
 		return err
 	}
-	if err = tmp.Close(); err != nil {
+	mime := "image/png"
+	if format == "jpeg" {
+		mime = "image/jpeg"
+	}
+	sum := sha256.Sum256(data)
+	if err := a.DB.InAdminTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO site_media(id,name,mime,width_px,height_px,size_bytes,sha256)
+			VALUES($1,$2,$3,$4,$5,$6,$7)`, id, field+"."+ext, mime, cfg.Width, cfg.Height, len(data), sum[:])
+		return err
+	}); err != nil {
+		_ = os.Remove(mediaPath)
 		return err
 	}
-	if err = os.Rename(tmpName, dst); err != nil {
+	if err := a.SaveSetting(ctx, "site_"+field+"_media_id", id); err != nil {
+		_ = os.Remove(mediaPath)
+		_ = a.DB.InAdminTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+			_, deleteErr := tx.ExecContext(ctx, `DELETE FROM site_media WHERE id=$1`, id)
+			return deleteErr
+		})
 		return err
 	}
-	for _, other := range []string{".png", ".jpg"} {
-		if other != ext {
-			_ = os.Remove(filepath.Join(dir, field+other))
-		}
-	}
-	if a.SaveSetting != nil {
-		if err := a.SaveSetting(r.Context(), "site_"+field+"_ext", strings.TrimPrefix(ext, ".")); err != nil {
-			return err
-		}
-		if err := a.SaveSetting(r.Context(), "site_"+field+"_media_id", ""); err != nil {
-			return err
-		}
-	}
+	_ = a.SaveSetting(ctx, "site_"+field+"_ext", "")
 	return nil
 }
 
