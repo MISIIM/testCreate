@@ -414,6 +414,10 @@ func run(log *slog.Logger, migrateOnly bool) error {
 }
 
 func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Renderer, m *httpx.Metrics) *http.Server {
+	brandName, _ := database.Setting(context.Background(), "site_name")
+	brandDesc, _ := database.Setting(context.Background(), "site_description")
+	brandColor, _ := database.Setting(context.Background(), "site_color")
+	web.SetSiteBranding(brandName, brandDesc, brandColor)
 	mux := http.NewServeMux()
 	secureCookies := strings.HasPrefix(cfg.BaseURL, "https://")
 
@@ -523,7 +527,7 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	mux.Handle("GET /join/{token}", http.HandlerFunc(pnl.Join))
 
 	// --- پنل مدیر ---
-	adm := &admin.App{DB: database, Log: log, R: r, Env: cfg.Env, Addr: cfg.Addr,
+	adm := &admin.App{DB: database, Log: log, R: r, Env: cfg.Env, Addr: cfg.Addr, UploadDir: cfg.MediaDir,
 		EnvSupportFn: func() string { return cfg.SupportContact },
 		SaveSetting: func(ctx context.Context, key, value string) error {
 			var uid int64
@@ -543,6 +547,12 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 					authSvc.SetSupportContact(value, "")
 				}
 			}
+			if key == "site_name" || key == "site_description" || key == "site_color" {
+				name, _ := database.Setting(ctx, "site_name")
+				desc, _ := database.Setting(ctx, "site_description")
+				color, _ := database.Setting(ctx, "site_color")
+				web.SetSiteBranding(name, desc, color)
+			}
 			return nil
 		}}
 	super := authSvc.RequireSuper
@@ -551,6 +561,8 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	mux.Handle("POST /admin/requests/{id}", super(http.HandlerFunc(adm.ResolveRequest)))
 	mux.Handle("GET /admin/system", super(http.HandlerFunc(adm.System)))
 	mux.Handle("POST /admin/system/support", super(http.HandlerFunc(adm.SaveSupport)))
+	mux.Handle("POST /admin/system/branding", super(http.HandlerFunc(adm.SaveBranding)))
+	mux.HandleFunc("GET /site-assets/{asset}", adm.BrandAsset)
 	mux.Handle("GET /admin/tenants", super(http.HandlerFunc(adm.Tenants)))
 	mux.Handle("POST /admin/tenants/{id}/plan", super(http.HandlerFunc(adm.SetPlan)))
 	mux.Handle("POST /admin/tenants/{id}/status", super(http.HandlerFunc(adm.SetStatus)))

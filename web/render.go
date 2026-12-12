@@ -13,6 +13,43 @@ import (
 )
 
 // Page داده‌ای است که هر صفحه دریافت می‌کند.
+var siteBranding = struct {
+	sync.RWMutex
+	name, description, color string
+}{name: "OmegaForm", color: "#2563eb"}
+
+// SetSiteBranding به‌روزرسانی تنظیمات ظاهری سراسری را به‌صورت thread-safe انجام می‌دهد.
+func SetSiteBranding(name, description, color string) {
+	siteBranding.Lock()
+	defer siteBranding.Unlock()
+	if strings.TrimSpace(name) != "" {
+		siteBranding.name = strings.TrimSpace(name)
+	}
+	siteBranding.description = strings.TrimSpace(description)
+	validColor := len(color) == 7 && color[0] == '#'
+	for _, c := range color[1:] {
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+			validColor = false
+			break
+		}
+	}
+	if validColor {
+		siteBranding.color = color
+	}
+}
+
+func siteName() string { siteBranding.RLock(); defer siteBranding.RUnlock(); return siteBranding.name }
+func siteDescription() string {
+	siteBranding.RLock()
+	defer siteBranding.RUnlock()
+	return siteBranding.description
+}
+func siteColor() string {
+	siteBranding.RLock()
+	defer siteBranding.RUnlock()
+	return siteBranding.color
+}
+
 type Page struct {
 	Title     string
 	Desc      string
@@ -73,6 +110,13 @@ func NewRenderer() *Renderer {
 	return &Renderer{
 		cache: map[string]*template.Template{},
 		funcs: template.FuncMap{
+			"siteName":        siteName,
+			"siteDescription": siteDescription,
+			"siteColor":       siteColor,
+			"siteStyle": func() template.CSS {
+				c := siteColor()
+				return template.CSS("--brand-500:" + c + ";--brand-600:" + c + ";--brand-700:" + c)
+			},
 			"fa":  faDigits,
 			"add": func(a, b int) int { return a + b },
 			"initial": func(s string) string {

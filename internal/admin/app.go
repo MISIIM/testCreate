@@ -20,11 +20,12 @@ import (
 
 // App وابستگی‌های پنل مدیر.
 type App struct {
-	DB   *db.DB
-	Log  *slog.Logger
-	R    *web.Renderer
-	Env  string
-	Addr string
+	DB        *db.DB
+	Log       *slog.Logger
+	R         *web.Renderer
+	Env       string
+	Addr      string
+	UploadDir string
 
 	// SaveSetting متن تنظیمات سامانه را در key_value_settings می‌نویسد.
 	// از main تزریق می‌شود تا بسته admin به بسته auth (و DB) گره نخورد.
@@ -467,7 +468,11 @@ type sysData struct {
 	SupportSaved bool
 	// SupportFromEnv یعنی هنوز چیزی در پنل ذخیره نشده و مقدار نمایش‌داده‌شده
 	// از متغیر محیطی می‌آید؛ ذخیره‌کردن فرم آن را دائمی می‌کند.
-	SupportFromEnv bool
+	SupportFromEnv  bool
+	SiteName        string
+	SiteDescription string
+	SiteColor       string
+	BrandSaved      bool
 }
 
 type planSlice struct {
@@ -580,6 +585,16 @@ func (a *App) System(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d.SupportSaved = r.URL.Query().Get("ok") == "support"
+	d.BrandSaved = r.URL.Query().Get("ok") == "branding"
+	d.SiteName, _ = a.DB.Setting(r.Context(), "site_name")
+	if d.SiteName == "" {
+		d.SiteName = "OmegaForm"
+	}
+	d.SiteDescription, _ = a.DB.Setting(r.Context(), "site_description")
+	d.SiteColor, _ = a.DB.Setting(r.Context(), "site_color")
+	if d.SiteColor == "" {
+		d.SiteColor = "#2563eb"
+	}
 	// ارزش مؤثر = آنچه در پنل ذخیره شده، وگرنه متغیر محیطی، وگرنه خالی.
 	// فرم عمداً مقدار مؤثر را نشان می‌دهد تا مدیر ببیند کاربر چه می‌بیند.
 	if v, e := a.DB.Setting(r.Context(), "support_contact"); e == nil && v != "" {
@@ -591,7 +606,7 @@ func (a *App) System(w http.ResponseWriter, r *http.Request) {
 	} else if e == nil {
 		d.SupportNote = "هنوز راه تماسی تنظیم نشده؛ کاربری که رمزش را فراموش کند راه تماسی نمی‌بیند."
 	}
-	a.render(w, r, "admin_system", "سیستم — پنل مدیر", "نسخه، وضعیت دیتابیس و منابع سرور.", d)
+	a.render(w, r, "admin_system", "تنظیمات سایت — پنل مدیر", "لوگو، هویت بصری، اطلاعات تماس و وضعیت سامانه.", d)
 }
 
 // EnvSupport اگر تابع تزریق نشده باشد رشته خالی می‌دهد (بدون panic).

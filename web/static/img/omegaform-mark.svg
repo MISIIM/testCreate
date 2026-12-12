@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="OmegaForm">
+  <defs>
+    <linearGradient id="tile" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2563eb"/><stop offset="1" stop-color="#0e7490"/>
+    </linearGradient>
+    <linearGradient id="stroke" x1="14" y1="12" x2="50" y2="53" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#c9f7ff"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="18" fill="url(#tile)"/>
+  <path d="M46.7 24.5a15.4 15.4 0 1 0-4.8 20.9" fill="none" stroke="url(#stroke)" stroke-width="5.3" stroke-linecap="round"/>
+  <path d="M20.5 32.2v8.2c0 4 2.8 6.5 7.1 6.5h5.1c4.2 0 6.8-2.5 6.8-6.5v-8.2" fill="none" stroke="url(#stroke)" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="m37.2 31.5 5.1 5.1L53 25.8" fill="none" stroke="#5ff4ed" stroke-width="5.3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

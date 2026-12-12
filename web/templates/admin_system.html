@@ -1,4 +1,42 @@
 {{define "content"}}
+<div class="p-card">
+  <div class="p-card-head">
+    <h2>تنظیمات عمومی سایت</h2>
+    {{if .Data.BrandSaved}}<span class="b b-green">ذخیره شد</span>{{end}}
+  </div>
+  <p class="p-note u-mt0">لوگو و تنظیمات این بخش در صفحه‌های عمومی، ورود و پنل‌ها به‌روزرسانی می‌شوند. برای وضوح در اندازه کوچک، نشان مربعیِ بدون نوشته با پس‌زمینه شفاف (PNG) پیشنهاد می‌شود.</p>
+  <form method="post" action="/admin/system/branding" enctype="multipart/form-data" class="p-form">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <div class="p-form-grid">
+      <label class="p-field-sm p-field-grow" for="site_name"><span class="p-field-label">نام سایت</span>
+        <input class="p-input" id="site_name" name="site_name" maxlength="60" required value="{{.Data.SiteName}}" placeholder="OmegaForm">
+      </label>
+      <label class="p-field-sm p-field-grow" for="support_contact"><span class="p-field-label">راه تماس پشتیبانی{{if .Data.SupportFromEnv}} <span class="b b-amber">از متغیر محیطی</span>{{end}}</span>
+        <input class="p-input" id="support_contact" name="support_contact" maxlength="120" dir="auto" value="{{.Data.Support}}" placeholder="ایمیل، تلفن یا شناسه پیام‌رسان">
+      </label>
+    </div>
+    <label class="p-field" for="site_description"><span class="p-field-label">توضیحات کوتاه سایت</span>
+      <textarea class="p-textarea" id="site_description" name="site_description" maxlength="240" rows="2" placeholder="توضیحی کوتاه دربارهٔ سایت">{{.Data.SiteDescription}}</textarea>
+    </label>
+    <div class="p-form-grid">
+      <label class="p-field-sm" for="site_color"><span class="p-field-label">رنگ اصلی برند</span>
+        <input class="p-input" id="site_color" name="site_color" type="color" value="{{.Data.SiteColor}}" style="height:46px;padding:5px">
+      </label>
+      <label class="p-field-sm p-field-grow" for="site_logo"><span class="p-field-label">بارگذاری لوگو (PNG/JPEG، حداکثر ۲ مگابایت)</span>
+        <input class="p-input" id="site_logo" name="logo" type="file" accept="image/png,image/jpeg">
+      </label>
+      <div class="p-field-sm"><span class="p-field-label">پیش‌نمایش لوگو</span><img src="/site-assets/logo" alt="لوگوی فعلی سایت" style="width:64px;height:64px;object-fit:contain"></div>
+    </div>
+    <div class="p-form-grid">
+      <label class="p-field-sm p-field-grow" for="site_favicon"><span class="p-field-label">بارگذاری آیکن مرورگر (PNG/JPEG، حداکثر ۲ مگابایت)</span>
+        <input class="p-input" id="site_favicon" name="favicon" type="file" accept="image/png,image/jpeg">
+      </label>
+      <div class="p-field-sm"><span class="p-field-label">پیش‌نمایش آیکن</span><img src="/site-assets/favicon" alt="آیکن فعلی سایت" style="width:40px;height:40px;object-fit:contain"></div>
+    </div>
+    <div class="p-form-submit"><button class="p-btn primary" type="submit">ذخیره تنظیمات</button></div>
+  </form>
+</div>
+
 <div class="p-grid cols-2">
 
   <div class="p-card">
@@ -82,28 +120,5 @@
   <p class="p-note">شمارش بر اساس پلن مؤثر است؛ مشتری‌ای که دوره آزمایشی‌اش تمام شده «رایگان» حساب می‌شود.</p>
 </div>
 
-<div class="p-card" id="support">
-  <div class="p-card-head">
-    <h2>تماس پشتیبانی</h2>
-    {{if .Data.SupportSaved}}<span class="b b-green">ذخیره شد</span>{{end}}
-  </div>
-  <p class="p-note u-mt0">
-    این متن در صفحه ورود، کنار «رمز را فراموش کردم» نشان داده می‌شود تا کاربر گم‌شده راه تماس داشته باشد.
-    ایمیل، شماره تلفن یا آیدی پیام‌رسان بنویسید.
-  </p>
-  <form method="post" action="/admin/system/support" class="p-form-grid">
-    <input type="hidden" name="_csrf" value="{{.CSRF}}">
-    <label class="p-field-sm p-field-grow" for="support_contact">
-      <span class="p-field-label">راه تماس{{if .Data.SupportFromEnv}} <span class="b b-amber">از متغیر محیطی</span>{{end}}</span>
-      <input class="p-input" id="support_contact" name="support_contact" type="text"
-             dir="auto" maxlength="120" value="{{.Data.Support}}"
-             placeholder="مثال: پشتیبانی: ۰۹۱۲۳۴۵۶۷۸۹">
-    </label>
-    <div class="p-form-submit">
-      <button class="p-btn primary" type="submit">ذخیره</button>
-    </div>
-    <p class="p-hint">خالی ذخیره کنید تا مقدار متغیر محیطی دوباره اعمال شود؛ اگر آن هم خالی باشد صفحهٔ ورود راه تماسی نشان نمی‌دهد.</p>
-  </form>
-  {{if .Data.SupportNote}}<p class="p-note">{{.Data.SupportNote}}</p>{{end}}
-</div>
+
 {{end}}
