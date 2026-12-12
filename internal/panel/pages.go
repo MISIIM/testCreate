@@ -453,8 +453,10 @@ func (a *App) CreateExam(w http.ResponseWriter, r *http.Request) {
 	showResult := r.FormValue("show_result") != "off"
 	shuffle := r.FormValue("shuffle") != "off"
 
-	settings := fmt.Sprintf(`{"one_attempt_only":%t,"show_result":%t,"shuffle":%t,"require_password":false}`,
-		oneAttempt, showResult, shuffle)
+	accessMode := r.FormValue("access_mode")
+	if accessMode != "open" && accessMode != "password" && accessMode != "otp" { accessMode = "open" }
+	settings := fmt.Sprintf(`{"one_attempt_only":%t,"show_result":%t,"shuffle":%t,"require_password":false,"access_mode":%q}`,
+		oneAttempt, showResult, shuffle, accessMode)
 
 	var id int64
 	err = a.DB.InScope(ctx, db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {

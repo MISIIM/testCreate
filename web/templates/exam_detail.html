@@ -181,4 +181,18 @@
 </div>
 {{end}}
 </section>
+
+{{if $d.CanEdit}}
+<section class="p-card" style="margin-top:1.5rem;padding:1.25rem">
+  <h2>فهرست شرکت‌کنندگان</h2>
+  <p class="p-hint">فایل Excel با ستون‌های سطر اول: <code>name</code>، <code>mobile</code>، <code>identifier</code> و اختیاری <code>password</code>. بارگذاری جایگزین فهرست فعلی می‌شود (حداکثر ۵۰۰ ردیف و ۱۲ مگابایت). برای ردیف‌های بدون رمز، رمز تصادفی شش‌رقمی ساخته و فایل CSV اطلاعات ورود پس از ثبت دانلود می‌شود؛ آن را محرمانه نگه دارید.</p>
+  <form method="post" action="/app/exams/{{$e.ID}}/roster" enctype="multipart/form-data" class="p-form">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <label for="roster-file">فایل XLSX</label>
+    <input class="p-input" type="file" id="roster-file" name="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
+    <button type="submit" class="p-btn primary">بارگذاری فهرست</button>
+  </form>
+</section>
+
+{{end}}
 {{end}}
