@@ -1,0 +1,242 @@
+/* ==========================================================================
+   OmegaForm — فرم‌ها و عناصر مشترک
+   در همه چیدمان‌ها بارگذاری می‌شود: عمومی، پنل، مدیر.
+   ========================================================================== */
+
+/* ---------- دکمه‌ها ----------
+   سه سیستم دکمه وجود داشت: .btn (سایت)، .p-btn (پنل) و .auth-submit (ورود).
+   حالا هر سه یک ظاهر/فاصله/ارتفاع/شعاع/حالت فوکوس مشترک دارند و تفاوتشان
+   فقط در رنگ نقش (primary/ghost/danger) و اندازه (sm) است. */
+.btn,
+.p-btn,
+.auth-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 17px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background .16s var(--ease), border-color .16s var(--ease),
+              transform .16s var(--ease), box-shadow .16s var(--ease);
+}
+.btn:focus-visible,
+.p-btn:focus-visible,
+.auth-submit:focus-visible {
+  outline: 2px solid var(--brand-500);
+  outline-offset: 2px;
+}
+.btn:disabled,
+.p-btn:disabled,
+.auth-submit:disabled { opacity: .55; cursor: not-allowed; transform: none; }
+.p-btn:hover { background: var(--surface-2); }
+.p-btn:active { transform: translateY(1px); }
+.p-btn.primary {
+  background: var(--brand-600);
+  border-color: var(--brand-600);
+  color: #fff;
+  box-shadow: 0 5px 14px -8px rgba(29, 78, 216, .65), inset 0 1px 0 rgba(255,255,255,.16);
+}
+.p-btn.primary:hover { background: var(--brand-700); border-color: var(--brand-700); }
+.p-btn.danger { color: var(--danger); border-color: rgba(220, 38, 38, .35); }
+.p-btn.danger:hover { background: rgba(220, 38, 38, .08); }
+.p-btn.ghost { border-color: transparent; background: transparent; }
+.p-btn.ghost:hover { background: var(--surface-2); }
+.p-btn.sm { min-height: 40px; padding: 6px 13px; font-size: 12.5px; }
+
+/* ---------- کمکی‌های کوچک — جایگزین style اینلاین پرتکرار ---------- */
+.u-mt0 { margin-top: 0 !important; }
+.u-mt-6 { margin-top: .6rem !important; }
+.u-mt3 { margin-top: 14px !important; }
+.u-mt4 { margin-top: 1.5rem !important; }
+.u-self-center { align-self: center; }
+.u-flush { padding: 0; overflow: hidden; }
+.u-card-pad { padding: 1.1rem 1.2rem 0; }
+.u-border-0 { border: 0; }
+.u-flat { border: 0; border-radius: 0; }
+.u-note-xs { color: var(--muted); font-size: 12px; }
+.u-inline { display: inline; }
+.u-w200 { max-width: 200px; }
+.u-ta-md { min-height: 110px; }
+.u-block-label { font-size: .84rem; font-weight: 600; color: var(--text-2); display: block; margin-bottom: .5rem; }
+.u-opt-list { display: grid; gap: .55rem; }
+.u-dim-nowrap { color: var(--muted); font-size: .78rem; white-space: nowrap; }
+.u-kicker { font-size: .75rem; color: var(--muted); margin-bottom: .2rem; }
+.u-logo-admin { background: transparent; }
+.u-chip-dark { background: #0f172a; color: #fff; }
+.u-mb1 { margin-bottom: 1rem !important; }
+.u-muted { color: var(--muted); }
+.u-nowrap { white-space: nowrap; }
+.u-opt-row { display: flex; align-items: center; gap: .6rem; }
+.u-opt-check { width: 18px; height: 18px; accent-color: var(--brand-600); flex: none; }
+.u-row { display: flex; gap: .6rem; flex-wrap: wrap; }
+.u-title-sm { font-size: 1.3rem; }
+/* ---------- فرم ---------- */
+.p-form { display: grid; gap: clamp(14px, 2.4vw, 18px); max-width: 720px; }
+.p-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.p-field > label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.p-hint { font-size: 12px; color: var(--muted); line-height: 1.7; }
+
+.p-input,
+.p-select,
+.p-textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 13px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1.5;
+  transition: border-color .16s var(--ease), box-shadow .16s var(--ease), background .16s var(--ease);
+}
+.p-input::placeholder,
+.p-textarea::placeholder { color: var(--muted); opacity: .8; }
+.p-input:focus,
+.p-select:focus,
+.p-textarea:focus {
+  outline: none;
+  border-color: var(--brand-500);
+  box-shadow: var(--ring);
+}
+.p-input:disabled,
+.p-select:disabled,
+.p-textarea:disabled { background: var(--surface-2); color: var(--muted); cursor: not-allowed; }
+.p-textarea { min-height: 104px; resize: vertical; }
+
+/* iOS هنگام فوکوس روی ورودی زیر ۱۶px، صفحه را زوم می‌کند */
+@media (max-width: 600px) {
+  .p-input,
+  .p-select,
+  .p-textarea { font-size: 16px; }
+}
+
+.p-row { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(12px, 2.4vw, 16px); }
+@media (max-width: 560px) {
+  .p-row { grid-template-columns: 1fr; }
+}
+
+.p-check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  padding: 12px 14px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  font-size: 13.5px;
+  cursor: pointer;
+  transition: border-color .16s var(--ease);
+}
+.p-check:hover { border-color: var(--brand-500); }
+.p-check input {
+  margin-top: 3px;
+  accent-color: var(--brand-600);
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.p-check span { min-width: 0; line-height: 1.7; }
+.p-check span strong { display: block; font-weight: 600; }
+.p-check span small { color: var(--muted); font-size: 12px; }
+
+.p-actions {
+  display: flex;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  align-items: center;
+  padding-top: var(--sp-1);
+}
+@media (max-width: 480px) {
+  .p-actions > .p-btn { flex: 1 1 100%; }
+}
+
+/* ---------- هشدار ---------- */
+.p-alert {
+  padding: 12px 14px;
+  border-radius: var(--r-sm);
+  font-size: 13.5px;
+  line-height: 1.8;
+  border: 1px solid transparent;
+}
+.p-alert.err {
+  background: rgba(220, 38, 38, .07);
+  border-color: rgba(220, 38, 38, .22);
+  color: var(--danger);
+}
+.p-alert.ok {
+  background: rgba(15, 157, 88, .08);
+  border-color: rgba(15, 157, 88, .22);
+  color: var(--success);
+}
+.p-alert.info {
+  background: var(--brand-50);
+  border-color: var(--brand-100);
+  color: var(--brand-700);
+}
+html[data-theme="dark"] .p-alert.info { color: var(--brand-300); }
+
+/* ---------- برند (مشترک) ---------- */
+.p-logo {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 0;
+  background: transparent;
+  object-fit: contain;
+  box-shadow: none;
+  flex: none;
+}
+.p-brand-text {
+  display: flex;
+  flex-direction: column;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.35;
+}
+.p-brand-text small {
+  font-weight: 400;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+/* ---------- پیشرفت بارگذاری فایل‌ها ---------- */
+.upload-progress {
+  width: 100%;
+  margin: 12px 0 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.upload-progress[hidden] { display: none; }
+.upload-progress-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 12.5px; font-weight: 600; }
+.upload-progress-percent { flex: none; color: var(--brand-600); font-variant-numeric: tabular-nums; }
+.upload-progress-track { height: 7px; margin-top: 9px; overflow: hidden; border-radius: 99px; background: var(--border); }
+.upload-progress-fill { display: block; width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--brand-600), var(--teal-500)); transition: width .16s linear; }
+.upload-progress-caption { margin-top: 5px; color: var(--muted); font-size: 11px; line-height: 1.6; }
+.upload-progress-message { margin-top: 7px; color: var(--muted); font-size: 12px; line-height: 1.65; }
+.upload-progress-message:empty { display: none; }
+.upload-progress.is-done { border-color: color-mix(in srgb, var(--success) 38%, var(--border)); }
+.upload-progress.is-done .upload-progress-fill { background: var(--success); }
+.upload-progress.is-error { border-color: color-mix(in srgb, var(--danger) 38%, var(--border)); background: color-mix(in srgb, var(--danger) 5%, var(--surface)); }
+.upload-progress.is-error .upload-progress-label,
+.upload-progress.is-error .upload-progress-message { color: var(--danger); }

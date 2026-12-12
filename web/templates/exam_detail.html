@@ -1,0 +1,198 @@
+{{define "content"}}
+{{$d := .Data}}
+{{$e := $d.Exam}}
+
+{{if eq $e.Status "published"}}
+<section class="p-card xd-share-card" aria-labelledby="share-title">
+  <div class="xd-share-copy">
+    <span class="p-stat-label">لینک آمادهٔ شرکت در آزمون</span>
+    <h2 id="share-title">آزمون منتشر شده و آمادهٔ اشتراک‌گذاری است</h2>
+    <div class="xd-share-link-row">
+      <input id="exam-share-url" class="p-input xd-public-link" type="url" readonly dir="ltr" value="{{$d.PublicURL}}" aria-label="لینک شرکت در آزمون">
+      <button class="p-btn primary" type="button" data-share-copy>کپی لینک</button>
+    </div>
+    <div class="xd-share-actions">
+      <button class="p-btn sm" type="button" data-native-share>اشتراک‌گذاری</button>
+      <button class="p-btn sm ghost" type="button" data-toggle-qr aria-expanded="false" aria-controls="exam-qr-panel">نمایش QR</button>
+      <span class="p-hint" id="share-feedback" role="status" aria-live="polite"></span>
+    </div>
+  </div>
+  <div class="xd-qr-panel" id="exam-qr-panel" hidden>
+    <figure class="xd-qr-figure">
+      <div id="exam-qr" class="xd-qr" role="img" aria-label="کد QR لینک شرکت در آزمون"></div>
+      <figcaption class="p-hint">برای بازکردن لینک آزمون، کد را با دوربین تلفن همراه اسکن کنید. لینک متنی بالا نیز قابل کپی است.</figcaption>
+    </figure>
+  </div>
+</section>
+<script src="{{asset "/static/js/vendor/qrcode-generator-2.0.4.js"}}" defer></script>
+<script src="{{asset "/static/js/share-exam.js"}}" defer></script>
+{{end}}
+
+<section class="p-grid cols-4 xd-stat-grid" aria-label="خلاصه آزمون">
+  <dl class="p-card p-stat">
+    <dt class="p-stat-label">وضعیت</dt>
+    <dd class="xd-badge-wrap"><span class="b {{$e.Badge}}">{{$e.StatusLabel}}</span></dd>
+  </dl>
+  <dl class="p-card p-stat">
+    <dt class="p-stat-label">کد شرکت</dt>
+    <dd class="p-stat-value xd-code">{{$e.Code}}</dd>
+  </dl>
+  <dl class="p-card p-stat">
+    <dt class="p-stat-label">مدت پاسخ‌گویی</dt>
+    <dd class="p-stat-value u-title-sm">{{fa $e.Duration}} <small class="xd-unit">دقیقه</small></dd>
+  </dl>
+  <dl class="p-card p-stat">
+    <dt class="p-stat-label">شرکت‌کنندگان</dt>
+    <dd class="p-stat-value">{{fa $e.Attempts}}</dd>
+  </dl>
+</section>
+
+<section class="p-card" aria-labelledby="exam-info-title">
+  <div class="p-card-head xd-info-head">
+    <h2 id="exam-info-title">اطلاعات آزمون</h2>
+    <div class="xd-actions">
+      {{if eq $e.Status "draft"}}
+      <form method="post" action="/app/exams/{{$e.ID}}/publish" class="u-mt0">
+        <input type="hidden" name="_csrf" value="{{.CSRF}}">
+        <button class="p-btn primary sm" type="submit">انتشار آزمون</button>
+      </form>
+      {{end}}
+      {{if eq $e.Status "published"}}
+      <form method="post" action="/app/exams/{{$e.ID}}/close" class="u-mt0"
+            data-confirm="با بستن آزمون، شرکت‌کنندگان جدید دیگر نمی‌توانند وارد شوند. آیا مطمئن هستید؟">
+        <input type="hidden" name="_csrf" value="{{.CSRF}}">
+        <button class="p-btn sm" type="submit">بستن آزمون</button>
+      </form>
+      {{end}}
+      {{if eq $e.Status "closed"}}
+      <form method="post" action="/app/exams/{{$e.ID}}/reopen" class="u-mt0"
+            data-confirm="آزمون دوباره برای شرکت‌کنندگان باز می‌شود. ادامه می‌دهید؟">
+        <input type="hidden" name="_csrf" value="{{.CSRF}}">
+        <button class="p-btn sm primary" type="submit">بازکردن آزمون</button>
+      </form>
+      {{end}}
+      <a class="p-btn sm" href="/app/exams/{{$e.ID}}/results">نتایج</a>
+      {{if eq $e.Status "draft"}}
+      <form method="post" action="/app/exams/{{$e.ID}}/delete" class="u-mt0"
+            onsubmit="return confirm('این آزمون حذف شود؟')">
+        <input type="hidden" name="_csrf" value="{{.CSRF}}">
+        <button class="p-btn sm danger" type="submit">حذف</button>
+      </form>
+      {{end}}
+    </div>
+  </div>
+  <dl class="xd-specs">
+    <div>
+      <dt class="u-kicker">بازه برگزاری</dt>
+      <dd class="xd-spec-val xd-date-range">
+        <span><small>شروع</small>{{fa $e.StartsAt}}</span>
+        <span><small>پایان</small>{{fa $e.EndsAt}}</span>
+      </dd>
+    </div>
+    <div>
+      <dt class="u-kicker">نمره منفی</dt>
+      <dd class="xd-spec-val">{{$d.Negative}}</dd>
+    </div>
+    <div>
+      <dt class="u-kicker">یک‌بار شرکت</dt>
+      <dd class="xd-spec-val">{{if $d.OneAttempt}}فعال{{else}}آزاد{{end}}</dd>
+    </div>
+    {{if $d.Desc}}
+    <div class="xd-full xd-description">
+      <dt class="u-kicker">توضیح</dt>
+      <dd class="xd-spec-val xd-pre">{{$d.Desc}}</dd>
+    </div>
+    {{end}}
+  </dl>
+
+  {{if $d.ScheduleNotice}}<div class="p-alert" role="status">{{$d.ScheduleNotice}}</div>{{end}}
+  {{if $d.ScheduleEditable}}
+  <details class="p-exam-advanced p-schedule-edit" {{if $d.ScheduleNotice}}open{{end}}>
+    <summary>ویرایش تاریخ و ساعت آزمون <span>فقط تا پیش از انتشار</span></summary>
+    <form class="p-form" method="post" action="/app/exams/{{$e.ID}}/schedule">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      <div class="p-dt-field">
+        <label class="p-dt-label" for="schedule_starts_date">شروع آزمون</label>
+        <div class="p-dt-row">
+          <div class="p-dt-control"><span>تاریخ شمسی</span><div class="p-dt-input-wrap">
+            <input class="p-input p-dt-date" id="schedule_starts_date" name="starts_date" data-jdate required maxlength="10" inputmode="numeric" value="{{$d.StartsDate}}">
+            <button type="button" class="p-dt-btn" data-pick="schedule_starts_date" aria-label="انتخاب تاریخ شروع"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg></button>
+          </div></div>
+          <div class="p-dt-control"><span>ساعت</span><div class="p-dt-input-wrap">
+            <input class="p-input p-dt-time" id="schedule_starts_time" name="starts_time" data-jtime required maxlength="5" inputmode="numeric" value="{{$d.StartsTime}}">
+            <button type="button" class="p-dt-btn" data-pick="schedule_starts_time" aria-label="انتخاب ساعت شروع"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3.2 2"/></svg></button>
+          </div></div>
+        </div>
+      </div>
+      <div class="p-dt-field">
+        <label class="p-dt-label" for="schedule_ends_date">پایان آزمون</label>
+        <div class="p-dt-row">
+          <div class="p-dt-control"><span>تاریخ شمسی</span><div class="p-dt-input-wrap">
+            <input class="p-input p-dt-date" id="schedule_ends_date" name="ends_date" data-jdate required maxlength="10" inputmode="numeric" value="{{$d.EndsDate}}">
+            <button type="button" class="p-dt-btn" data-pick="schedule_ends_date" aria-label="انتخاب تاریخ پایان"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg></button>
+          </div></div>
+          <div class="p-dt-control"><span>ساعت</span><div class="p-dt-input-wrap">
+            <input class="p-input p-dt-time" id="schedule_ends_time" name="ends_time" data-jtime required maxlength="5" inputmode="numeric" value="{{$d.EndsTime}}">
+            <button type="button" class="p-dt-btn" data-pick="schedule_ends_time" aria-label="انتخاب ساعت پایان"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3.2 2"/></svg></button>
+          </div></div>
+        </div>
+      </div>
+      <p class="p-hint">زمان‌ها بر اساس ساعت تهران هستند. پایان باید بعد از شروع باشد.</p>
+      <div class="p-actions"><button class="p-btn primary" type="submit">ذخیره زمان‌بندی</button></div>
+    </form>
+  </details>
+  <script src="{{asset "/static/js/datepicker.js"}}" defer></script>
+  {{end}}
+</section>
+
+<section id="questions" aria-labelledby="questions-title">
+<div class="xd-qhead">
+  <h2 id="questions-title">سوال‌ها <span class="b b-gray">{{fa $e.Questions}}</span></h2>
+  {{if $d.CanEdit}}
+  <a class="p-btn primary sm" href="/app/exams/{{$e.ID}}/questions/new">افزودن سوال</a>
+  {{end}}
+</div>
+
+{{if $d.Questions}}
+<ol class="xd-qlist" aria-label="سوال‌های آزمون">
+  {{range $i, $q := $d.Questions}}
+  <li class="p-q">
+    <div class="p-q-num" aria-hidden="true">{{fa (add $i 1)}}</div>
+    <div class="p-q-body">
+      {{if $q.Body}}<p class="p-q-text">{{$q.Body}}</p>{{end}}
+      {{if $q.ImageURL}}<img class="p-question-image" src="{{$q.ImageURL}}" alt="تصویر سؤال {{fa (add $i 1)}}" loading="lazy">{{end}}
+      <div class="p-q-meta">
+        <span class="b b-blue">{{$q.TypeLabel}}</span>
+        <span>بارم {{fa $q.Score}}</span>
+        {{if $q.Options}}<span>{{fa $q.Options}} گزینه</span>{{end}}
+      </div>
+    </div>
+  </li>
+  {{end}}
+</ol>
+{{else}}
+<div class="p-empty">
+  <div class="p-empty-icon">
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 5v14M5 12h14"/></svg>
+  </div>
+  <h3>هنوز سوالی اضافه نشده</h3>
+  <p>آزمون بدون سوال منتشر نمی‌شود. حداقل یک سوال اضافه کن.</p>
+  {{if $d.CanEdit}}<a class="p-btn primary" href="/app/exams/{{$e.ID}}/questions/new">افزودن سوال</a>{{end}}
+</div>
+{{end}}
+</section>
+
+{{if $d.CanEdit}}
+<section class="p-card" style="margin-top:1.5rem;padding:1.25rem">
+  <h2>فهرست شرکت‌کنندگان</h2>
+  <p class="p-hint">فایل Excel با ستون‌های سطر اول: <code>name</code>، <code>mobile</code>، <code>identifier</code> و اختیاری <code>password</code>. بارگذاری جایگزین فهرست فعلی می‌شود (حداکثر ۵۰۰ ردیف و ۱۲ مگابایت). برای ردیف‌های بدون رمز، رمز تصادفی شش‌رقمی ساخته و فایل CSV اطلاعات ورود پس از ثبت دانلود می‌شود؛ آن را محرمانه نگه دارید.</p>
+  <form method="post" action="/app/exams/{{$e.ID}}/roster" enctype="multipart/form-data" class="p-form">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <label for="roster-file">فایل XLSX</label>
+    <input class="p-input" type="file" id="roster-file" name="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
+    <button type="submit" class="p-btn primary">بارگذاری فهرست</button>
+  </form>
+</section>
+
+{{end}}
+{{end}}

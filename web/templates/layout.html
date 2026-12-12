@@ -1,0 +1,34 @@
+{{define "layout"}}<!doctype html>
+<html lang="fa" dir="rtl" data-theme="{{.Theme}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}}</title>
+  <meta name="description" content="{{if and (eq .Path "/") (siteDescription)}}{{siteDescription}}{{else if .Desc}}{{.Desc}}{{else}}{{siteDescription}}{{end}}">
+  <meta name="color-scheme" content="light dark">
+  {{if .Canonical}}<link rel="canonical" href="{{.Canonical}}">{{end}}
+  <link rel="icon" href="/site-assets/favicon">
+  <link rel="preload" href="/static/fonts/Estedad-Arabic.woff2" as="font" type="font/woff2" crossorigin>
+{{/* CSS بحرانی: فقط رنگ پس‌زمینه/فونت تا اولین رنگ‌آمیزی، تا فلش سفید نباشد.
+       این بلوک در هر سه چیدمان تکرار می‌شود و سه نسخه بود؛ از الگوی مشترک
+       partials/critical.html می‌آید تا از هم جدا نیفتند. */}}
+  {{template "critical" .}}
+  <script>{{inline "/static/js/theme.js"}}</script>
+  <style>:root{ {{siteStyle}} }</style>
+  <link rel="stylesheet" href="{{bundle "css"}}">
+  {{/* استایل صفحه‌های موتور آزمون قبلاً <style> درون قالب بود (۱۳ کیلوبایت)؛
+       حالا فایل جدا با کش یک‌ساله و فقط وقتی همان صفحه باز است. */}}
+  {{if hasPrefix .Path "/e/"}}
+    {{if contains .Path "/take"}}<link rel="stylesheet" href="{{asset "/static/css/exam.css"}}">
+    {{else if contains .Path "/done"}}<link rel="stylesheet" href="{{asset "/static/css/exam_done.css"}}">
+    {{else}}<link rel="stylesheet" href="{{asset "/static/css/exam_join.css"}}">{{end}}
+  {{end}}
+</head>
+<body>
+  <a class="skip-link" href="#main">پرش به محتوای اصلی</a>
+  {{template "content" .}}
+  <script src="{{bundle "js"}}" defer></script>
+  <script src="{{asset "/static/js/uploads.js"}}" defer></script>
+</body>
+</html>
+{{end}}

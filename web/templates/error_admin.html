@@ -1,0 +1,14 @@
+{{define "content"}}
+<div class="p-card">
+  <div class="p-card-head">
+    <h2>{{.Data.Title}}</h2>
+    <span class="b b-red">{{.Data.Code}}</span>
+  </div>
+  <p class="p-note" style="margin-top:0;word-break:break-word" dir="auto">{{.Data.Message}}</p>
+  {{if .Data.Hint}}<div class="err-hint" dir="auto">{{.Data.Hint}}</div>{{end}}
+  <p style="margin-top:18px">
+    <a class="p-btn" href="/admin">بازگشت به آمار کل</a>
+    <a class="p-btn ghost" href="/app">پنل مشتری</a>
+  </p>
+</div>
+{{end}}

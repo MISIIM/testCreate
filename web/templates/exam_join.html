@@ -1,0 +1,72 @@
+{{define "content"}}
+{{$d := .Data}}{{$e := $d.Exam}}
+<main id="main" tabindex="-1" class="join-wrap">
+  <div class="join-card">
+    <div class="join-head">
+      <span class="join-badge">آزمون آنلاین</span>
+      <h1>{{$e.Title}}</h1>
+      {{if $e.Description}}<p class="join-desc">{{$e.Description}}</p>{{end}}
+      <div class="join-meta">
+        <span>⏱ {{fa $e.Duration}} دقیقه</span>
+        <span>❓ {{fa $e.Questions}} سوال</span>
+        <span>👥 {{fa $e.Joined}} نفر شرکت کرده‌اند</span>
+      </div>
+    </div>
+
+    {{if $d.Error}}<div class="p-alert err u-mb1">{{$d.Error}}</div>{{end}}
+
+    {{if $d.Message}}
+    <div class="p-alert err u-mb1">
+      {{if eq $d.Message "once"}}شما قبلاً در این آزمون شرکت کرده‌اید و هر نفر فقط یک بار می‌تواند شرکت کند.
+      {{else if eq $d.Message "full"}}ظرفیت این آزمون تکمیل شده است.
+      {{else if eq $d.Message "expired"}}زمان آزمون شما به پایان رسیده است.
+      {{else if eq $d.Message "empty"}}این آزمون هنوز سوالی ندارد.
+      {{else if eq $d.Message "denied"}}اطلاعات ورود معتبر نیست یا در فهرست شرکت‌کنندگان نیستید.
+      {{else if eq $d.Message "sms_unavailable"}}ارسال پیامک در دسترس نیست؛ با برگزارکننده تماس بگیرید.
+      {{else if eq $d.Message "sms_rate"}}برای ارسال دوبارهٔ کد یک دقیقه صبر کنید.
+      {{else if eq $d.Message "otp_sent"}}کد یک‌بارمصرف برای شماره ثبت‌شده ارسال شد.
+      {{else if eq $d.Message "closed"}}این آزمون در حال حاضر باز نیست.
+      {{else}}مشکلی پیش آمد؛ دوباره تلاش کن.{{end}}
+    </div>
+    {{end}}
+
+    {{if or $d.Closed $d.NotStart}}
+      <a class="p-btn" href="/">بازگشت به سایت</a>
+    {{else}}
+    <form method="post" action="/e/{{$e.Code}}/start" class="p-form" style="max-width:none;gap:.9rem">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      {{if $d.OTPPending}}<input type="hidden" name="name" value="{{$d.Name}}"><input type="hidden" name="identifier" value="{{$d.Ident}}">
+      {{else}}
+      <div class="p-field">
+        <label for="name">نام و نام خانوادگی</label>
+        <input class="p-input" id="name" name="name" required maxlength="100" value="{{$d.Name}}"
+               placeholder="مثلاً: علی رضایی">
+      </div>
+      <div class="p-field">
+        <label for="identifier">کد ملی یا شماره دانشجویی</label>
+        <input class="p-input" id="identifier" name="identifier" required maxlength="30"
+               dir="ltr" value="{{$d.Ident}}" placeholder="0012345678">
+        <span class="p-hint">برای شناسایی کارنامه شما و جلوگیری از شرکت تکراری</span>
+      </div>
+      {{end}}
+      {{if and (eq $d.AccessMode "password") (not $d.OTPPending)}}
+      <div class="p-field"><label for="password">رمز ورود</label><input class="p-input" id="password" name="password" type="password" required autocomplete="current-password"></div>
+      {{end}}
+      {{if $d.OTPPending}}<div class="p-field"><label for="otp">کد پیامکی</label><input class="p-input" id="otp" name="otp" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code"></div>{{end}}
+      <button class="p-btn primary" type="submit" style="width:100%;min-height:46px">
+        شروع آزمون
+      </button>
+      <p class="p-hint" style="text-align:center;margin:0">
+        با شروع، زمان‌سنج فعال می‌شود و پاسخ‌ها خودکار ذخیره می‌شوند.
+      </p>
+    </form>
+    {{end}}
+
+    <div class="join-foot">
+      قدرت‌گرفته از <a href="/">{{siteName}}</a>
+    </div>
+  </div>
+</main>
+
+
+{{end}}

@@ -1,0 +1,19 @@
+{{define "content"}}
+{{template "header" .}}
+
+<main id="main" tabindex="-1" class="section err-page">
+  <div class="container">
+    <div class="err-card">
+      <div class="err-code" aria-hidden="true">۴۰۴</div>
+      <h1 class="err-title">این صفحه پیدا نشد</h1>
+      <p class="err-text">نشانی‌ای که باز کردی وجود ندارد یا جابه‌جا شده است. از صفحه اصلی یا میزکار ادامه بده.</p>
+      <div class="err-actions">
+        <a class="btn btn-primary" href="/">بازگشت به صفحه اصلی</a>
+        {{if .User}}<a class="btn" href="/app">میزکار</a>{{else}}<a class="btn" href="/login">ورود</a>{{end}}
+      </div>
+    </div>
+  </div>
+</main>
+
+{{template "footer" .}}
+{{end}}

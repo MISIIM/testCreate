@@ -1,0 +1,109 @@
+{{define "content"}}
+{{$d := .Data}}
+
+{{if $d.OK}}
+<div class="p-alert ok">تغییرات ذخیره شد.</div>
+{{end}}
+
+<form class="p-search" method="get" action="/admin/tenants" role="search">
+  <label class="sr-only" for="ten-q">جست‌وجوی مشتری</label>
+  <svg class="p-search-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+  <input class="p-input p-search-in" id="ten-q" name="q" type="search" value="{{$d.Q}}"
+         placeholder="جست‌وجو در نام فضای کاری، نام مالک یا موبایل…">
+  <button class="p-btn" type="submit">جست‌وجو</button>
+  {{if $d.Q}}<a class="p-btn ghost" href="/admin/tenants">پاک کردن</a>{{end}}
+</form>
+
+{{if $d.Q}}<p class="p-note">نتایج برای «<strong>{{$d.Q}}</strong>»: {{fa $d.Total}} مشتری.</p>{{end}}
+
+{{if $d.Rows}}
+<div class="p-list">
+  {{range $d.Rows}}
+  <article class="p-list-item">
+
+    <div class="p-list-head">
+      <div class="p-list-title">
+        <strong>{{.Name}}</strong>
+        <span class="p-list-sub mono">{{.Slug}}</span>
+      </div>
+      <div class="p-list-badges">
+        <span class="b b-blue">{{planName .PlanCode}}</span>
+
+        {{if eq .Status "active"}}<span class="b b-green">فعال</span>
+        {{else if eq .Status "read_only"}}<span class="b b-amber">فقط‌خواندنی</span>
+        {{else}}<span class="b b-red">مسدود</span>{{end}}
+      </div>
+    </div>
+
+    <dl class="p-list-meta">
+      <div><dt>مالک</dt><dd>{{.Owner}}</dd></div>
+      <div><dt>موبایل</dt><dd class="mono">{{.Mobile}}</dd></div>
+      <div><dt>آزمون</dt><dd class="p-num">{{fa .Exams}}</dd></div>
+      <div><dt>شرکت‌کننده</dt><dd class="p-num">{{fa .Attempts}}</dd></div>
+      <div><dt>اعضا</dt><dd class="p-num">{{fa .Members}} از {{fa .Seats}}</dd></div>
+      <div><dt>تاریخ ثبت</dt><dd class="mono">{{.CreatedAt}}</dd></div>
+    </dl>
+
+    <div class="p-list-actions">
+      <form method="post" action="/admin/tenants/{{.ID}}/plan" class="p-field-sm">
+        <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+        <label class="p-field-label" for="plan-{{.ID}}">پلن</label>
+        <div class="p-field-row">
+          <select class="p-select sm" id="plan-{{.ID}}" name="plan">
+            <option value="free"  {{if eq .PlanCode "free"}}selected{{end}}>رایگان</option>
+            <option value="trial" {{if eq .PlanCode "trial"}}selected{{end}}>آزمایشی</option>
+            <option value="basic" {{if eq .PlanCode "basic"}}selected{{end}}>پایه</option>
+            <option value="pro"   {{if eq .PlanCode "pro"}}selected{{end}}>حرفه‌ای</option>
+          </select>
+          <button class="p-btn sm" type="submit">ذخیره</button>
+        </div>
+      </form>
+
+      <form method="post" action="/admin/tenants/{{.ID}}/seats" class="p-field-sm">
+        <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+        <label class="p-field-label" for="seats-{{.ID}}">صندلی اضافه</label>
+        <div class="p-field-row">
+          <input class="p-input sm p-seats-input" id="seats-{{.ID}}" name="extra_seats"
+                 type="number" min="0" max="500" step="1" value="{{.Extra}}"
+                 aria-label="صندلی اضافهٔ {{.Name}}">
+          <button class="p-btn sm" type="submit">ذخیره</button>
+        </div>
+      </form>
+
+      <form method="post" action="/admin/tenants/{{.ID}}/status" class="p-field-sm">
+        <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+        <label class="p-field-label" for="status-{{.ID}}">دسترسی</label>
+        <div class="p-field-row">
+          <select class="p-select sm" id="status-{{.ID}}" name="status">
+            <option value="active"    {{if eq .Status "active"}}selected{{end}}>فعال</option>
+            <option value="read_only" {{if eq .Status "read_only"}}selected{{end}}>فقط‌خواندنی</option>
+            <option value="suspended" {{if eq .Status "suspended"}}selected{{end}}>مسدود</option>
+          </select>
+          <button class="p-btn sm" type="submit">اعمال</button>
+        </div>
+      </form>
+    </div>
+  </article>
+  {{end}}
+</div>
+{{else if $d.Q}}
+<div class="p-empty">
+  <h3>مشتری‌ای با «{{$d.Q}}» پیدا نشد</h3>
+  <p>عبارت را کوتاه‌تر کن یا همه مشتریان را ببین.</p>
+  <a class="p-btn" href="/admin/tenants">همه مشتریان</a>
+</div>
+{{else}}
+<div class="p-empty">
+  <h3>مشتری‌ای وجود ندارد</h3>
+  <p>اولین ثبت‌نام که انجام شود، اینجا نمایش داده می‌شود.</p>
+</div>
+{{end}}
+
+{{if gt $d.Pages 1}}
+<nav class="p-pager" aria-label="صفحه‌بندی مشتریان">
+  {{if $d.PrevURL}}<a class="p-btn sm" href="{{$d.PrevURL}}" rel="prev">صفحه قبل</a>{{else}}<span class="p-btn sm" aria-disabled="true">صفحه قبل</span>{{end}}
+  <span class="p-pager-info">صفحه {{fa $d.Page}} از {{fa $d.Pages}} — {{fa $d.Total}} مشتری</span>
+  {{if $d.NextURL}}<a class="p-btn sm" href="{{$d.NextURL}}" rel="next">صفحه بعد</a>{{else}}<span class="p-btn sm" aria-disabled="true">صفحه بعد</span>{{end}}
+</nav>
+{{end}}
+{{end}}

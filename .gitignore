@@ -1,0 +1,14 @@
+# باینری‌ها و خروجی ساخت
+/dist/
+/omegaform
+*.test
+
+# تنظیمات محلی
+.env
+.env.local
+/etc/
+
+# داده‌های توسعه
+data/
+*.log
+/tmp/

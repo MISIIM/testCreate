@@ -1,0 +1,172 @@
+{{define "content"}}
+{{$d := .Data}}
+<main id="main" tabindex="-1" class="auth">
+  <div class="auth-shell">
+
+    <a class="auth-brand" href="/">
+      <img class="auth-logo" src="/site-assets/logo" alt="" aria-hidden="true">
+      <span class="auth-brand-text">
+        <b>{{siteName}}</b>
+        <small>سامانه آزمون آنلاین</small>
+      </span>
+    </a>
+
+    <div class="auth-card">
+
+      {{if $d.Error}}
+      <div class="p-alert err u-mb1">{{$d.Error}}</div>
+      {{end}}
+
+      {{if eq $d.Step "signup"}}
+        {{/* ---------- ساخت حساب ---------- */}}
+        <h1 class="auth-title">ساخت حساب</h1>
+        <p class="auth-sub">
+          {{if $d.Mobile}}شمارهٔ <strong dir="ltr">{{$d.Mobile}}</strong> هنوز حساب ندارد.
+          {{else}}شمارهٔ موبایلت را بنویس و برای خودت رمز بگذار.{{end}}
+          با همین شماره و رمز وارد می‌شوی.
+        </p>
+
+        <form method="post" action="/login/new" class="auth-form">
+          <input type="hidden" name="_csrf" value="{{.CSRF}}">
+          <input type="hidden" name="next" value="{{$d.Next}}">
+
+          <div class="auth-field">
+            <label class="auth-label" for="full_name">نام و نام خانوادگی</label>
+            <input class="auth-input" id="full_name" name="full_name" required maxlength="100"
+                   autocomplete="name" value="{{$d.FullName}}" placeholder="مثلاً سارا محمدی">
+          </div>
+
+          <div class="auth-field">
+            <label class="auth-label" for="mobile">شماره موبایل</label>
+            <input class="auth-input is-ltr" id="mobile" name="mobile" type="tel"
+                   inputmode="numeric" autocomplete="tel" required maxlength="13"
+                   value="{{$d.Mobile}}" placeholder="09123456789">
+          </div>
+
+          <div class="auth-field">
+            <label class="auth-label" for="password">رمز عبور</label>
+            <div class="auth-pass">
+              <input class="auth-input is-ltr" id="password" name="password" type="password"
+                     required minlength="8" autocomplete="new-password" placeholder="حداقل ۸ نویسه">
+              <button type="button" class="auth-eye" data-eye="password" aria-label="نمایش رمز">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3.2"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="auth-field">
+            <label class="auth-label" for="password2">تکرار رمز عبور</label>
+            <input class="auth-input is-ltr" id="password2" name="password2" type="password"
+                   required minlength="8" autocomplete="new-password" placeholder="همان رمز را دوباره بنویس">
+          </div>
+
+          <div class="auth-hint">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3l7 3v6c0 4.4-3 8-7 9-4-1-7-4.6-7-9V6l7-3z"/><path d="M9.2 12.2l2 2 3.6-3.8"/></svg>
+            <span>رمز با فیلتر امن ذخیره می‌شود؛ بعد از ساخت حساب، همین فرم ورودِ همیشگی توست.</span>
+          </div>
+
+          <button class="auth-submit" type="submit">ساخت حساب و ورود</button>
+        </form>
+
+        <p class="auth-alt">حساب داری؟ <a href="/login{{if $d.Next}}?next={{$d.Next}}{{end}}">وارد شو</a></p>
+
+      {{else if eq $d.Step "mobile"}}
+        {{/* ---------- دریافت کد پیامکی ---------- */}}
+        <h1 class="auth-title">ورود با کد پیامکی</h1>
+        <p class="auth-sub">شماره موبایلت را بنویس تا کد ۶ رقمی برایت بفرستیم.</p>
+
+        <form method="post" action="/login/code" class="auth-form">
+          <input type="hidden" name="_csrf" value="{{.CSRF}}">
+          <input type="hidden" name="next" value="{{$d.Next}}">
+          <div class="auth-field">
+            <label class="auth-label" for="mobile">شماره موبایل</label>
+            <input class="auth-input is-ltr" id="mobile" name="mobile" type="tel"
+                   inputmode="numeric" autocomplete="tel" required maxlength="13" autofocus
+                   value="{{$d.Mobile}}" placeholder="09123456789">
+          </div>
+          <button class="auth-submit" type="submit">دریافت کد</button>
+        </form>
+
+        <p class="auth-alt"><a href="/login">بازگشت به ورود با رمز</a></p>
+
+      {{else if eq $d.Step "code"}}
+        {{/* ---------- وارد کردن کد ---------- */}}
+        {{if $d.DevCode}}
+        <div class="p-alert info u-mb1">
+          حالت توسعه: کد ورود <strong dir="ltr" style="letter-spacing:.18em">{{$d.DevCode}}</strong>
+        </div>
+        {{end}}
+        <h1 class="auth-title">کد تأیید را وارد کن</h1>
+        <p class="auth-sub">کد ۶ رقمی به <strong dir="ltr">{{$d.Mobile}}</strong> فرستاده شد.</p>
+
+        <form method="post" action="/login/verify" class="auth-form">
+          <input type="hidden" name="_csrf" value="{{.CSRF}}">
+          <input type="hidden" name="mobile" value="{{$d.Mobile}}">
+          <input type="hidden" name="next" value="{{$d.Next}}">
+          <div class="auth-field">
+            <label class="auth-label" for="code">کد تأیید</label>
+            <input class="auth-input is-code" id="code" name="code" inputmode="numeric"
+                   autocomplete="one-time-code" maxlength="6" required autofocus placeholder="······">
+          </div>
+          <button class="auth-submit" type="submit">ورود</button>
+        </form>
+
+        <p class="auth-alt"><a href="/login?tab=otp">تغییر شماره</a></p>
+
+      {{else}}
+        {{/* ---------- ورود با رمز ---------- */}}
+        <h1 class="auth-title">ورود به حساب</h1>
+        <p class="auth-sub">با شماره موبایل و رمز عبورت وارد شو.</p>
+
+        <form method="post" action="/login" class="auth-form">
+          <input type="hidden" name="_csrf" value="{{.CSRF}}">
+          <input type="hidden" name="next" value="{{$d.Next}}">
+
+          <div class="auth-field">
+            <label class="auth-label" for="mobile">شماره موبایل</label>
+            <input class="auth-input is-ltr" id="mobile" name="mobile" type="tel"
+                   inputmode="numeric" autocomplete="username" required maxlength="13" autofocus
+                   value="{{$d.Mobile}}" placeholder="09123456789">
+          </div>
+
+          <div class="auth-field">
+            <label class="auth-label" for="password">رمز عبور</label>
+            <div class="auth-pass">
+              <input class="auth-input is-ltr" id="password" name="password" type="password"
+                     required autocomplete="current-password" placeholder="رمز عبور">
+              <button type="button" class="auth-eye" data-eye="password" aria-label="نمایش رمز">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3.2"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <button class="auth-submit" type="submit">ورود</button>
+        </form>
+
+        <p class="auth-alt">
+          حساب نداری؟ <a href="/login?signup=1{{if $d.Next}}&next={{$d.Next}}{{end}}">ثبت‌نام کن</a>
+        </p>
+
+        {{if $d.OTPAvailable}}
+        <p class="auth-alt">رمزت را فراموش کردی؟ <a href="/login?tab=otp">با کد پیامکی وارد شو</a></p>
+        {{else}}
+        <div class="auth-forgot">
+          <p>رمزت را فراموش کردی؟ بازیابی خودکار رمز فعلاً نداریم؛ یکی از این دو راه را برو:</p>
+          <ul>
+            {{if $d.Support}}
+            <li>با پشتیبانی تماس بگیر تا رمز حسابت را بازنشانی کند:
+              {{if $d.SupportURL}}<a href="{{$d.SupportURL}}" rel="noopener">{{$d.Support}}</a>{{else}}<strong dir="auto">{{$d.Support}}</strong>{{end}}
+            </li>
+            {{else}}
+            <li>با مدیر فضای کاری یا پشتیبانی سامانه تماس بگیر تا رمز حسابت را بازنشانی کند.</li>
+            {{end}}
+          </ul>
+        </div>
+        {{end}}
+      {{end}}
+    </div>
+
+    <p class="auth-foot">{{siteName}} — سامانهٔ برگزاری آزمون آنلاین</p>
+  </div>
+</main>
+{{end}}

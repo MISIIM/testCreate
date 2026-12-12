@@ -1,0 +1,38 @@
+{{define "content"}}
+{{$d := .Data}}{{$a := $d.Attempt}}
+<main id="main" tabindex="-1" class="done-wrap">
+  <div class="done-card">
+    {{if $d.ShowScore}}
+    <div class="done-ring" style="--p:{{$d.Percent}}">
+      <span>{{fa $d.Percent}}٪</span>
+    </div>
+    <h1>پاسخ‌های شما ثبت شد</h1>
+    <p class="done-name">{{$a.Name}}</p>
+    <p class="done-sub">
+      نمره شما: <strong>{{fa $a.Score}}</strong>
+    </p>
+    {{else if eq $a.Status "pending_manual"}}
+    <div class="done-icon">✍️</div>
+    <h1>پاسخ‌های شما ثبت شد</h1>
+    <p class="done-name">{{$a.Name}}</p>
+    <p class="done-sub">
+      این آزمون سوال تشریحی دارد و پس از تصحیح توسط مدرس، کارنامه شما اعلام می‌شود.
+    </p>
+    {{else}}
+    <div class="done-icon">✅</div>
+    <h1>پاسخ‌های شما ثبت شد</h1>
+    <p class="done-name">{{$a.Name}}</p>
+    <p class="done-sub">پاسخ‌ها با موفقیت دریافت شد. نتیجه توسط برگزارکننده اعلام می‌شود.</p>
+    {{end}}
+
+    <div class="done-meta">
+      <span>{{$d.Exam.Title}}</span>
+    </div>
+
+    <a class="p-btn u-mt4" href="/">بازگشت به صفحه اصلی</a>
+    <p class="done-foot">این پنجره را می‌توانی ببندی.</p>
+  </div>
+</main>
+
+
+{{end}}
