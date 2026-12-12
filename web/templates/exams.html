@@ -16,7 +16,7 @@
 </div>
 
 <form class="p-search" method="get" action="/app/exams" role="search">
-  <label class="p-sr" for="ex-q">جست‌وجوی آزمون</label>
+  <label class="sr-only" for="ex-q">جست‌وجوی آزمون</label>
   <svg class="p-search-ico" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
   <input class="p-input p-search-in" id="ex-q" name="q" type="search" value="{{$d.Q}}"
          placeholder="جست‌وجو در عنوان، کد شرکت یا وضعیت…">
@@ -30,11 +30,11 @@
 
 {{if $d.Exams}}
 <div class="p-table-wrap">
-  <table class="p-table">
+  <table class="p-table p-table-exams">
     <thead>
       <tr>
         <th scope="col">عنوان</th><th scope="col">کد شرکت</th><th scope="col">وضعیت</th><th scope="col">مدت</th>
-        <th scope="col">سوال</th><th scope="col">شرکت‌کننده</th><th scope="col">بازه برگزاری</th><th scope="col"><span class="p-sr">عملیات</span></th>
+        <th scope="col">سوال</th><th scope="col">شرکت‌کننده</th><th scope="col">بازه برگزاری</th><th scope="col"><span class="sr-only">عملیات</span></th>
       </tr>
     </thead>
     <tbody>

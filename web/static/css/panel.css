@@ -483,11 +483,47 @@ html[data-theme="dark"] .b-gray  { color: var(--text-2); }
   background: var(--surface);
   -webkit-overflow-scrolling: touch;
 }
-.p-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-/* ستون اول جا می‌گیرد، ستون آخر جمع‌وجور می‌ماند؛ بقیه به اندازه محتوا
-   می‌مانند تا جدول‌های کم‌ستون با فاصله‌های عجیب کش نیایند. */
-.p-table th:first-child, .p-table td:first-child { width: 26%; min-width: 160px; }
-.p-table th:last-child, .p-table td:last-child { width: 1%; white-space: nowrap; }
+.p-table { width: 100%; border-collapse: collapse; font-size: 13.5px; table-layout: auto; }
+.p-table th:last-child, .p-table td:last-child { white-space: nowrap; }
+/* جدول‌های پرتکرار ستون‌بندی ثابت دارند تا داده‌ها در عرض‌های بزرگ پخش و بی‌نظم نشوند. */
+.p-table-exams,.p-table-results,.p-table-admin-requests,.p-table-admin-tenants,.p-table-billing-history,.p-table-plans { table-layout: fixed; }
+.p-table-exams { min-width: 920px; }
+.p-table-exams th:nth-child(1),.p-table-exams td:nth-child(1) { width:20%; }
+.p-table-exams th:nth-child(2),.p-table-exams td:nth-child(2) { width:13%; }
+.p-table-exams th:nth-child(3),.p-table-exams td:nth-child(3) { width:12%; }
+.p-table-exams th:nth-child(4),.p-table-exams td:nth-child(4) { width:9%; }
+.p-table-exams th:nth-child(5),.p-table-exams td:nth-child(5) { width:7%; }
+.p-table-exams th:nth-child(6),.p-table-exams td:nth-child(6) { width:12%; }
+.p-table-exams th:nth-child(7),.p-table-exams td:nth-child(7) { width:15%; }
+.p-table-exams th:nth-child(8),.p-table-exams td:nth-child(8) { width:12%; }
+.p-table-results { min-width: 800px; }
+.p-table-results th:nth-child(1),.p-table-results td:nth-child(1) { width:6%; }
+.p-table-results th:nth-child(2),.p-table-results td:nth-child(2) { width:22%; }
+.p-table-results th:nth-child(3),.p-table-results td:nth-child(3) { width:10%; }
+.p-table-results th:nth-child(4),.p-table-results td:nth-child(4) { width:16%; }
+.p-table-results th:nth-child(5),.p-table-results td:nth-child(5),.p-table-results th:nth-child(6),.p-table-results td:nth-child(6) { width:18%; }
+.p-table-results th:nth-child(7),.p-table-results td:nth-child(7) { width:10%; }
+.p-table-admin-requests { min-width: 950px; }
+.p-table-admin-requests th:nth-child(1),.p-table-admin-requests td:nth-child(1) { width:18%; }
+.p-table-admin-requests th:nth-child(2),.p-table-admin-requests td:nth-child(2) { width:13%; }
+.p-table-admin-requests th:nth-child(3),.p-table-admin-requests td:nth-child(3) { width:14%; }
+.p-table-admin-requests th:nth-child(4),.p-table-admin-requests td:nth-child(4) { width:21%; }
+.p-table-admin-requests th:nth-child(5),.p-table-admin-requests td:nth-child(5) { width:15%; }
+.p-table-admin-requests th:nth-child(6),.p-table-admin-requests td:nth-child(6) { width:10%; }
+.p-table-admin-requests th:nth-child(7),.p-table-admin-requests td:nth-child(7) { width:9%; }
+.p-table-admin-tenants { min-width: 900px; }
+.p-table-admin-tenants th:nth-child(1),.p-table-admin-tenants td:nth-child(1) { width:20%; }
+.p-table-admin-tenants th:nth-child(2),.p-table-admin-tenants td:nth-child(2) { width:18%; }
+.p-table-admin-tenants th:nth-child(3),.p-table-admin-tenants td:nth-child(3) { width:14%; }
+.p-table-admin-tenants th:nth-child(4),.p-table-admin-tenants td:nth-child(4) { width:10%; }
+.p-table-admin-tenants th:nth-child(5),.p-table-admin-tenants td:nth-child(5) { width:13%; }
+.p-table-admin-tenants th:nth-child(6),.p-table-admin-tenants td:nth-child(6) { width:10%; }
+.p-table-admin-tenants th:nth-child(7),.p-table-admin-tenants td:nth-child(7) { width:15%; }
+.p-table-billing-history { min-width: 520px; }
+.p-table-billing-history th,.p-table-billing-history td { width:33.333%; }
+.p-table-plans { min-width: 760px; }
+.p-table-plans th:first-child,.p-table-plans td:first-child { width:24%; }
+.p-table-exams td,.p-table-results td,.p-table-admin-requests td,.p-table-admin-tenants td { overflow-wrap:anywhere; }
 .p-table td { word-break: normal; }
 .p-table th { font-size: 11.5px; letter-spacing: .01em; }
 .p-table td .mono { letter-spacing: .03em; }
