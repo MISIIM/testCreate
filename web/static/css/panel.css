@@ -1475,3 +1475,15 @@ html[data-theme="dark"] .dash-stat { box-shadow:none;border-color:var(--border);
 .media-actions form { margin: 0; }
 .media-protected { color: var(--muted); font-size: 11px; }
 .p-pagination { display: flex; justify-content: space-between; gap: 12px; margin-top: 18px; }
+
+/* Participant roster: center each form inside the card while preserving RTL text flow. */
+.participants-page { width: 100%; max-width: 1100px; margin-inline: auto; }
+.participants-page > .p-card { width: 100%; margin-inline: auto; }
+.participants-page .p-form { width: 100%; margin-inline: auto; text-align: start; }
+.participants-page .p-row { width: 100%; align-items: start; }
+.participants-page .p-field-row { width: 100%; }
+.participants-page .p-field-row .p-select { min-width: 0; }
+@media (max-width: 560px) {
+  .participants-page .p-field-row { align-items: stretch; flex-direction: column; }
+  .participants-page .p-field-row .p-btn { align-self: flex-start; }
+}
