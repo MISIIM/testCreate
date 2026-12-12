@@ -49,7 +49,9 @@ func Load() (*Config, error) {
 		DBMaxOpen:          envInt("DB_MAX_OPEN", 12),
 		DBMaxIdle:          envInt("DB_MAX_IDLE", 4),
 		BaseURL:            env("APP_BASE_URL", "http://localhost:8080"),
-		ReadTimeout:        15 * time.Second,
+		// زمان کامل خواندن درخواست باید برای آپلودهای کند کافی باشد؛ سقف بدنه
+		// با MaxBytesReader محدود است و ReadHeaderTimeout جداگانه جلوی هدرهای کند را می‌گیرد.
+		ReadTimeout:        5 * time.Minute,
 		WriteTimeout:       0, // صفر لازم است تا SSE کشته نشود؛ محافظتش با deadline هر نوشتن است
 		IdleTimeout:        120 * time.Second,
 		ShutdownGrace:      20 * time.Second,
