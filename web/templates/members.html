@@ -86,7 +86,7 @@
     {{if $d.CanManage}}
     <form method="post" action="/app/members/invite" class="p-field-sm">
       <input type="hidden" name="_csrf" value="{{.CSRF}}">
-      <div class="p-field-row">
+      <div class="p-field-row p-invite-create-row">
         <div class="p-field-grow">
           <label class="p-field-label" for="inv-mobile">شماره موبایل</label>
           <input class="p-input sm{{if fieldBad $d.Errors "inv_mobile"}} is-bad{{end}}" id="inv-mobile" name="mobile" dir="ltr" inputmode="numeric"

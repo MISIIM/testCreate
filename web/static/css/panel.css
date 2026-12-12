@@ -938,6 +938,9 @@ html[data-theme="dark"] .p-list-item { box-shadow: none; }
   line-height: 1.4;
 }
 .p-field-row { display: flex; align-items: center; gap: 6px; }
+.p-invite-create-row { display: grid; grid-template-columns: minmax(0,1fr) 104px auto; gap: 10px; align-items: end; }
+.p-invite-create-row > .p-field-grow { min-width: 0; }
+.p-invite-create-row > .p-btn { align-self: end; }
 
 .p-select.sm,
 .p-field-row .p-select {
@@ -961,6 +964,8 @@ html[data-theme="dark"] .p-list-item { box-shadow: none; }
 
 @media (max-width: 520px) {
   .p-list-actions { gap: 10px; }
+  .p-invite-create-row { grid-template-columns: minmax(0,1fr) minmax(104px,.65fr); }
+  .p-invite-create-row > .p-btn { grid-column: 1 / -1; width: 100%; }
   .p-field-sm { flex: 1 1 100%; }
   .p-field-row .p-select { flex: 1 1 auto; }
   .p-field-row .p-btn { flex: none; }
