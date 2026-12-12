@@ -617,12 +617,13 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 
 	// --- زنجیره میان‌افزارها: بیرونی‌ترین اول ---
 	var h http.Handler = mux
-	h = httpx.Gzip(h)                                               // فشرده‌سازی متن‌ها (~۸۵٪ کوچک‌تر)
-	h = httpx.BodyLimitWhen(1<<20, allowLargeRequestBody, 9<<20)(h) // فرم سؤال و تنظیمات برند فایل‌های تصویر می‌پذیرند.
+	h = httpx.Gzip(h) // فشرده‌سازی متن‌ها (~۸۵٪ کوچک‌تر)
 	h = httpx.Security(h)
 	h = m.Middleware(h)
 	h = authSvc.Middleware(h)
 	h = authSvc.CSRF(h)
+	// سقف بدنه باید بیرون CSRF باشد تا حتی خواندن فیلد توکن، بدنه نامحدود نخواند.
+	h = httpx.BodyLimitWhen(1<<20, allowLargeRequestBody, 22<<20)(h)
 	h = httpx.Recover(log)(h)
 	h = httpx.Logger(log)(h)
 	h = httpx.RequestIDMiddleware(h)

@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"fmt"
 	"image"
-	_ "image/jpeg"
-	_ "image/png"
+	"image/jpeg"
+	"image/png"
 	"io"
 	"net/http"
 	"os"
@@ -54,8 +54,8 @@ func (a *App) SaveBranding(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "ذخیره تنظیمات در دسترس نیست", http.StatusServiceUnavailable)
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 5<<20)
-	if err := r.ParseMultipartForm(5 << 20); err != nil {
+	r.Body = http.MaxBytesReader(w, r.Body, 21<<20)
+	if err := r.ParseMultipartForm(1 << 20); err != nil {
 		http.Error(w, "حجم اطلاعات ارسالی بیش از حد مجاز است", http.StatusRequestEntityTooLarge)
 		return
 	}
@@ -112,12 +112,12 @@ func (a *App) storeBrandFile(w http.ResponseWriter, r *http.Request, field strin
 		return err
 	}
 	defer f.Close()
-	if header.Size > 2<<20 {
-		return fmt.Errorf("فایل %s نباید بیشتر از ۲ مگابایت باشد", field)
+	if header.Size > 10<<20 {
+		return fmt.Errorf("فایل %s نباید بیشتر از ۱۰ مگابایت باشد", field)
 	}
-	data, err := io.ReadAll(io.LimitReader(f, (2<<20)+1))
-	if err != nil || len(data) > 2<<20 {
-		return fmt.Errorf("خواندن فایل %s ناموفق بود یا حجم آن زیاد است", field)
+	data, err := io.ReadAll(io.LimitReader(f, (10<<20)+1))
+	if err != nil || len(data) > 10<<20 {
+		return fmt.Errorf("خواندن فایل %s ناموفق بود یا حجم آن از ۱۰ مگابایت بیشتر است", field)
 	}
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || (format != "png" && format != "jpeg") {
@@ -126,6 +126,20 @@ func (a *App) storeBrandFile(w http.ResponseWriter, r *http.Request, field strin
 	if cfg.Width < 16 || cfg.Height < 16 || cfg.Width > 3000 || cfg.Height > 3000 {
 		return fmt.Errorf("ابعاد تصویر %s باید بین ۱۶ و ۳۰۰۰ پیکسل باشد", field)
 	}
+	decoded, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return fmt.Errorf("محتوای تصویر %s کامل یا معتبر نیست", field)
+	}
+	var clean bytes.Buffer
+	if format == "jpeg" {
+		err = jpeg.Encode(&clean, decoded, &jpeg.Options{Quality: 92})
+	} else {
+		err = png.Encode(&clean, decoded)
+	}
+	if err != nil || clean.Len() > 10<<20 {
+		return fmt.Errorf("بهینه‌سازی تصویر %s انجام نشد یا حجم نسخهٔ امن آن از ۱۰ مگابایت بیشتر است", field)
+	}
+	data = clean.Bytes()
 	if a.UploadDir == "" {
 		return fmt.Errorf("مسیر ذخیره‌سازی فایل تنظیم نشده است")
 	}

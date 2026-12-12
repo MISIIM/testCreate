@@ -248,6 +248,11 @@ func (s *Service) CSRF(next http.Handler) http.Handler {
 		}
 		got := r.Header.Get("X-CSRF-Token")
 		if got == "" {
+			if strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
+				// فایل‌ها را روی دیسک موقت نگه‌دار؛ توکن CSRF نباید باعث شود
+				// چندین فایل بزرگ یک‌جا در RAM بارگذاری شوند.
+				_ = r.ParseMultipartForm(1 << 20)
+			}
 			got = r.FormValue("_csrf")
 		}
 		if subtle.ConstantTimeCompare([]byte(got), []byte(c.Value)) != 1 {

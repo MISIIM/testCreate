@@ -50,7 +50,7 @@
       if (imageNote) imageNote.textContent = "تصویر باید PNG یا JPEG باشد و حجم اولیهٔ آن کمتر از ۴۰ مگابایت باشد.";
       return;
     }
-    if (selectedFile.size > 8 * 1024 * 1024 && imageNote) {
+    if (selectedFile.size > 10 * 1024 * 1024 && imageNote) {
       imageNote.textContent = "این تصویر پیش از ارسال به‌صورت امن بهینه می‌شود؛ خوانایی متن را بیش از حد کاهش نمی‌دهیم.";
     }
     objectURL = URL.createObjectURL(selectedFile);

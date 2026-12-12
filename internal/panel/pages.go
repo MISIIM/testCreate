@@ -688,15 +688,15 @@ func (a *App) CreateQuestion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// محدودیت بدنه برای محافظت از حافظه و دیسک موقت هنگام multipart upload.
-	r.Body = http.MaxBytesReader(w, r.Body, 9<<20)
+	r.Body = http.MaxBytesReader(w, r.Body, 11<<20)
 	var parseErr error
 	if strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
-		parseErr = r.ParseMultipartForm(9 << 20)
+		parseErr = r.ParseMultipartForm(1 << 20)
 	} else {
 		parseErr = r.ParseForm()
 	}
 	if parseErr != nil {
-		http.Error(w, "حجم درخواست یا تصویر بیش از حد مجاز است (حداکثر ۸ مگابایت برای تصویر).", http.StatusRequestEntityTooLarge)
+		http.Error(w, "حجم درخواست یا تصویر بیش از حد مجاز است (حداکثر ۱۰ مگابایت برای تصویر).", http.StatusRequestEntityTooLarge)
 		return
 	}
 	ctx := r.Context()

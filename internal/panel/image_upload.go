@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	maxQuestionImageUpload = 8 << 20
+	maxQuestionImageUpload = 10 << 20
 	maxQuestionImagePixels = 24_000_000
 	maxQuestionImageSide   = 1200
 )
@@ -57,11 +57,11 @@ func (a *App) prepareQuestionImage(r *http.Request) (*preparedImage, error) {
 	}
 	defer fh.Close()
 	if header.Size > maxQuestionImageUpload {
-		return nil, fmt.Errorf("حجم تصویر نباید بیشتر از ۸ مگابایت باشد")
+		return nil, fmt.Errorf("حجم تصویر نباید بیشتر از ۱۰ مگابایت باشد")
 	}
 	raw, err := io.ReadAll(io.LimitReader(fh, maxQuestionImageUpload+1))
 	if err != nil || len(raw) > maxQuestionImageUpload {
-		return nil, fmt.Errorf("خواندن تصویر ناموفق بود یا حجم آن بیش از ۸ مگابایت است")
+		return nil, fmt.Errorf("خواندن تصویر ناموفق بود یا حجم آن بیش از ۱۰ مگابایت است")
 	}
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(raw))
 	if err != nil || (format != "png" && format != "jpeg") {

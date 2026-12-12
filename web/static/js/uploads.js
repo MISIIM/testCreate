@@ -5,9 +5,9 @@
   var MiB = 1024 * 1024;
   var MAX_INPUT_BYTES = 40 * MiB;
   var LIMITS = {
-    question_image: { bytes: 8 * MiB, maxSide: 1200, inspectDimensions: true, maxPixels: 36000000 },
-    logo: { bytes: 2 * MiB, maxSide: 1800 },
-    favicon: { bytes: 2 * MiB, maxSide: 512 }
+    question_image: { bytes: 10 * MiB, maxSide: 1200, inspectDimensions: true, maxPixels: 36000000 },
+    logo: { bytes: 10 * MiB, maxSide: 1800 },
+    favicon: { bytes: 10 * MiB, maxSide: 512 }
   };
 
   function formatBytes(n) {
@@ -157,6 +157,8 @@
         var xhr = new XMLHttpRequest();
         xhr.open((form.method || "POST").toUpperCase(), form.action || window.location.href, true);
         xhr.setRequestHeader("X-Requested-With", "XMLHttpRequest");
+        var csrfInput = form.querySelector('input[name="_csrf"]');
+        if (csrfInput && csrfInput.value) xhr.setRequestHeader("X-CSRF-Token", csrfInput.value);
         xhr.upload.addEventListener("progress", function (e) {
           if (!e.lengthComputable) {
             progress.label.textContent = "در حال بارگذاری فایل…";
