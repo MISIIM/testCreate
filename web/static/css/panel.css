@@ -1350,9 +1350,27 @@ html[data-theme="dark"] .dash-stat { box-shadow:none;border-color:var(--border);
 .dash-step-link small { color:var(--muted);font-size:11.5px;line-height:1.6; }
 .dash-step-link .p-step-dot { width:26px;height:26px;font-size:12px; }
 .dash-next-action { min-height:44px;align-self:flex-start;display:inline-flex;align-items:center;gap:10px; }
-.dash-recent .p-card-head { padding-block:18px 12px; }
-.dash-date { white-space:nowrap;color:var(--muted);font-size:.8rem; }
-.p-dashboard-table td[data-label="اقدام"] .p-btn { min-height:40px; }
+.dash-recent .p-card-head { padding-block:18px 14px; }
+.dash-recent .p-card-head > div { min-width:0; }
+.dash-recent .p-card-head h2 { margin:0; }
+.dash-card-subtitle { margin:4px 0 0;color:var(--muted);font-size:12px;line-height:1.6; }
+.p-dashboard-table { table-layout:fixed; }
+.p-dashboard-table .dash-col-title { width:22%; }
+.p-dashboard-table .dash-col-code { width:14%; }
+.p-dashboard-table .dash-col-status { width:14%; }
+.p-dashboard-table .dash-col-questions { width:9%; }
+.p-dashboard-table .dash-col-attempts { width:14%; }
+.p-dashboard-table .dash-col-date { width:17%; }
+.p-dashboard-table .dash-col-action { width:10%; }
+.p-dashboard-table th:first-child,.p-dashboard-table td:first-child { width:auto;min-width:0; }
+.p-dashboard-table th:last-child,.p-dashboard-table td:last-child { width:auto;white-space:nowrap; }
+.p-dashboard-table th,.p-dashboard-table td { overflow:hidden;text-overflow:ellipsis; }
+.p-dashboard-table th:nth-child(4),.p-dashboard-table th:nth-child(5),.p-dashboard-table td:nth-child(4),.p-dashboard-table td:nth-child(5) { text-align:center; }
+.p-dashboard-table td:first-child strong { display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.dash-code { display:inline-block;padding:4px 7px;border-radius:6px;background:var(--surface-2);font-weight:600;white-space:nowrap; }
+.dash-count { font-weight:700;color:var(--text); }
+.dash-date { white-space:nowrap;color:var(--muted);font-size:.78rem; }
+.p-dashboard-table td[data-label="اقدام"] .p-btn { min-height:38px; }
 
 @media (max-width:760px) {
  .p-grid.dash-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }

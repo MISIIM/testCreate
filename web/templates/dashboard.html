@@ -111,13 +111,17 @@
 
 <div class="p-card u-flush dash-recent">
   <div class="p-card-head u-card-pad">
-    <h2>آخرین آزمون‌ها</h2>
-    <a href="/app/exams" class="p-btn sm ghost">همه آزمون‌ها</a>
+    <div>
+      <h2>آخرین آزمون‌ها</h2>
+      <p class="dash-card-subtitle">پنج آزمون اخیر، همراه با وضعیت و آمار کوتاه</p>
+    </div>
+    <a href="/app/exams" class="p-btn sm ghost">همهٔ آزمون‌ها</a>
   </div>
   {{if $d.Recent}}
   <div class="p-table-wrap u-flat p-dashboard-table-wrap" role="region" aria-label="فهرست آخرین آزمون‌ها" tabindex="0">
     <table class="p-table p-dashboard-table" role="table" aria-label="آخرین آزمون‌ها">
-      <caption class="p-sr">پنج آزمون اخیر، وضعیت و تعداد سؤال و شرکت‌کنندگان</caption>
+      <caption class="sr-only">پنج آزمون اخیر، وضعیت و تعداد سؤال و شرکت‌کنندگان</caption>
+      <colgroup><col class="dash-col-title"><col class="dash-col-code"><col class="dash-col-status"><col class="dash-col-questions"><col class="dash-col-attempts"><col class="dash-col-date"><col class="dash-col-action"></colgroup>
       <thead role="rowgroup">
         <tr role="row">
           <th scope="col" role="columnheader">عنوان</th><th scope="col" role="columnheader">کد</th><th scope="col" role="columnheader">وضعیت</th>
@@ -127,11 +131,11 @@
       <tbody role="rowgroup">
         {{range $d.Recent}}
         <tr role="row">
-          <td role="cell" data-label="عنوان"><strong>{{.Title}}</strong></td>
-          <td role="cell" data-label="کد"><span class="mono">{{.Code}}</span></td>
+          <td role="cell" data-label="عنوان"><strong title="{{.Title}}">{{.Title}}</strong></td>
+          <td role="cell" data-label="کد"><span class="mono dash-code">{{.Code}}</span></td>
           <td role="cell" data-label="وضعیت"><span class="b {{.Badge}}">{{.StatusLabel}}</span></td>
-          <td role="cell" data-label="سؤال" class="p-num">{{fa .Questions}}</td>
-          <td role="cell" data-label="شرکت‌کننده" class="p-num">{{fa .Attempts}}</td>
+          <td role="cell" data-label="سؤال" class="p-num dash-count">{{fa .Questions}}</td>
+          <td role="cell" data-label="شرکت‌کننده" class="p-num dash-count">{{fa .Attempts}}</td>
           <td role="cell" data-label="شروع" class="dash-date">{{fa .StartsAt}}</td>
           <td role="cell" data-label="اقدام"><a class="p-btn sm" href="/app/exams/{{.ID}}">مدیریت</a></td>
         </tr>
