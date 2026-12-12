@@ -45,7 +45,7 @@ func BuildInfo() Build {
 		short = short[:7]
 	}
 	return Build{
-		Version:   appVersion,
+		Version:   VersionLabel(),
 		Commit:    appCommit,
 		Short:     short,
 		Built:     appBuilt,
@@ -55,10 +55,14 @@ func BuildInfo() Build {
 	}
 }
 
-// VersionLabel برچسب کوتاه نسخه برای نمایش در رابط: «0.2.0 · a1b2c3d».
+// VersionLabel نسخهٔ نمایشی را به commit جاری گره می‌زند تا هر build قابل تشخیص باشد.
 func VersionLabel() string {
-	if len(appCommit) > 7 {
-		return appVersion + " · " + appCommit[:7]
+	if appCommit != "" && appCommit != "local" {
+		short := appCommit
+		if len(short) > 7 {
+			short = short[:7]
+		}
+		return appVersion + "-" + short
 	}
 	return appVersion
 }
