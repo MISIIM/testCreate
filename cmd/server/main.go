@@ -628,7 +628,7 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	h = authSvc.Middleware(h)
 	h = authSvc.CSRF(h)
 	// سقف بدنه باید بیرون CSRF باشد تا حتی خواندن فیلد توکن، بدنه نامحدود نخواند.
-	h = httpx.BodyLimitWhen(1<<20, allowLargeRequestBody, 22<<20)(h)
+	h = httpx.BodyLimitWhen(1<<20, allowLargeRequestBody, 42<<20)(h)
 	h = httpx.Recover(log)(h)
 	h = httpx.Logger(log)(h)
 	h = httpx.RequestIDMiddleware(h)

@@ -40,7 +40,8 @@
 
   async function safeCompress(file, config) {
     if (file.size > MAX_INPUT_BYTES) throw new Error("فایل بسیار حجیم است (بیش از ۴۰ مگابایت). لطفاً نسخهٔ کوچک‌تری انتخاب کنید.");
-    if (!/^image\/(png|jpeg)$/.test(file.type)) return file;
+    var type = /^image\/(png|jpeg)$/.test(file.type) ? file.type : (/\.png$/i.test(file.name) ? "image/png" : (/\.jpe?g$/i.test(file.name) ? "image/jpeg" : ""));
+    if (!type) return file;
     if (file.size <= config.bytes && !config.inspectDimensions) return file;
     var bitmap;
     try { bitmap = await loadBitmap(file); }
@@ -61,14 +62,14 @@
     var canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(width * scale));
     canvas.height = Math.max(1, Math.round(height * scale));
-    var context = canvas.getContext("2d", { alpha: file.type === "image/png" });
+    var context = canvas.getContext("2d", { alpha: type === "image/png" });
     if (!context) throw new Error("مرورگر امکان آماده‌سازی تصویر را ندارد.");
     context.imageSmoothingEnabled = true;
     context.imageSmoothingQuality = "high";
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     if (bitmap.close) bitmap.close();
 
-    var outputType = file.type;
+    var outputType = type;
     var qualities = outputType === "image/jpeg" ? [0.94, 0.90, 0.86] : [undefined];
     var result = null;
     for (var i = 0; i < qualities.length; i++) {
@@ -151,9 +152,9 @@
           var cfg = LIMITS[input.name];
           if (!cfg) continue;
           var original = input.files[0];
-          if (original.size > cfg.bytes) {
+          var optimized = await safeCompress(original, cfg);
+          if (optimized !== original) {
             progress.label.textContent = "بهینه‌سازی تصویر؛ خوانایی متن حفظ می‌شود…";
-            var optimized = await safeCompress(original, cfg);
             var transfer = new DataTransfer();
             transfer.items.add(optimized);
             input.files = transfer.files;
