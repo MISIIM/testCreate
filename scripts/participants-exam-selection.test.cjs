@@ -60,7 +60,7 @@ test('disabled exam selector is not enhanced', () => {
 });
 
 test('template keeps a GET form and visible submit button without JavaScript', () => {
-  assert.match(template, /<form method="get" action="\/app\/participants"[^>]*data-participants-exam-form>/);
+  assert.match(template, /<form method="get" action="\/app\/participants\/exams"[^>]*data-participants-exam-form>/);
   assert.match(template, /<select[^>]*data-participants-exam-select/);
   assert.match(template, /<button class="p-btn" type="submit"[^>]*>نمایش فهرست<\/button>/);
 });

@@ -148,15 +148,8 @@
 {{if $d.CanManageRoster}}
 <section id="participants" class="p-card" style="margin-top:1.5rem;padding:1.5rem">
   <h2>فهرست شرکت‌کنندگان آزمون <span class="b b-gray">{{fa $d.RosterCount}} نفر</span></h2>
-  <p>فایل Excel این آزمون را اینجا بارگذاری کنید. ابتدا پیش‌نمایش و خطاها را می‌بینید و تا تأیید نهایی، فهرست فعلی تغییر نمی‌کند.</p>
-  <p class="p-hint">ستون‌های لازم: نام (یا نام و نام‌خانوادگی جدا)، موبایل، و یک ستون شناسه برای انتخاب به‌عنوان نام کاربری؛ رمز اختیاری است. حداکثر ۵۰۰ ردیف و ۱۲ مگابایت. رمز خالی به‌صورت تصادفی ساخته و در CSV محرمانهٔ یک‌باره تحویل می‌شود.</p>
-  {{if eq $d.AccessMode "password"}}<p class="p-hint">ورود این آزمون محدود به فهرست است؛ نام کاربری از ستون انتخاب‌شده و رمز از فایل/CSV استفاده می‌شود.</p>{{else}}<p class="p-hint">پس از ثبت فهرست، ورود آزمون به افراد فهرست‌شده با نام کاربری و رمز محدود می‌شود.</p>{{end}}
-  <form method="post" action="/app/exams/{{$e.ID}}/roster/preview" enctype="multipart/form-data" class="p-form">
-    <input type="hidden" name="_csrf" value="{{.CSRF}}">
-    <label for="roster-file">فایل XLSX</label>
-    <input class="p-input" type="file" id="roster-file" name="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
-    <button type="submit" class="p-btn primary">بارگذاری فهرست</button>
-  </form>
+  <p>گروه‌های شرکت‌کنندگان را مستقل از آزمون مدیریت و به این آزمون متصل کنید.</p>
+  <a class="p-btn primary" href="/app/participants">مدیریت و اتصال گروه‌ها</a>
 </section>
 
 {{end}}

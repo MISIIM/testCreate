@@ -25,7 +25,7 @@ func groupPublicError(err error) string {
 	if errors.As(err, &message) {
 		return string(message)
 	}
-	for _, known := range []error{errGroupReview, errGroupConflict, errGroupFull, errExamStarted} {
+	for _, known := range []error{errGroupReview, errGroupConflict, errGroupFull, errExamStarted, errGroupAttempt} {
 		if errors.Is(err, known) {
 			return known.Error()
 		}
@@ -42,7 +42,9 @@ type groupItem struct {
 	Count  int
 	Legacy bool
 }
+type groupLegacyLogin struct{ Exam, Name, Identifier string }
 type groupPerson struct {
+	LegacyLogins             []groupLegacyLogin
 	ID                       int64
 	Name, Mobile, Identifier string
 	Review                   bool
@@ -149,6 +151,33 @@ func (a *App) Groups(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		rows.Close()
+		// Show the old identifiers and names, never password hashes. This lets
+		// the organizer investigate ambiguous profiles before choosing a new
+		// shared login without modifying any of the historical logins.
+		byID := make(map[int64]int, len(d.People))
+		for i := range d.People {
+			byID[d.People[i].ID] = i
+		}
+		rows, err = tx.QueryContext(ctx, `SELECT p.id,e.title,r.full_name,r.identifier FROM participant_group_members m JOIN participant_profiles p ON p.id=m.participant_id AND p.tenant_id=m.tenant_id JOIN exam_roster r ON r.group_participant_id=p.id AND r.tenant_id=p.tenant_id AND r.legacy_credential JOIN exams e ON e.id=r.exam_id AND e.tenant_id=r.tenant_id WHERE m.tenant_id=$1 AND m.group_id=$2 AND p.needs_review ORDER BY p.id,e.id LIMIT 10000`, u.TenantID, d.Selected)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var id int64
+			var login groupLegacyLogin
+			if err := rows.Scan(&id, &login.Exam, &login.Name, &login.Identifier); err != nil {
+				rows.Close()
+				return err
+			}
+			if i, ok := byID[id]; ok {
+				d.People[i].LegacyLogins = append(d.People[i].LegacyLogins, login)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return err
+		}
+		rows.Close()
 		rows, err = tx.QueryContext(ctx, `SELECT e.id,e.title,e.status,EXISTS(SELECT 1 FROM exam_participant_groups x WHERE x.tenant_id=e.tenant_id AND x.exam_id=e.id AND x.group_id=$2),e.starts_at<=now() FROM exams e WHERE e.tenant_id=$1 AND e.deleted_at IS NULL ORDER BY e.created_at DESC`, u.TenantID, d.Selected)
 		if err != nil {
 			return err
@@ -245,7 +274,8 @@ func (a *App) AddGroupPerson(w http.ResponseWriter, r *http.Request) {
 		a.groupRedirect(w, r, id, groupError("نام، موبایل یا نام کاربری معتبر نیست"))
 		return
 	}
-	if strings.TrimSpace(pw) == "" {
+	supplied := strings.TrimSpace(pw) != ""
+	if !supplied {
 		pw, err = randomRosterPassword()
 		if err != nil {
 			a.groupRedirect(w, r, id, err)
@@ -259,6 +289,17 @@ func (a *App) AddGroupPerson(w http.ResponseWriter, r *http.Request) {
 	}
 	created := false
 	err = a.groupTx(r.Context(), u, func(ctx context.Context, tx *sql.Tx) error {
+		if supplied {
+			var oldHash sql.NullString
+			var review bool
+			e := tx.QueryRowContext(ctx, `SELECT password_hash,needs_review FROM participant_profiles WHERE tenant_id=$1 AND mobile=$2`, u.TenantID, mobile).Scan(&oldHash, &review)
+			if e != nil && !errors.Is(e, sql.ErrNoRows) {
+				return e
+			}
+			if e == nil && (!oldHash.Valid || review || !auth.VerifyPassword(oldHash.String, pw)) {
+				return groupError("رمز واردشده با اطلاعات فرد موجود همخوان نیست یا به بررسی نیاز دارد؛ اطلاعات قبلی تغییر نکرد")
+			}
+		}
 		var e error
 		created, e = addProfile(ctx, tx, u.TenantID, id, name, mobile, ident, hash)
 		if e != nil {

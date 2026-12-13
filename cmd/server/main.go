@@ -371,6 +371,11 @@ func run(log *slog.Logger, migrateOnly bool) error {
 				"hint", "با کاربر postgres یک‌بار بسازید یا AUTO_ROLES=false بگذارید")
 		}
 	}
+	// Import legacy lists automatically after the schema is ready. Per-tenant
+	// transactions are retryable from the groups page if startup hits an error.
+	if err := panel.InitializeLegacyGroups(migCtx, database); err != nil {
+		log.Error("مهاجرت گروه‌های شرکت‌کنندگان کامل نشد؛ در مراجعه دوباره تلاش می‌شود", "err", err)
+	}
 	migCancel()
 	log.Info("ساختار دیتابیس به‌روز است")
 
@@ -417,7 +422,7 @@ func allowLargeRequestBody(r *http.Request) bool {
 	if r.Method != http.MethodPost {
 		return false
 	}
-	if r.URL.Path == "/admin/system/branding" || r.URL.Path == "/admin/media/upload" {
+	if r.URL.Path == "/admin/system/branding" || r.URL.Path == "/admin/media/upload" || r.URL.Path == "/app/participants/groups/import" {
 		return true
 	}
 	return strings.HasPrefix(r.URL.Path, "/app/exams/") && strings.HasSuffix(r.URL.Path, "/questions")
@@ -511,16 +516,28 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	mux.HandleFunc("GET /media/{id}", pnl.ServeQuestionImage)
 	user := authSvc.RequireUser
 	mux.Handle("GET /app", user(http.HandlerFunc(pnl.Dashboard)))
-	mux.Handle("GET /app/participants", user(http.HandlerFunc(pnl.Participants)))
+	mux.Handle("GET /app/participants", user(http.HandlerFunc(pnl.Groups)))
+	mux.Handle("GET /app/participants/exams", user(http.HandlerFunc(pnl.Participants)))
 	mux.Handle("GET /app/participants/template.xlsx", user(http.HandlerFunc(pnl.ParticipantTemplate)))
-	mux.Handle("POST /app/participants/upload", user(http.HandlerFunc(pnl.PreviewRosterFromParticipants)))
-	mux.Handle("POST /app/participants/manual", user(http.HandlerFunc(pnl.AddParticipant)))
+	mux.Handle("POST /app/participants/groups", user(http.HandlerFunc(pnl.CreateGroup)))
+	mux.Handle("POST /app/participants/groups/person", user(http.HandlerFunc(pnl.AddGroupPerson)))
+	mux.Handle("POST /app/participants/groups/person/remove", user(http.HandlerFunc(pnl.RemoveGroupPerson)))
+	mux.Handle("POST /app/participants/groups/person/credentials", user(http.HandlerFunc(pnl.ResolveGroupPerson)))
+	mux.Handle("POST /app/participants/groups/exam", user(http.HandlerFunc(pnl.GroupExam)))
+	mux.Handle("POST /app/participants/groups/import", user(http.HandlerFunc(pnl.PreviewGroupImport)))
+	mux.Handle("POST /app/participants/groups/import/review", user(http.HandlerFunc(pnl.ReviewGroupImport)))
+	mux.Handle("POST /app/participants/groups/import/commit", user(http.HandlerFunc(pnl.CommitGroupImport)))
+	legacyRoster := user(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "فهرست را از بخش گروه‌های شرکت‌کنندگان مدیریت کنید.", http.StatusConflict)
+	}))
+	mux.Handle("POST /app/participants/upload", legacyRoster)
+	mux.Handle("POST /app/participants/manual", legacyRoster)
 	mux.Handle("GET /app/exams", user(http.HandlerFunc(pnl.Exams)))
 	mux.Handle("GET /app/exams/new", user(http.HandlerFunc(pnl.NewExamForm)))
 	mux.Handle("POST /app/exams", user(http.HandlerFunc(pnl.CreateExam)))
-	mux.Handle("POST /app/exams/{id}/roster/preview", user(http.HandlerFunc(pnl.PreviewRoster)))
-	mux.Handle("POST /app/exams/{id}/roster/review", user(http.HandlerFunc(pnl.ReviewRoster)))
-	mux.Handle("POST /app/exams/{id}/roster/commit", user(http.HandlerFunc(pnl.CommitRoster)))
+	mux.Handle("POST /app/exams/{id}/roster/preview", legacyRoster)
+	mux.Handle("POST /app/exams/{id}/roster/review", legacyRoster)
+	mux.Handle("POST /app/exams/{id}/roster/commit", legacyRoster)
 	mux.Handle("GET /app/exams/{id}", user(http.HandlerFunc(pnl.ExamDetail)))
 	mux.Handle("POST /app/exams/{id}/schedule", user(http.HandlerFunc(pnl.UpdateSchedule)))
 	mux.Handle("POST /app/exams/{id}/publish", user(http.HandlerFunc(pnl.Publish)))

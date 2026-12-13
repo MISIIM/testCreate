@@ -1524,6 +1524,12 @@ html[data-theme="dark"] .dash-stat { box-shadow:none;border-color:var(--border);
 .participants-tab[aria-selected="true"]::after { position: absolute; inset-inline: 10px; bottom: -1px; height: 2px; background: var(--brand-600); content: ""; }
 .participants-tab:focus-visible, .participants-dialog-close:focus-visible { outline: 2px solid var(--brand-500); outline-offset: 2px; }
 .participants-tab-panel { display: grid; gap: 16px; }
+.group-create { min-width: 250px; }
+.group-create summary, .group-person-edit summary { cursor: pointer; color: var(--brand-700); font-size: 13px; font-weight: 650; }
+.group-create-form, .group-person-edit form { margin-top: 12px; }
+.group-person-edit { min-width: 210px; margin-bottom: 8px; white-space: normal; }
+.group-person-edit .p-field { min-width: 180px; }
+.group-preview { max-width: 1100px; margin: 2rem auto; padding: 24px; display: grid; gap: 18px; }
 .participants-warning { margin: 0; padding: 12px 14px; border: 1px solid color-mix(in srgb, #c98019 40%, var(--border)); border-radius: 10px; background: color-mix(in srgb, #c98019 8%, var(--surface)); color: var(--text); font-size: 13px; line-height: 1.9; }
 .participants-upload-form, .participants-manual-form { width: 100%; max-width: none; margin: 0; text-align: start; }
 .participants-upload-form > .p-btn { justify-self: start; }

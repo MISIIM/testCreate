@@ -164,6 +164,34 @@ func (a *App) Join(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, "exam_join", e.Title+" — OmegaForm", "ورود به آزمون", d)
 }
 
+var errRosterChanged = errors.New("roster changed during exam entry")
+
+// The exam lock is shared with group synchronization; recheck the exact
+// credential after acquiring it and keep the lock until the attempt commits.
+func lockAndValidateExamStart(ctx context.Context, tx *sql.Tx, e *Exam, ident, name, verifiedHash string) error {
+	var mode, status string
+	var active bool
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(settings->>'access_mode',''),status,starts_at<=clock_timestamp() AND ends_at>=clock_timestamp() FROM exams WHERE id=$1 AND tenant_id=$2 AND deleted_at IS NULL FOR UPDATE`, e.ID, e.TenantID).Scan(&mode, &status, &active); err != nil {
+		return err
+	}
+	if !active || status != "published" || mode != e.AccessMode {
+		return errRosterChanged
+	}
+	if mode == "password" {
+		var currentName, currentHash string
+		if err := tx.QueryRowContext(ctx, `SELECT full_name,COALESCE(password_hash,'') FROM exam_roster WHERE exam_id=$1 AND tenant_id=$2 AND identifier=$3`, e.ID, e.TenantID, ident).Scan(&currentName, &currentHash); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return errRosterChanged
+			}
+			return err
+		}
+		if currentHash != verifiedHash || currentName != name {
+			return errRosterChanged
+		}
+	}
+	return nil
+}
+
 // Start ساخت تلاش جدید و هدایت به برگه آزمون.
 func (a *App) Start(w http.ResponseWriter, r *http.Request) {
 	code := strings.ToUpper(r.PathValue("code"))
@@ -195,6 +223,7 @@ func (a *App) Start(w http.ResponseWriter, r *http.Request) {
 	}
 	// Legacy exams have an empty access_mode and remain open. Once roster access
 	// is selected, authorization is checked against the server-side roster only.
+	verifiedPasswordHash := ""
 	if e.AccessMode == "password" {
 		accessHash := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(ident))))
 		locked, lockErr := a.accessLocked(ctx, e, accessHash[:])
@@ -216,6 +245,7 @@ func (a *App) Start(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_ = a.clearAccessFailures(ctx, e, accessHash[:])
+		verifiedPasswordHash = passwordHash
 		name, ident = registeredName, registeredIdent
 	}
 
@@ -238,6 +268,9 @@ func (a *App) Start(w http.ResponseWriter, r *http.Request) {
 
 	var attemptID int64
 	err = a.DB.InScope(ctx, db.Scope{TenantID: e.TenantID}, func(ctx context.Context, tx *sql.Tx) error {
+		if err := lockAndValidateExamStart(ctx, tx, e, ident, name, verifiedPasswordHash); err != nil {
+			return err
+		}
 		// ترتیب سوال‌ها و گزینه‌ها برای هر شرکت‌کننده متفاوت است.
 		qrows, err := tx.QueryContext(ctx, `
 			SELECT id, options FROM questions
@@ -292,6 +325,10 @@ func (a *App) Start(w http.ResponseWriter, r *http.Request) {
 			nullIP(ip), truncate(r.UserAgent(), 300)).Scan(&attemptID)
 	})
 	if err != nil {
+		if errors.Is(err, errRosterChanged) {
+			rejoin("denied")
+			return
+		}
 		if strings.Contains(err.Error(), "uq_attempts_single") || strings.Contains(err.Error(), "duplicate key") {
 			rejoin("once")
 			return
@@ -914,12 +951,7 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 
 func attemptCookie(code string) string { return "of_att_" + strings.ToLower(code) }
 
-func normalizeIdent(s string) string {
-	s = strings.ToLower(strings.TrimSpace(s))
-	s = strings.NewReplacer("۰", "0", "۱", "1", "۲", "2", "۳", "3", "۴", "4",
-		"۵", "5", "۶", "6", "۷", "7", "۸", "8", "۹", "9", " ", "", "-", "", "_", "").Replace(s)
-	return s
-}
+func normalizeIdent(s string) string { return auth.NormalizeExamIdentifier(s) }
 
 func normalizeSel(in []string) []string {
 	seen := map[string]bool{}

@@ -13,6 +13,7 @@ func TestAllowLargeRequestBody(t *testing.T) {
 	}{
 		{http.MethodPost, "/admin/system/branding", true},
 		{http.MethodPost, "/admin/media/upload", true},
+		{http.MethodPost, "/app/participants/groups/import", true},
 		{http.MethodPost, "/app/exams/42/questions", true},
 		{http.MethodGet, "/admin/system/branding", false},
 		{http.MethodPost, "/admin/system/support", false},
