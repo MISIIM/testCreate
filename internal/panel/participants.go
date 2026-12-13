@@ -35,6 +35,7 @@ type participantsPageData struct {
 	Exams        []participantExamOption
 	SelectedExam int64
 	FormExam     int64
+	ActiveTab    string
 	Entries      []participantEntry
 	Error        string
 	Values       map[string]string
@@ -60,7 +61,7 @@ func (a *App) Participants(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	selected, _ := strconv.ParseInt(r.URL.Query().Get("exam"), 10, 64)
-	d := participantsPageData{SelectedExam: selected, FormExam: selected, Values: map[string]string{}}
+	d := participantsPageData{SelectedExam: selected, FormExam: selected, ActiveTab: "excel", Values: map[string]string{}}
 	err := a.DB.InScope(r.Context(), db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT e.id,e.title,e.status,(SELECT count(*) FROM exam_roster p WHERE p.exam_id=e.id AND p.tenant_id=e.tenant_id) FROM exams e WHERE e.tenant_id=$1 AND e.deleted_at IS NULL ORDER BY e.created_at DESC`, u.TenantID)
 		if err != nil {
@@ -232,7 +233,7 @@ func (a *App) AddParticipant(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) renderParticipantsError(w http.ResponseWriter, r *http.Request, u *auth.User, examID int64, values map[string]string, message string) {
-	d := participantsPageData{SelectedExam: examID, FormExam: examID, Error: message, Values: values}
+	d := participantsPageData{SelectedExam: examID, FormExam: examID, ActiveTab: "manual", Error: message, Values: values}
 	_ = a.DB.InScope(r.Context(), db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT e.id,e.title,e.status,(SELECT count(*) FROM exam_roster p WHERE p.exam_id=e.id AND p.tenant_id=e.tenant_id) FROM exams e WHERE e.tenant_id=$1 AND e.deleted_at IS NULL ORDER BY e.created_at DESC`, u.TenantID)
 		if err != nil {
