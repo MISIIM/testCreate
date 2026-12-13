@@ -18,7 +18,10 @@
 
 <section class="p-card" style="padding:1.5rem;margin-bottom:1.5rem">
   <h2>افزودن گروهی با فایل اکسل</h2>
-  <p><a class="p-btn ghost" href="/app/participants/template.xlsx">دریافت فایل نمونه اکسل</a></p>
+  <p><a class="p-btn p-btn-download" href="/app/participants/template.xlsx" download="participants-template.xlsx">
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M5 16v4h14v-4"/></svg>
+    <span>دانلود فایل نمونه اکسل</span>
+  </a></p>
   <form method="post" action="/app/participants/upload" enctype="multipart/form-data" class="p-form" style="max-width:720px">
     <input type="hidden" name="_csrf" value="{{.CSRF}}">
     <div class="p-field"><label for="upload-exam">آزمون</label>
