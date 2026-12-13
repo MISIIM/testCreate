@@ -14,6 +14,10 @@
     examForm.classList.add('is-auto-submit');
   }
 
+  const uploadForm = document.querySelector('[data-group-upload-form]');
+  const uploadBusy = document.querySelector('[data-group-upload-busy]');
+  if (uploadForm && uploadBusy) uploadForm.addEventListener('submit', () => { uploadBusy.hidden = false; });
+
   const actions = document.querySelector('[data-participants-actions]');
   const tabs = Array.from(document.querySelectorAll('[data-participants-tab]'));
   const panels = Array.from(document.querySelectorAll('[data-participants-panel]'));

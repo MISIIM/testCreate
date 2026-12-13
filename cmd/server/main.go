@@ -422,10 +422,24 @@ func allowLargeRequestBody(r *http.Request) bool {
 	if r.Method != http.MethodPost {
 		return false
 	}
-	if r.URL.Path == "/admin/system/branding" || r.URL.Path == "/admin/media/upload" || r.URL.Path == "/app/participants/groups/import" {
+	if r.URL.Path == "/admin/system/branding" || r.URL.Path == "/admin/media/upload" || r.URL.Path == "/app/participants/groups/import" || isGroupPreviewForm(r) {
 		return true
 	}
 	return strings.HasPrefix(r.URL.Path, "/app/exams/") && strings.HasSuffix(r.URL.Path, "/questions")
+}
+
+// Editing up to 500 Unicode rows can exceed the standard 1 MiB form limit.
+// Cap these two forms separately before CSRF parses them, not at 42 MiB.
+func isGroupPreviewForm(r *http.Request) bool {
+	return r.Method == http.MethodPost && (r.URL.Path == "/app/participants/groups/import/review" || r.URL.Path == "/app/participants/groups/import/commit")
+}
+func limitGroupPreviewForm(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if isGroupPreviewForm(r) {
+			r.Body = http.MaxBytesReader(w, r.Body, 12<<20)
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Renderer, m *httpx.Metrics) *http.Server {
@@ -652,6 +666,7 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	h = m.Middleware(h)
 	h = authSvc.Middleware(h)
 	h = authSvc.CSRF(h)
+	h = limitGroupPreviewForm(h)
 	// سقف بدنه باید بیرون CSRF باشد تا حتی خواندن فیلد توکن، بدنه نامحدود نخواند.
 	h = httpx.BodyLimitWhen(1<<20, allowLargeRequestBody, 42<<20)(h)
 	h = httpx.Recover(log)(h)

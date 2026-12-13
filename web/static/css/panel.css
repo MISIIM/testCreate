@@ -1549,3 +1549,14 @@ html[data-theme="dark"] .dash-stat { box-shadow:none;border-color:var(--border);
   .participants-dialog { width: calc(100% - 20px); max-height: calc(100dvh - 20px); }
   .participants-upload-head .p-btn-download { align-self: flex-start; }
 }
+
+/* Inline XLSX correction stays usable as a scrollable table on small screens. */
+.group-preview-form { display: grid; gap: 16px; }
+.group-preview-table { min-width: 1050px; }
+.group-preview-table td { vertical-align: top; white-space: normal; min-width: 150px; }
+.group-preview-table .p-input { min-width: 135px; }
+.group-preview-table td:last-child { min-width: 210px; }
+.group-row-error { background: color-mix(in srgb, #d03939 6%, var(--surface)); }
+.group-row-removed { opacity: .65; }
+.group-cell-label { display: block; font-size: 12px; margin-bottom: 5px; }
+.group-cell-error { color: var(--danger, #b42318); font-size: 12px; margin: 6px 0; }

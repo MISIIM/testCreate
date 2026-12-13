@@ -53,6 +53,7 @@ type rosterDraft struct {
 	Preview                                            []rosterPreviewRow
 	Errors                                             int
 	Reviewed                                           bool
+	GroupRows                                          []groupDraftRow
 }
 type rosterPreviewData struct {
 	ExamID      int64

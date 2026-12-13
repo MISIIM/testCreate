@@ -1,9 +1,14 @@
 package main
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+
+	"github.com/misiim/omegaform/internal/auth"
+	"github.com/misiim/omegaform/internal/httpx"
 )
 
 func TestAllowLargeRequestBody(t *testing.T) {
@@ -14,6 +19,9 @@ func TestAllowLargeRequestBody(t *testing.T) {
 		{http.MethodPost, "/admin/system/branding", true},
 		{http.MethodPost, "/admin/media/upload", true},
 		{http.MethodPost, "/app/participants/groups/import", true},
+		{http.MethodPost, "/app/participants/groups/import/review", true},
+		{http.MethodPost, "/app/participants/groups/import/commit", true},
+		{http.MethodGet, "/app/participants/groups/import/review", false},
 		{http.MethodPost, "/app/exams/42/questions", true},
 		{http.MethodGet, "/admin/system/branding", false},
 		{http.MethodPost, "/admin/system/support", false},
@@ -21,6 +29,65 @@ func TestAllowLargeRequestBody(t *testing.T) {
 		r := httptest.NewRequest(tc.method, tc.path, nil)
 		if got := allowLargeRequestBody(r); got != tc.want {
 			t.Errorf("allowLargeRequestBody(%s %s) = %v, want %v", tc.method, tc.path, got, tc.want)
+		}
+	}
+}
+
+func TestGroupPreviewBodyHasOwnBound(t *testing.T) {
+	h := limitGroupPreviewForm(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, err := io.ReadAll(r.Body); err != nil {
+			http.Error(w, "too large", http.StatusRequestEntityTooLarge)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	for _, tc := range []struct {
+		path string
+		size int
+		want int
+	}{
+		{"/app/participants/groups/import/review", 2 << 20, http.StatusNoContent},
+		{"/app/participants/groups/import/commit", (12 << 20) + 1, http.StatusRequestEntityTooLarge},
+	} {
+		r := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(strings.Repeat("x", tc.size)))
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != tc.want {
+			t.Errorf("%s length %d: got %d want %d", tc.path, tc.size, w.Code, tc.want)
+		}
+	}
+}
+
+func TestGroupPreviewLimitBeforeCSRF(t *testing.T) {
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseForm(); err != nil {
+			http.Error(w, "invalid", http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	svc := &auth.Service{}
+	var h http.Handler = svc.CSRF(next)
+	h = limitGroupPreviewForm(h)
+	h = httpx.BodyLimitWhen(1<<20, allowLargeRequestBody, 42<<20)(h)
+	const token = "0123456789abcdef0123456789abcdef"
+	for _, tc := range []struct {
+		path, csrf string
+		size, want int
+	}{
+		{"/app/participants/groups/import/review", token, 2 << 20, http.StatusNoContent},
+		{"/app/participants/groups/import/review", "wrong", 2 << 20, http.StatusForbidden},
+		{"/app/participants/groups/import/commit", token, 12 << 20, http.StatusForbidden},
+		{"/app/participants/other", token, 2 << 20, http.StatusForbidden},
+	} {
+		body := "_csrf=" + tc.csrf + "&field=" + strings.Repeat("x", tc.size)
+		r := httptest.NewRequest(http.MethodPost, tc.path, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.AddCookie(&http.Cookie{Name: "of_csrf", Value: token})
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != tc.want {
+			t.Errorf("%s size %d: got %d want %d", tc.path, tc.size, w.Code, tc.want)
 		}
 	}
 }

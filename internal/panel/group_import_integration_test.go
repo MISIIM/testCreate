@@ -46,6 +46,47 @@ func groupWorkbook(t *testing.T) []byte {
 	}
 	return b.Bytes()
 }
+func workbookWithMissingMobile(t *testing.T) []byte {
+	t.Helper()
+	original := groupWorkbook(t)
+	z, err := zip.NewReader(bytes.NewReader(original), int64(len(original)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	w := zip.NewWriter(&out)
+	for _, f := range z.File {
+		r, e := f.Open()
+		if e != nil {
+			t.Fatal(e)
+		}
+		body, e := io.ReadAll(r)
+		r.Close()
+		if e != nil {
+			t.Fatal(e)
+		}
+		if f.Name == "xl/worksheets/sheet1.xml" {
+			s := string(body)
+			s = strings.Replace(s, "<t>mobile</t>", "<t>unknown_phone</t>", 1)
+			s = strings.Replace(s, "Test Person", "Incomplete Person", 1)
+			s = strings.Replace(s, "test-person", "incomplete-user", 1)
+			s = strings.Replace(s, "password123", "incomplete-secret", 1)
+			body = []byte(s)
+		}
+		dst, e := w.Create(f.Name)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if _, e = dst.Write(body); e != nil {
+			t.Fatal(e)
+		}
+	}
+	if err = w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
+}
+
 func TestGroupImportRequiresReviewAndConfirmation(t *testing.T) {
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {
@@ -128,6 +169,12 @@ func TestGroupImportRequiresReviewAndConfirmation(t *testing.T) {
 		t.Fatal("preview wrote members")
 	}
 	values := url.Values{"group": {group}, "draft": {token[1]}, "login_column": {"2"}}
+	u.ID = 2
+	w = request(app.ReviewGroupImport, strings.NewReader(values.Encode()), "application/x-www-form-urlencoded")
+	if w.Code != http.StatusGone || countMembers() != 0 {
+		t.Fatal("another user accessed the preview")
+	}
+	u.ID = 1
 	w = request(app.CommitGroupImport, strings.NewReader(values.Encode()), "application/x-www-form-urlencoded")
 	if countMembers() != 0 || !strings.Contains(w.Body.String(), "ابتدا ستون") {
 		t.Fatalf("unreviewed commit succeeded: %d", w.Code)
@@ -175,8 +222,43 @@ func TestGroupImportRequiresReviewAndConfirmation(t *testing.T) {
 	}
 	conflict := url.Values{"group": {group}, "draft": {draft.Token}, "login_column": {"2"}}
 	w = request(app.CommitGroupImport, strings.NewReader(conflict.Encode()), "application/x-www-form-urlencoded")
-	if w.Code != 200 || !strings.Contains(w.Body.String(), "همخوان نیست") || countMembers() != 2 {
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "حساب موجود متفاوت است") || countMembers() != 2 {
 		t.Fatalf("conflicting import was partially committed: %d", w.Code)
+	}
+	if !strings.Contains(w.Body.String(), "تأیید استفاده از حساب موجود") || strings.Contains(w.Body.String(), "incorrect-password") {
+		t.Fatal("conflict must offer safe explicit reuse without exposing password")
+	}
+	var existingHash string
+	if err = d.SQL().QueryRow(`SELECT password_hash FROM participant_profiles WHERE tenant_id=$1 AND mobile='09120001234'`, tenant).Scan(&existingHash); err != nil {
+		t.Fatal(err)
+	}
+	// Clearing a mismatched password is not implicit permission to use the
+	// existing account; the manager must explicitly choose reuse.
+	conflict.Set("row.3.clear_password", "on")
+	conflict.Set("action", "review")
+	w = request(app.ReviewGroupImport, strings.NewReader(conflict.Encode()), "application/x-www-form-urlencoded")
+	if !strings.Contains(w.Body.String(), "تأیید استفاده از حساب موجود") {
+		t.Fatal("clearing a conflicting password silently reused account")
+	}
+	conflict.Del("row.3.clear_password")
+	conflict.Set("action", "remove:2")
+	w = request(app.ReviewGroupImport, strings.NewReader(conflict.Encode()), "application/x-www-form-urlencoded")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "کنار گذاشته شده") {
+		t.Fatalf("explicitly remove row: %d", w.Code)
+	}
+	conflict.Set("action", "reuse:3")
+	w = request(app.ReviewGroupImport, strings.NewReader(conflict.Encode()), "application/x-www-form-urlencoded")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "تأیید و افزودن") {
+		t.Fatalf("reuse review: %d %s", w.Code, w.Body.String())
+	}
+	conflict.Del("action")
+	w = request(app.CommitGroupImport, strings.NewReader(conflict.Encode()), "application/x-www-form-urlencoded")
+	if w.Code != http.StatusSeeOther || countMembers() != 2 {
+		t.Fatalf("reuse commit: %d", w.Code)
+	}
+	var afterHash string
+	if err = d.SQL().QueryRow(`SELECT password_hash FROM participant_profiles WHERE tenant_id=$1 AND mobile='09120001234'`, tenant).Scan(&afterHash); err != nil || afterHash != existingHash {
+		t.Fatal("existing credentials changed on reuse")
 	}
 	var third int
 	if err = d.SQL().QueryRow(`SELECT count(*) FROM participant_profiles WHERE tenant_id=$1 AND mobile='09120007890'`, tenant).Scan(&third); err != nil || third != 0 {
@@ -211,5 +293,107 @@ func TestGroupImportRequiresReviewAndConfirmation(t *testing.T) {
 	app.Groups(w, r)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "نیازمند بررسی") || !strings.Contains(w.Body.String(), "future exam") || !strings.Contains(w.Body.String(), "test-person") || strings.Contains(w.Body.String(), "password123") {
 		t.Fatalf("legacy review page did not show safe details: %d", w.Code)
+	}
+	// Edit both invalid and valid rows without re-uploading. Explicitly skip
+	// the other row and prove only the corrected row is finally inserted.
+	editDraft, err := makeRosterDraft([][]string{{"name", "mobile", "username", "password"}, {"A", "bad-number", "duplicate", "hidden-original"}, {"Other Person", "09120009998", "duplicate", "other-secret"}}, tenant, u.ID, gid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !saveRosterDraft(editDraft) {
+		t.Fatal("could not create editable draft")
+	}
+	edit := url.Values{"group": {group}, "draft": {editDraft.Token}, "login_column": {"2"}, "action": {"review"}}
+	w = request(app.ReviewGroupImport, strings.NewReader(edit.Encode()), "application/x-www-form-urlencoded")
+	for _, want := range []string{"نام یا نام خانوادگی نامعتبر", "شماره موبایل نامعتبر", "نام کاربری با ردیف", `name="row.2.name"`, `name="row.3.login"`} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Fatalf("editable preview missing %q", want)
+		}
+	}
+	if strings.Contains(w.Body.String(), "hidden-original") || strings.Contains(w.Body.String(), "other-secret") || countMembers() != 2 {
+		t.Fatal("preview exposed passwords or modified data")
+	}
+	edit.Set("row.2.name", "Corrected Person")
+	edit.Set("row.2.mobile", "09120007890")
+	edit.Set("row.2.login", "corrected-user")
+	edit.Set("row.2.password", "new-secret-123")
+	edit.Set("row.3.login", "changed-valid-user")
+	edit.Set("action", "remove:3")
+	w = request(app.ReviewGroupImport, strings.NewReader(edit.Encode()), "application/x-www-form-urlencoded")
+	if !strings.Contains(w.Body.String(), "کنار گذاشته شده") || !strings.Contains(w.Body.String(), "تأیید و افزودن") || strings.Contains(w.Body.String(), "new-secret-123") || countMembers() != 2 {
+		t.Fatalf("corrected preview unexpected: %d", w.Code)
+	}
+	edit.Del("row.2.password")
+	edit.Set("action", "restore:3")
+	w = request(app.ReviewGroupImport, strings.NewReader(edit.Encode()), "application/x-www-form-urlencoded")
+	if strings.Contains(w.Body.String(), "کنار گذاشته شده") || !strings.Contains(w.Body.String(), "changed-valid-user") {
+		t.Fatal("restore lost the previously edited row")
+	}
+	edit.Set("action", "remove:3")
+	w = request(app.ReviewGroupImport, strings.NewReader(edit.Encode()), "application/x-www-form-urlencoded")
+	if !strings.Contains(w.Body.String(), "کنار گذاشته شده") {
+		t.Fatal("row was not removed again")
+	}
+	edit.Del("action")
+	edit.Del("row.2.password") // blank input keeps the edited draft password
+	w = request(app.CommitGroupImport, strings.NewReader(edit.Encode()), "application/x-www-form-urlencoded")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "new-secret-123") || countMembers() != 3 {
+		t.Fatalf("corrected commit: %d %s", w.Code, w.Body.String())
+	}
+	var editedHash string
+	if err = d.SQL().QueryRow(`SELECT password_hash FROM exam_roster WHERE exam_id=$1 AND mobile='09120007890'`, exam).Scan(&editedHash); err != nil || !auth.VerifyPassword(editedHash, "new-secret-123") {
+		t.Fatal("corrected credentials were not saved")
+	}
+	var skipped int
+	if err = d.SQL().QueryRow(`SELECT count(*) FROM participant_profiles WHERE tenant_id=$1 AND mobile='09120009998'`, tenant).Scan(&skipped); err != nil || skipped != 0 {
+		t.Fatal("explicitly skipped row was inserted")
+	}
+	// A normalized username collision with an attached exam is shown beside
+	// the editable field, before the transaction attempts any insert.
+	collision, err := makeRosterDraft([][]string{{"name", "mobile", "username"}, {"New Person", "09120004444", "testperson"}}, tenant, u.ID, gid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !saveRosterDraft(collision) {
+		t.Fatal("could not stage collision")
+	}
+	values2 := url.Values{"group": {group}, "draft": {collision.Token}, "login_column": {"2"}, "action": {"review"}}
+	w = request(app.ReviewGroupImport, strings.NewReader(values2.Encode()), "application/x-www-form-urlencoded")
+	if !strings.Contains(w.Body.String(), "در آزمون «future exam»") || strings.Contains(w.Body.String(), `formaction="/app/participants/groups/import/commit"`) || countMembers() != 3 {
+		t.Fatal("exam username collision not caught during preview")
+	}
+	values2.Set("row.2.login", "free-new-user")
+	w = request(app.ReviewGroupImport, strings.NewReader(values2.Encode()), "application/x-www-form-urlencoded")
+	if !strings.Contains(w.Body.String(), "تأیید و افزودن") || countMembers() != 3 {
+		t.Fatal("corrected exam conflict was not reviewable")
+	}
+	// Even a missing mobile column can be filled in the preview, without
+	// requiring a workbook edit or a second upload.
+	var upload bytes.Buffer
+	multipartForm := multipart.NewWriter(&upload)
+	_ = multipartForm.WriteField("group", group)
+	file, err := multipartForm.CreateFormFile("file", "missing-mobile.xlsx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = file.Write(workbookWithMissingMobile(t))
+	_ = multipartForm.Close()
+	w = request(app.PreviewGroupImport, &upload, multipartForm.FormDataContentType())
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "ستون «موبایل»") || !strings.Contains(w.Body.String(), "شماره موبایل نامعتبر") || strings.Contains(w.Body.String(), "incomplete-secret") {
+		t.Fatalf("missing-column preview: %d %s", w.Code, w.Body.String())
+	}
+	token2 := regexp.MustCompile(`name="draft" value="([a-f0-9]+)"`).FindStringSubmatch(w.Body.String())
+	if len(token2) != 2 {
+		t.Fatal("missing draft token")
+	}
+	v := url.Values{"group": {group}, "draft": {token2[1]}, "login_column": {"2"}, "row.2.mobile": {"09120003333"}, "action": {"review"}}
+	w = request(app.ReviewGroupImport, strings.NewReader(v.Encode()), "application/x-www-form-urlencoded")
+	if !strings.Contains(w.Body.String(), "تأیید و افزودن") || countMembers() != 3 {
+		t.Fatal("missing mobile could not be fixed in preview")
+	}
+	v.Del("action")
+	w = request(app.CommitGroupImport, strings.NewReader(v.Encode()), "application/x-www-form-urlencoded")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "incomplete-secret") || countMembers() != 4 {
+		t.Fatalf("missing-column corrected commit: %d", w.Code)
 	}
 }
