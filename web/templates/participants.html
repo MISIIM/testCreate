@@ -1,74 +1,86 @@
 {{define "content"}}
 {{$d := .Data}}
 <div class="participants-page">
-<section class="p-card" style="padding:1.5rem;margin-bottom:1.5rem">
-  <h1>شرکت‌کنندگان</h1>
-  <p class="p-hint">فهرست هر آزمون جداگانه است. می‌توانید فایل اکسل بارگذاری کنید یا شرکت‌کننده را تکی اضافه کنید.</p>
+  <header class="participants-page-head">
+    <div>
+      <h1>شرکت‌کنندگان</h1>
+      <p class="p-hint">فهرست، افزودن تکی و بارگذاری گروهی را برای آزمون انتخاب‌شده مدیریت کنید.</p>
+    </div>
+    {{if $d.SelectedExam}}<span class="participants-exam-chip">آزمون فعال: {{range $d.Exams}}{{if eq .ID $d.SelectedExam}}{{.Title}}{{end}}{{end}}</span>{{end}}
+  </header>
+
   {{if $d.Error}}<div class="p-alert err" role="alert">{{$d.Error}}</div>{{end}}
-  <form method="get" action="/app/participants" class="p-form" style="max-width:600px">
-    <label for="roster-exam">انتخاب آزمون برای مشاهدهٔ فهرست</label>
-    <div class="p-field-row">
-      <select class="p-select" id="roster-exam" name="exam" required>
+
+  <section class="p-card participants-context-card">
+    <form method="get" action="/app/participants" class="participants-exam-form">
+      <label for="roster-exam">انتخاب آزمون</label>
+      <select class="p-select" id="roster-exam" name="exam" required {{if not $d.Exams}}disabled{{end}}>
         {{range $d.Exams}}<option value="{{.ID}}" {{if eq .ID $d.SelectedExam}}selected{{end}}>{{.Title}} — {{fa .Count}} نفر</option>{{end}}
       </select>
-      <button class="p-btn" type="submit">نمایش</button>
-    </div>
-  </form>
-</section>
+      <button class="p-btn" type="submit" {{if not $d.Exams}}disabled{{end}}>نمایش فهرست</button>
+    </form>
+  </section>
 
-<section class="p-card participants-upload-card" style="padding:1.5rem;margin-bottom:1.5rem">
-  <div class="participants-upload-head">
-    <h2>افزودن گروهی با فایل اکسل</h2>
-    <a class="p-btn p-btn-download" href="/app/participants/template.xlsx" download="participants-template.xlsx">
-      <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M5 16v4h14v-4"/></svg>
-      <span>دانلود فایل نمونه اکسل</span>
-    </a>
-  </div>
-  <form method="post" action="/app/participants/upload" enctype="multipart/form-data" class="p-form participants-upload-form" style="max-width:720px">
-    <input type="hidden" name="_csrf" value="{{.CSRF}}">
-    <div class="p-field"><label for="upload-exam">آزمون</label>
-      <select class="p-select" id="upload-exam" name="exam" required>{{range $d.Exams}}<option value="{{.ID}}" {{if eq .ID $d.SelectedExam}}selected{{end}}>{{.Title}}</option>{{end}}</select>
+  <section class="p-card participants-actions-card" aria-labelledby="participants-actions-title">
+    <div class="participants-section-head">
+      <div>
+        <h2 id="participants-actions-title">افزودن شرکت‌کننده</h2>
+        <p class="p-hint">روش موردنظر را انتخاب کنید.</p>
+      </div>
     </div>
-    <div class="p-field"><label for="participants-file">فایل اکسل (.xlsx)</label><input class="p-input" id="participants-file" type="file" name="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required></div>
-    <button class="p-btn primary" type="submit" {{if not $d.Exams}}disabled{{end}}>بارگذاری و پیش‌نمایش</button>
-  </form>
-</section>
+    <div class="participants-tabs" role="tablist" aria-label="روش افزودن شرکت‌کننده">
+      <button type="button" class="participants-tab" id="participants-tab-excel" role="tab" aria-controls="participants-panel-excel" aria-selected="{{if eq $d.ActiveTab "excel"}}true{{else}}false{{end}}" tabindex="{{if eq $d.ActiveTab "excel"}}0{{else}}-1{{end}}" data-participants-tab="excel">بارگذاری فایل اکسل</button>
+      <button type="button" class="participants-tab" id="participants-tab-manual" role="tab" aria-controls="participants-panel-manual" aria-selected="{{if eq $d.ActiveTab "manual"}}true{{else}}false{{end}}" tabindex="{{if eq $d.ActiveTab "manual"}}0{{else}}-1{{end}}" data-participants-tab="manual">افزودن تکی</button>
+    </div>
 
-<section class="p-card" style="padding:1.5rem;margin-bottom:1.5rem">
-  <h2>افزودن تکی شرکت‌کننده</h2>
-  <p class="p-hint">نام کاربری باید برای همان آزمون یکتا باشد. اگر رمز را خالی بگذارید، رمز شش‌رقمی ساخته و فایل CSV اطلاعات ورود بلافاصله دانلود می‌شود.</p>
-  <form method="post" action="/app/participants/manual" class="p-form" style="max-width:720px">
-    <input type="hidden" name="_csrf" value="{{.CSRF}}">
-    <div class="p-field">
-      <label for="manual-exam">آزمون</label>
-      <select class="p-select" id="manual-exam" name="exam" required>
-        {{range $d.Exams}}<option value="{{.ID}}" {{if eq .ID $d.FormExam}}selected{{end}}>{{.Title}}</option>{{end}}
-      </select>
-    </div>
-    <div class="p-row">
-      <div class="p-field"><label for="manual-name">نام و نام خانوادگی</label><input class="p-input" id="manual-name" name="name" required maxlength="100" value="{{$d.Values.name}}"></div>
-      <div class="p-field"><label for="manual-mobile">موبایل</label><input class="p-input" id="manual-mobile" name="mobile" required dir="ltr" inputmode="tel" placeholder="09120000000" value="{{$d.Values.mobile}}"></div>
-    </div>
-    <div class="p-row">
-      <div class="p-field"><label for="manual-username">نام کاربری</label><input class="p-input" id="manual-username" name="username" required maxlength="64" value="{{$d.Values.username}}"></div>
-      <div class="p-field"><label for="manual-password">رمز عبور <span class="p-hint">اختیاری؛ رمز خالی تصادفی ساخته می‌شود</span></label><input class="p-input" id="manual-password" name="password" type="password" maxlength="128" autocomplete="new-password"></div>
-    </div>
-    <button class="p-btn primary" type="submit" {{if not $d.Exams}}disabled{{end}}>افزودن و دریافت اطلاعات ورود</button>
-  </form>
-</section>
+    <section class="participants-tab-panel" id="participants-panel-excel" role="tabpanel" aria-labelledby="participants-tab-excel" data-participants-panel="excel" {{if ne $d.ActiveTab "excel"}}hidden{{end}}>
+      <div class="participants-upload-head">
+        <h3>بارگذاری گروهی با فایل اکسل</h3>
+        <a class="p-btn p-btn-download" href="/app/participants/template.xlsx" download="participants-template.xlsx">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M5 16v4h14v-4"/></svg>
+          <span>دانلود فایل نمونه اکسل</span>
+        </a>
+      </div>
+      <form method="post" action="/app/participants/upload" enctype="multipart/form-data" class="p-form participants-upload-form" style="max-width:720px">
+        <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+        <input type="hidden" name="exam" value="{{$d.SelectedExam}}">
+        <div class="p-field"><label for="participants-file">فایل اکسل (.xlsx)</label><input class="p-input" id="participants-file" type="file" name="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required></div>
+        <button class="p-btn primary" type="submit" {{if not $d.SelectedExam}}disabled{{end}}>بارگذاری و پیش‌نمایش</button>
+      </form>
+    </section>
 
-<section class="p-card" style="padding:1.5rem">
-  <h2>فهرست آزمون انتخاب‌شده</h2>
-  {{if $d.SelectedExam}}
-  <div style="overflow:auto">
-    <table class="p-table">
-      <thead><tr><th>نام</th><th>موبایل</th><th>نام کاربری</th><th>ثبت‌شده در</th></tr></thead>
-      <tbody>
-        {{range $d.Entries}}<tr><td>{{.Name}}</td><td dir="ltr">{{.Mobile}}</td><td dir="ltr">{{.Username}}</td><td>{{.Created}}</td></tr>{{else}}<tr><td colspan="4">هنوز شرکت‌کننده‌ای برای این آزمون ثبت نشده است.</td></tr>{{end}}
-      </tbody>
-    </table>
-  </div>
-  {{else}}<p class="p-hint">ابتدا یک آزمون بسازید تا بتوانید فهرست آن را مدیریت کنید.</p>{{end}}
-</section>
+    <section class="participants-tab-panel" id="participants-panel-manual" role="tabpanel" aria-labelledby="participants-tab-manual" data-participants-panel="manual" {{if ne $d.ActiveTab "manual"}}hidden{{end}}>
+      <h3>افزودن تکی شرکت‌کننده</h3>
+      <p class="p-hint">نام کاربری باید برای این آزمون یکتا باشد. رمز خالی به‌صورت تصادفی ساخته و اطلاعات ورود به‌شکل CSV دانلود می‌شود.</p>
+      <form method="post" action="/app/participants/manual" class="p-form participants-manual-form" style="max-width:720px">
+        <input type="hidden" name="_csrf" value="{{$.CSRF}}">
+        <input type="hidden" name="exam" value="{{$d.SelectedExam}}">
+        <div class="p-row">
+          <div class="p-field"><label for="manual-name">نام و نام خانوادگی</label><input class="p-input" id="manual-name" name="name" required maxlength="100" value="{{$d.Values.name}}"></div>
+          <div class="p-field"><label for="manual-mobile">موبایل</label><input class="p-input" id="manual-mobile" name="mobile" required dir="ltr" inputmode="tel" placeholder="09120000000" value="{{$d.Values.mobile}}"></div>
+        </div>
+        <div class="p-row">
+          <div class="p-field"><label for="manual-username">نام کاربری</label><input class="p-input" id="manual-username" name="username" required maxlength="64" value="{{$d.Values.username}}"></div>
+          <div class="p-field"><label for="manual-password">رمز عبور <span class="p-hint">اختیاری</span></label><input class="p-input" id="manual-password" name="password" type="password" maxlength="128" autocomplete="new-password"></div>
+        </div>
+        <button class="p-btn primary" type="submit" {{if not $d.SelectedExam}}disabled{{end}}>افزودن و دریافت اطلاعات ورود</button>
+      </form>
+    </section>
+  </section>
+
+  <section class="p-card participants-list-card" aria-labelledby="participants-list-title">
+    <div class="participants-section-head">
+      <div><h2 id="participants-list-title">فهرست شرکت‌کنندگان</h2><p class="p-hint">{{if $d.SelectedExam}}آزمون انتخاب‌شده — {{range $d.Exams}}{{if eq .ID $d.SelectedExam}}{{.Title}}{{end}}{{end}}{{else}}ابتدا یک آزمون انتخاب کنید.{{end}}</p></div>
+    </div>
+    {{if $d.SelectedExam}}
+    <div class="participants-table-wrap">
+      <table class="p-table">
+        <thead><tr><th>نام</th><th>موبایل</th><th>نام کاربری</th><th>ثبت‌شده در</th></tr></thead>
+        <tbody>{{range $d.Entries}}<tr><td>{{.Name}}</td><td dir="ltr">{{.Mobile}}</td><td dir="ltr">{{.Username}}</td><td>{{.Created}}</td></tr>{{else}}<tr><td colspan="4">هنوز شرکت‌کننده‌ای برای این آزمون ثبت نشده است.</td></tr>{{end}}</tbody>
+      </table>
+    </div>
+    {{else}}<p class="p-hint">ابتدا یک آزمون بسازید تا بتوانید فهرست آن را مدیریت کنید.</p>{{end}}
+  </section>
 </div>
+<script src="{{asset "/static/js/participants.js"}}" defer></script>
 {{end}}
