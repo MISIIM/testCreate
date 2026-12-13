@@ -1,0 +1,55 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="participants-page">
+  <header class="participants-page-head">
+    <div><p class="participants-eyebrow">مدیریت آزمون</p><h1>گروه‌های شرکت‌کنندگان</h1><p class="p-hint">افراد را یک بار ثبت کنید و گروه را در چند آزمون به کار ببرید.</p></div>
+    {{if $d.Selected}}<button class="p-btn primary participants-add-button" type="button" data-participants-open hidden><span aria-hidden="true">＋</span> افزودن به گروه</button>{{end}}
+  </header>
+  {{if $d.Error}}<div class="p-alert err" role="alert">{{$d.Error}}</div>{{end}}
+  {{if $d.Message}}<div class="p-alert ok" role="status">{{$d.Message}}</div>{{end}}
+  <section class="p-card participants-context-card" aria-labelledby="group-select-title">
+    <div class="participants-context-copy"><p class="participants-eyebrow">گروه انتخاب‌شده</p><h2 id="group-select-title">مدیریت گروه‌ها</h2><p class="p-hint">گروه‌ها مستقل از آزمون هستند. تغییر اعضا پیش از شروع آزمون‌های متصل اعمال می‌شود.</p></div>
+    <form method="get" action="/app/participants" class="participants-exam-form" data-participants-exam-form>
+      <label for="group-select">انتخاب گروه</label>
+      <select class="p-select" id="group-select" name="group" data-participants-exam-select required {{if not $d.Groups}}disabled{{end}}>
+        {{if not $d.Groups}}<option value="">هنوز گروهی وجود ندارد</option>{{end}}
+        {{range $d.Groups}}<option value="{{.ID}}" {{if eq .ID $d.Selected}}selected{{end}}>{{.Name}} — {{fa .Count}} نفر{{if .Legacy}} (فهرست قبلی){{end}}</option>{{end}}
+      </select><button class="p-btn" type="submit" {{if not $d.Groups}}disabled{{end}}>نمایش گروه</button>
+    </form>
+    <div class="participants-context-summary">
+      <details class="group-create"><summary>＋ ساخت گروه جدید</summary>
+        <form method="post" action="/app/participants/groups" class="p-form group-create-form"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><div class="p-field"><label for="group-name">نام گروه</label><input class="p-input" id="group-name" name="name" maxlength="120" required placeholder="مثلاً کلاس دهم الف"></div><button class="p-btn primary" type="submit">ساخت گروه</button></form>
+      </details>
+      <a class="p-btn sm" href="/app/participants/exams">مشاهده فهرست آزمون‌ها</a>
+    </div>
+  </section>
+  {{if $d.Selected}}
+  <section class="p-card participants-list-card" aria-labelledby="group-members-title">
+    <div class="participants-section-head"><div><p class="participants-eyebrow">گروه انتخاب‌شده</p><h2 id="group-members-title">اعضای {{$d.SelectedName}}</h2><p class="p-hint">یک نفر می‌تواند عضو چند گروه باشد. حذف از گروه، حساب و نتایج آزمون‌های قبلی او را حذف نمی‌کند.</p></div></div>
+    {{if $d.People}}
+    <div class="participants-search" data-participants-search-wrap hidden><label for="participants-search">جست‌وجو در اعضا</label><input class="p-input" id="participants-search" type="search" data-participants-search placeholder="نام، موبایل یا نام کاربری"><p class="p-hint" role="status" aria-live="polite" data-participants-search-status></p></div>
+    <div class="participants-table-wrap"><table class="p-table participants-table"><thead><tr><th scope="col">نام</th><th scope="col">موبایل</th><th scope="col">نام کاربری</th><th scope="col">عملیات</th></tr></thead><tbody>
+    {{range $d.People}}<tr data-participant-row><td>{{.Name}}</td><td dir="ltr">{{.Mobile}}</td><td dir="ltr">{{.Identifier}}</td><td>
+      {{if .Review}}<span class="b b-amber">نیازمند بررسی اطلاعات ورود</span>{{end}}
+      <details class="group-person-edit"><summary>تعیین اطلاعات ورود مشترک</summary><form method="post" action="/app/participants/groups/person/credentials" class="p-form"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="group" value="{{$d.Selected}}"><input type="hidden" name="person" value="{{.ID}}"><p class="p-hint">رمز آزمون‌های قبلی حفظ می‌شود. رمز جدید را امن به فرد اطلاع دهید.</p><div class="p-field"><label for="group-user-{{.ID}}">نام کاربری مشترک</label><input class="p-input" id="group-user-{{.ID}}" name="username" value="{{.Identifier}}" minlength="3" maxlength="64" required></div><div class="p-field"><label for="group-pass-{{.ID}}">رمز مشترک جدید</label><input class="p-input" id="group-pass-{{.ID}}" type="password" name="password" minlength="8" maxlength="128" required autocomplete="new-password"></div><button class="p-btn sm" type="submit">ثبت اطلاعات ورود</button></form></details>
+      <form method="post" action="/app/participants/groups/person/remove" data-confirm="این فرد از گروه حذف شود؟ فهرست آزمون‌های آینده به‌روزرسانی می‌شود."><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="group" value="{{$d.Selected}}"><input type="hidden" name="person" value="{{.ID}}"><button type="submit" class="p-btn sm ghost">حذف از گروه</button></form>
+    </td></tr>{{end}}</tbody></table></div><p class="participants-no-results" data-participants-no-results hidden>فردی با این عبارت پیدا نشد.</p>
+    {{else}}<div class="participants-empty"><h3>این گروه هنوز عضوی ندارد</h3><p>یک نفر اضافه کنید یا فایل اکسل اعضا را بارگذاری کنید.</p><button class="p-btn primary" type="button" data-participants-open hidden>افزودن اولین نفر</button></div>{{end}}
+  </section>
+  <section class="p-card participants-list-card" aria-labelledby="group-exams-title">
+    <div class="participants-section-head"><div><p class="participants-eyebrow">استفاده مجدد</p><h2 id="group-exams-title">اتصال گروه به آزمون‌ها</h2><p class="p-hint">چند گروه می‌توانند به یک آزمون متصل شوند و افراد مشترک فقط یک بار شمرده می‌شوند.</p></div></div>
+    <p class="participants-warning">تغییرات گروه برای آزمون‌های آینده خودکار اعمال می‌شود. آزمون شروع‌شده تا انتخاب «همگام‌سازی دستی» بدون تغییر می‌ماند. اطلاعات ورود قبلی حفظ می‌شوند.</p>
+    {{if $d.Exams}}<div class="participants-table-wrap"><table class="p-table participants-table"><thead><tr><th scope="col">آزمون</th><th scope="col">وضعیت</th><th scope="col">اتصال</th><th scope="col">عملیات</th></tr></thead><tbody>
+      {{range $d.Exams}}<tr><td>{{.Title}}</td><td>{{if eq .Status "draft"}}پیش‌نویس{{else if eq .Status "published"}}منتشرشده{{else}}بسته‌شده{{end}}{{if .Started}} · شروع‌شده{{end}}</td><td>{{if .Attached}}متصل{{else}}متصل نیست{{end}}</td><td><form method="post" action="/app/participants/groups/exam"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="group" value="{{$d.Selected}}"><input type="hidden" name="exam" value="{{.ID}}"><input type="hidden" name="action" value="{{if .Attached}}detach{{else}}attach{{end}}"><button class="p-btn sm" type="submit">{{if .Attached}}قطع اتصال{{else}}اتصال گروه{{end}}</button></form>{{if .Started}}<form method="post" action="/app/participants/groups/exam" data-confirm="فهرست این آزمون شروع‌شده بر اساس گروه‌های متصل همگام شود؟"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="group" value="{{$d.Selected}}"><input type="hidden" name="exam" value="{{.ID}}"><input type="hidden" name="action" value="sync"><input type="hidden" name="force" value="on"><button class="p-btn sm" type="submit">همگام‌سازی دستی</button></form>{{end}}</td></tr>{{end}}
+    </tbody></table></div>{{else}}<p class="p-hint">هنوز آزمونی ساخته نشده است. ابتدا آزمون بسازید و سپس گروه را متصل کنید.</p>{{end}}
+  </section>
+  <section class="p-card participants-actions-card" aria-labelledby="participants-actions-title" data-participants-actions data-auto-open="false">
+    <div class="participants-section-head participants-dialog-head"><div><p class="participants-eyebrow">{{$d.SelectedName}}</p><h2 id="participants-actions-title">افزودن به گروه</h2><p class="p-hint">افراد جدید یا قبلاً ثبت‌شده را به این گروه اضافه کنید.</p></div><button class="participants-dialog-close" type="button" data-participants-close aria-label="بستن" hidden>×</button></div>
+    <div class="participants-tabs" role="tablist" aria-label="روش افزودن" data-participants-tabs hidden><button type="button" class="participants-tab" id="participants-tab-excel" role="tab" aria-controls="participants-panel-excel" aria-selected="true" data-participants-tab="excel">بارگذاری اکسل</button><button type="button" class="participants-tab" id="participants-tab-manual" role="tab" aria-controls="participants-panel-manual" aria-selected="false" tabindex="-1" data-participants-tab="manual">افزودن تکی</button></div>
+    <section class="participants-tab-panel" id="participants-panel-excel" data-participants-panel="excel"><div class="participants-upload-head"><div><h3>افزودن گروهی</h3><p class="p-hint">فایل پیش از ثبت بررسی می‌شود؛ فهرست قبلی حذف نمی‌شود.</p></div><a class="p-btn" href="/app/participants/template.xlsx">دانلود فایل نمونه</a></div><form method="post" action="/app/participants/groups/import" enctype="multipart/form-data" class="p-form"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="group" value="{{$d.Selected}}"><div class="p-field"><label for="group-file">فایل اکسل (.xlsx)</label><input class="p-input" id="group-file" type="file" name="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required></div><button class="p-btn primary" type="submit">بارگذاری و پیش‌نمایش</button></form></section>
+    <section class="participants-tab-panel" id="participants-panel-manual" data-participants-panel="manual"><h3>افزودن تکی</h3><p class="p-hint">اگر موبایل قبلاً ثبت شده باشد، اطلاعات ورود قبلی حفظ می‌شود. برای فرد جدید، رمز خالی تصادفی ساخته و یک‌بار در CSV تحویل می‌شود.</p><form method="post" action="/app/participants/groups/person" class="p-form participants-manual-form"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="group" value="{{$d.Selected}}"><div class="p-row"><div class="p-field"><label for="group-person-name">نام و نام خانوادگی</label><input class="p-input" id="group-person-name" name="name" maxlength="100" required></div><div class="p-field"><label for="group-person-mobile">موبایل</label><input class="p-input" id="group-person-mobile" name="mobile" dir="ltr" inputmode="tel" required></div></div><div class="p-row"><div class="p-field"><label for="group-person-user">نام کاربری</label><input class="p-input" id="group-person-user" name="username" minlength="3" maxlength="64" required></div><div class="p-field"><label for="group-person-pass">رمز عبور اختیاری</label><input class="p-input" id="group-person-pass" type="password" name="password" maxlength="128" autocomplete="new-password"></div></div><button class="p-btn primary" type="submit">افزودن به گروه</button></form></section>
+  </section>
+  {{else}}<section class="p-card participants-empty"><h3>ابتدا یک گروه بسازید</h3><p>برای شروع نام گروه را در بخش بالا وارد کنید.</p></section>{{end}}
+</div>
+<script src="{{asset "/static/js/participants.js"}}" defer></script>
+{{end}}

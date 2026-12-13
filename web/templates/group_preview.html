@@ -1,0 +1,15 @@
+{{define "content"}}
+{{$d := .Data}}
+<section class="p-card group-preview">
+  <a class="p-btn ghost sm" href="/app/participants?group={{$d.GroupID}}">بازگشت به گروه</a>
+  <h1>پیش‌نمایش اعضای {{$d.GroupName}}</h1>
+  <p class="p-hint">فهرست قبلی حذف نمی‌شود. افراد موجود با موبایل شناسایی می‌شوند و اطلاعات ورودشان بازنویسی نخواهد شد.</p>
+  {{if $d.Error}}<div class="p-alert err" role="alert">{{$d.Error}}</div>{{end}}
+  <form method="post" action="/app/participants/groups/import/review" class="p-form"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="group" value="{{$d.GroupID}}"><input type="hidden" name="draft" value="{{$d.Token}}"><label for="group-login-column">ستون نام کاربری</label><select class="p-select" id="group-login-column" name="login_column" required>{{range $d.Headers}}<option value="{{.Index}}" {{if eq .Index $d.SelectedCol}}selected{{end}}>{{.Label}}</option>{{end}}</select><button class="p-btn" type="submit">بررسی ستون و پیش‌نمایش</button></form>
+  {{if $d.Reviewed}}
+  <div class="p-alert {{if eq $d.Errors 0}}ok{{else}}err{{end}}" role="status">{{if eq $d.Errors 0}}همه {{fa (len $d.Rows)}} ردیف معتبر هستند. برای ثبت تأیید کنید.{{else}}{{fa $d.Errors}} ردیف مشکل دارد؛ فایل را اصلاح کنید.{{end}}</div>
+  <div class="participants-table-wrap"><table class="p-table participants-table"><thead><tr><th>ردیف</th><th>نام</th><th>موبایل</th><th>نام کاربری</th><th>نتیجه</th></tr></thead><tbody>{{range $d.Rows}}<tr><td>{{fa .Number}}</td><td>{{.Name}}</td><td dir="ltr">{{.Mobile}}</td><td dir="ltr">{{.Login}}</td><td>{{if .Problem}}{{.Problem}}{{else}}معتبر{{end}}</td></tr>{{end}}</tbody></table></div>
+  {{if eq $d.Errors 0}}<form method="post" action="/app/participants/groups/import/commit" class="p-actions"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="group" value="{{$d.GroupID}}"><input type="hidden" name="draft" value="{{$d.Token}}"><input type="hidden" name="login_column" value="{{$d.SelectedCol}}"><button class="p-btn primary" type="submit">تأیید و افزودن به گروه</button></form>{{end}}
+  {{end}}
+</section>
+{{end}}
