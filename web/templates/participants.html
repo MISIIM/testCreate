@@ -20,9 +20,9 @@
       <h2 id="participants-context-title">فهرست کدام آزمون؟</h2>
       <p class="p-hint">با تغییر آزمون، فهرست و عملیات مربوط به همان آزمون نمایش داده می‌شود.</p>
     </div>
-    <form method="get" action="/app/participants" class="participants-exam-form">
+    <form method="get" action="/app/participants" class="participants-exam-form" data-participants-exam-form>
       <label for="roster-exam">انتخاب آزمون</label>
-      <select class="p-select" id="roster-exam" name="exam" required {{if not $d.Exams}}disabled{{end}}>
+      <select class="p-select" id="roster-exam" name="exam" data-participants-exam-select required {{if not $d.Exams}}disabled{{end}}>
         {{if not $d.Exams}}<option value="">آزمونی وجود ندارد</option>{{end}}
         {{range $d.Exams}}<option value="{{.ID}}" {{if eq .ID $d.SelectedExam}}selected{{end}}>{{.Title}} — {{fa .Count}} نفر</option>{{end}}
       </select>

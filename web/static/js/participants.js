@@ -1,6 +1,19 @@
 (() => {
   'use strict';
 
+  // Keep the submit button as a fallback when JavaScript is unavailable.
+  const examForm = document.querySelector('[data-participants-exam-form]');
+  const examSelect = document.querySelector('[data-participants-exam-select]');
+  if (examForm && examSelect && !examSelect.disabled) {
+    const submitButton = examForm.querySelector('button[type="submit"]');
+    examSelect.addEventListener('change', () => {
+      if (typeof examForm.requestSubmit === 'function') examForm.requestSubmit();
+      else examForm.submit();
+    });
+    if (submitButton) submitButton.hidden = true;
+    examForm.classList.add('is-auto-submit');
+  }
+
   const actions = document.querySelector('[data-participants-actions]');
   const tabs = Array.from(document.querySelectorAll('[data-participants-tab]'));
   const panels = Array.from(document.querySelectorAll('[data-participants-panel]'));

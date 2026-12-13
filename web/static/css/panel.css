@@ -1490,6 +1490,7 @@ html[data-theme="dark"] .dash-stat { box-shadow:none;border-color:var(--border);
 .participants-context-copy h2, .participants-section-head h2, .participants-tab-panel h3, .participants-upload-head h3 { margin: 4px 0 0; font-size: 18px; }
 .participants-context-copy .p-hint { max-width: 35em; margin: 7px 0 0; line-height: 1.8; }
 .participants-exam-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px 10px; }
+.participants-exam-form.is-auto-submit { grid-template-columns: minmax(0, 1fr); }
 .participants-exam-form label { grid-column: 1 / -1; color: var(--text-2); font-size: 13px; font-weight: 650; }
 .participants-exam-form .p-select { min-width: 0; width: 100%; }
 .participants-context-summary { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 16px 42px; border-top: 1px solid var(--border); padding-top: 17px; }
