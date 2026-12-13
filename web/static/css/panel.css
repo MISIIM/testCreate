@@ -1487,3 +1487,23 @@ html[data-theme="dark"] .dash-stat { box-shadow:none;border-color:var(--border);
   .participants-page .p-field-row { align-items: stretch; flex-direction: column; }
   .participants-page .p-field-row .p-btn { align-self: flex-start; }
 }
+
+/* Keep the roster upload card's title, template link, and form in one visual flow. */
+.participants-upload-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+.participants-upload-head h2 { margin: 0; }
+.participants-page .participants-upload-form {
+  margin-inline-start: 0;
+  margin-inline-end: auto;
+}
+.participants-upload-form > .p-btn { justify-self: start; }
+@media (max-width: 620px) {
+  .participants-upload-head { align-items: flex-start; flex-direction: column; gap: 10px; }
+  .participants-upload-head .p-btn-download { align-self: flex-start; }
+  .participants-page .participants-upload-form { max-width: none !important; }
+}
