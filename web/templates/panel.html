@@ -124,12 +124,12 @@
     <div class="p-scrim" data-nav-close aria-hidden="true"></div>
 
     <main class="p-main" id="main" tabindex="-1">
-      <header class="p-top">
+      {{if not (hasPrefix .Path "/app/participants")}}<header class="p-top">
         <div>
           <h1 class="p-title">{{.Title}}</h1>
           {{if .Desc}}<p class="p-sub">{{.Desc}}</p>{{end}}
         </div>
-      </header>
+      </header>{{end}}
       {{template "content" .}}
     </main>
   </div>
