@@ -59,8 +59,10 @@ test('disabled exam selector is not enhanced', () => {
   assert.equal(ui.submitted(), 0);
 });
 
-test('template keeps a GET form and visible submit button without JavaScript', () => {
-  assert.match(template, /<form method="get" action="\/app\/participants\/exams"[^>]*data-participants-exam-form>/);
-  assert.match(template, /<select[^>]*data-participants-exam-select/);
-  assert.match(template, /<button class="p-btn" type="submit"[^>]*>نمایش فهرست<\/button>/);
+test('exam search, selection and page links remain available without JavaScript', () => {
+  assert.match(template, /<details class="exam-picker"/);
+  assert.match(template, /class="group-list-filters exam-picker-filters"/);
+  assert.match(template, /name="exam_q"/);
+  assert.match(template, /href="\{\{\.URL\}\}">انتخاب آزمون/);
+  assert.match(template, /صفحه‌های آزمون‌ها/);
 });

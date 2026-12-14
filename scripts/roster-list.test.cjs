@@ -66,3 +66,13 @@ domTest('without fetch the normal submit and pagination remain available', () =>
   const dom=new JSDOM(`<form data-roster-filters action="/app/participants/exams"><input name="exam" value="7"><input name="q"><select name="sort"><option value="name">name</option></select><button data-roster-apply>apply</button><a data-roster-clear>clear</a></form><p data-roster-status></p><a data-roster-reload></a>${page()}`,{url:'https://example.test',runScripts:'outside-only'});
   dom.window.eval(script);assert.equal(dom.window.document.querySelector('[data-roster-apply]').hidden,false);assert.equal(dom.window.document.querySelector('.roster-pagination a').getAttribute('href').includes('page=2'),true);dom.window.close();
 });
+
+domTest('roster changes preserve the separate exam and group filters in forms and links', async () => {
+  const {w,d,requests,close}=setup();const filters=d.querySelector('[data-roster-filters]');
+  for (const [name,value] of Object.entries({group_q:'Class',group_page:'2',exam_q:'Final',exam_page:'3'})) {const el=d.createElement('input');el.name=name;el.value=value;filters.appendChild(el)}
+  const link=d.createElement('a');link.dataset.preserveRoster='';link.href='/app/participants/exams?exam=7&group_page=3&group_q=Class&exam_q=Final&exam_page=3';d.body.appendChild(link);
+  const search=d.querySelector('[name="q"]');search.value='Ali';search.dispatchEvent(new w.Event('input',{bubbles:true}));await wait(380);
+  const requestURL=new URL(requests[0].url);assert.equal(requestURL.searchParams.get('group_page'),'2');assert.equal(requestURL.searchParams.get('exam_q'),'Final');
+  let incoming=page('MATCH','Ali').replace('sort=name','sort=name&group_q=Class&group_page=2&exam_q=Final&exam_page=3');requests[0].resolve(response(incoming));await tick();
+  const linkURL=new URL(link.href);assert.equal(linkURL.searchParams.get('q'),'Ali');assert.equal(linkURL.searchParams.get('group_page'),'3');assert.equal(linkURL.searchParams.get('exam_page'),'3');close();
+});

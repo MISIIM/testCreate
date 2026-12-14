@@ -101,7 +101,7 @@ func TestExamGroupConnectionsAndStartedRosterDifferences(t *testing.T) {
 		t.Fatalf("shared member duplicated: %d", rosterCount())
 	}
 	html = get()
-	for _, text := range []string{"اعضای یکتای گروه‌ها</span><strong>۲ نفر", "فهرست ثبت‌شده آزمون</span><strong>۳ نفر", `name="confirm_detach" required`, `data-exam-group-search-wrap hidden`, `قطع آخرین گروه آزمون را عمومی نمی‌کند`} {
+	for _, text := range []string{"اعضای یکتای گروه‌ها</span><strong>۲ نفر", "فهرست ثبت‌شده آزمون</span><strong>۳ نفر", `name="confirm_detach" required`, `name="group_q"`, `قطع آخرین گروه آزمون را عمومی نمی‌کند`} {
 		if !strings.Contains(html, text) {
 			t.Errorf("missing %q", text)
 		}
