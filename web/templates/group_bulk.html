@@ -1,0 +1,23 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="participants-page group-bulk-page">
+ <a class="group-preview-back" href="{{$d.ReturnURL}}">← بازگشت به اعضای گروه</a>
+ <section class="p-card">
+  <p class="participants-eyebrow">{{$d.GroupName}}</p>
+  {{if eq $d.Operation "edit"}}<h1>ویرایش اعضای انتخاب‌شده</h1><p class="participants-warning">حساب هر فرد ممکن است در گروه‌های دیگری نیز استفاده شود. تغییر نام و موبایل در همه گروه‌های او و آزمون‌های آینده قابل همگام‌سازی اعمال می‌شود؛ آزمون‌های شروع‌شده و اطلاعات ورود قبلی حفظ می‌شوند.</p>
+  {{else}}<h1>حذف اعضای انتخاب‌شده از گروه</h1><p class="participants-warning">فقط عضویت افراد در این گروه حذف می‌شود؛ حساب و نتایج قبلی باقی می‌مانند. فهرست آزمون‌های آینده به‌روزرسانی می‌شود.</p>{{end}}
+  {{if $d.Error}}<div class="p-alert err" role="alert">{{$d.Error}} هیچ تغییری ذخیره نشد.</div>{{end}}
+  <p>تعداد انتخاب‌شده: {{fa (len $d.People)}} نفر</p>
+  <form method="post" action="/app/participants/groups/people/bulk" class="p-form group-bulk-form">
+   <input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="group" value="{{$d.Group}}"><input type="hidden" name="return_q" value="{{$d.ReturnQ}}"><input type="hidden" name="return_sort" value="{{$d.ReturnSort}}"><input type="hidden" name="return_page" value="{{$d.ReturnPage}}"><input type="hidden" name="operation" value="{{$d.Operation}}"><input type="hidden" name="stage" value="commit">
+   {{range $d.People}}
+   <div class="group-bulk-person"><input type="hidden" name="person" value="{{.ID}}"><input type="hidden" name="old_name_{{.ID}}" value="{{.Name}}"><input type="hidden" name="old_mobile_{{.ID}}" value="{{.Mobile}}"><input type="hidden" name="groups_version_{{.ID}}" value="{{.GroupsVersion}}">
+    <strong>{{.Name}}</strong><span dir="ltr">{{.Mobile}}</span><span>نام کاربری: <bdi>{{.Identifier}}</bdi></span>
+    {{if eq $d.Operation "edit"}}<p class="p-hint">گروه‌های این حساب: {{range .GroupNames}}<span class="group-name-chip">{{.}}</span> {{end}}</p><div class="group-bulk-fields"><div class="p-field"><label for="bulk-name-{{.ID}}">نام</label><input class="p-input" id="bulk-name-{{.ID}}" name="name_{{.ID}}" value="{{.InputName}}" minlength="2" maxlength="100" required></div><div class="p-field"><label for="bulk-mobile-{{.ID}}">موبایل</label><input class="p-input" id="bulk-mobile-{{.ID}}" name="mobile_{{.ID}}" value="{{.InputMobile}}" dir="ltr" required></div></div>{{end}}
+   </div>{{end}}
+   <label><input type="checkbox" name="confirm" required> افراد و پیامدهای بالا را بررسی و تأیید می‌کنم.</label>
+   <div class="group-bulk-actions"><button class="p-btn primary" type="submit">{{if eq $d.Operation "edit"}}ذخیره همه تغییرات{{else}}حذف از گروه{{end}}</button><a class="p-btn" href="{{$d.ReturnURL}}">انصراف</a></div>
+  </form>
+ </section>
+</div>
+{{end}}

@@ -536,6 +536,7 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	mux.Handle("POST /app/participants/groups", user(http.HandlerFunc(pnl.CreateGroup)))
 	mux.Handle("POST /app/participants/groups/rename", user(http.HandlerFunc(pnl.RenameGroup)))
 	mux.Handle("POST /app/participants/groups/delete", user(http.HandlerFunc(pnl.DeleteGroup)))
+	mux.Handle("POST /app/participants/groups/people/bulk", user(http.HandlerFunc(pnl.BulkGroupPeople)))
 	mux.Handle("POST /app/participants/groups/person/edit", user(http.HandlerFunc(pnl.EditGroupPerson)))
 	mux.Handle("POST /app/participants/groups/person", user(http.HandlerFunc(pnl.AddGroupPerson)))
 	mux.Handle("POST /app/participants/groups/person/remove", user(http.HandlerFunc(pnl.RemoveGroupPerson)))
