@@ -762,7 +762,9 @@ func (a *App) GroupExam(w http.ResponseWriter, r *http.Request) {
 		return syncGroupExam(ctx, tx, u.TenantID, eid, force)
 	})
 	if r.FormValue("return_to") == "exam" {
-		v := url.Values{"exam": {strconv.FormatInt(eid, 10)}}
+		values := url.Values{"q": {r.FormValue("roster_q")}, "sort": {r.FormValue("roster_sort")}, "page": {r.FormValue("roster_page")}}
+		location := rosterListURL(eid, parseRosterFilter(values))
+		v := url.Values{}
 		if err != nil {
 			v.Set("err", groupPublicError(err))
 		} else {
@@ -777,7 +779,7 @@ func (a *App) GroupExam(w http.ResponseWriter, r *http.Request) {
 			}
 			v.Set("ok", message)
 		}
-		http.Redirect(w, r, "/app/participants/exams?"+v.Encode(), http.StatusSeeOther)
+		http.Redirect(w, r, location+"&"+v.Encode(), http.StatusSeeOther)
 		return
 	}
 	a.groupRedirect(w, r, gid, err)
