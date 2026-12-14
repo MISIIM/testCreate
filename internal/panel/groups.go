@@ -717,14 +717,23 @@ func (a *App) GroupExam(w http.ResponseWriter, r *http.Request) {
 	gid, err := groupID(r)
 	eid, _ := strconv.ParseInt(r.FormValue("exam"), 10, 64)
 	action := r.FormValue("action")
-	force := r.FormValue("force") == "on"
+	// Only the explicit sync action can override the started-exam freeze.
+	force := action == "sync" && r.FormValue("force") == "on"
 	if (err != nil && action != "sync") || eid <= 0 || (action != "attach" && action != "detach" && action != "sync") {
 		a.groupRedirect(w, r, gid, groupError("درخواست نامعتبر است"))
 		return
 	}
+	var groupName string
+	var examStarted bool
 	err = a.groupTx(r.Context(), u, func(ctx context.Context, tx *sql.Tx) error {
+		if action == "detach" && r.FormValue("confirm_detach") != "on" {
+			return groupError("برای قطع اتصال، تأیید پیامدها لازم است")
+		}
 		if action != "sync" {
 			if err := validGroup(ctx, tx, u.TenantID, gid); err != nil {
+				return err
+			}
+			if err := tx.QueryRowContext(ctx, `SELECT name FROM participant_groups WHERE tenant_id=$1 AND id=$2`, u.TenantID, gid).Scan(&groupName); err != nil {
 				return err
 			}
 		}
@@ -732,6 +741,7 @@ func (a *App) GroupExam(w http.ResponseWriter, r *http.Request) {
 		if err := tx.QueryRowContext(ctx, `SELECT starts_at<=clock_timestamp() FROM exams WHERE id=$1 AND tenant_id=$2 AND deleted_at IS NULL FOR UPDATE`, eid, u.TenantID).Scan(&started); err != nil {
 			return err
 		}
+		examStarted = started
 		switch action {
 		case "attach":
 			if _, err := tx.ExecContext(ctx, `INSERT INTO exam_participant_groups(tenant_id,exam_id,group_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, u.TenantID, eid, gid); err != nil {
@@ -756,7 +766,16 @@ func (a *App) GroupExam(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			v.Set("err", groupPublicError(err))
 		} else {
-			v.Set("ok", "تغییرات ذخیره شد.")
+			message := "فهرست آزمون همگام شد."
+			if action == "attach" {
+				message = "گروه «" + groupName + "» به آزمون متصل شد."
+			} else if action == "detach" {
+				message = "اتصال گروه «" + groupName + "» قطع شد."
+			}
+			if examStarted && action != "sync" {
+				message += " فهرست آزمون شروع‌شده خودکار تغییر نکرده است."
+			}
+			v.Set("ok", message)
 		}
 		http.Redirect(w, r, "/app/participants/exams?"+v.Encode(), http.StatusSeeOther)
 		return

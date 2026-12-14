@@ -33,16 +33,19 @@ type participantEntry struct {
 	Created  string
 }
 type participantsPageData struct {
-	Exams        []participantExamOption
-	SelectedExam int64
-	FormExam     int64
-	ActiveTab    string
-	Entries      []participantEntry
-	Error        string
-	Message      string
-	Groups       []examGroupOption
-	ExamStarted  bool
-	Values       map[string]string
+	Exams            []participantExamOption
+	SelectedExam     int64
+	FormExam         int64
+	ActiveTab        string
+	Entries          []participantEntry
+	Error            string
+	Message          string
+	Groups           []examGroupOption
+	ExamStarted      bool
+	RosterDiffers    bool
+	ConnectedCount   int
+	GroupMemberCount int
+	Values           map[string]string
 }
 
 func (a *App) participantPageAccess(w http.ResponseWriter, r *http.Request) *auth.User {
@@ -104,7 +107,7 @@ func (a *App) Participants(w http.ResponseWriter, r *http.Request) {
 			d.SelectedExam = 0
 			return nil
 		}
-		groupRows, err := tx.QueryContext(ctx, `SELECT g.id,g.name,(SELECT count(*) FROM participant_group_members m WHERE m.tenant_id=g.tenant_id AND m.group_id=g.id),EXISTS(SELECT 1 FROM exam_participant_groups eg WHERE eg.tenant_id=g.tenant_id AND eg.group_id=g.id AND eg.exam_id=$2) FROM participant_groups g WHERE g.tenant_id=$1 ORDER BY g.name,g.id`, u.TenantID, d.SelectedExam)
+		groupRows, err := tx.QueryContext(ctx, `SELECT g.id,g.name,(SELECT count(*) FROM participant_group_members m WHERE m.tenant_id=g.tenant_id AND m.group_id=g.id),EXISTS(SELECT 1 FROM exam_participant_groups eg WHERE eg.tenant_id=g.tenant_id AND eg.group_id=g.id AND eg.exam_id=$2) FROM participant_groups g WHERE g.tenant_id=$1 ORDER BY 4 DESC,g.name,g.id`, u.TenantID, d.SelectedExam)
 		if err != nil {
 			return err
 		}
@@ -115,12 +118,44 @@ func (a *App) Participants(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			d.Groups = append(d.Groups, g)
+			if g.Attached {
+				d.ConnectedCount++
+			}
 		}
 		if err = groupRows.Err(); err != nil {
 			groupRows.Close()
 			return err
 		}
 		groupRows.Close()
+		// Count distinct profiles, not the sum of group sizes: people can belong
+		// to several groups. The roster may also contain independent entries.
+		if err := tx.QueryRowContext(ctx, `SELECT count(DISTINCT gm.participant_id)
+			FROM exam_participant_groups eg JOIN participant_group_members gm
+			ON gm.tenant_id=eg.tenant_id AND gm.group_id=eg.group_id
+			WHERE eg.tenant_id=$1 AND eg.exam_id=$2`, u.TenantID, d.SelectedExam).Scan(&d.GroupMemberCount); err != nil {
+			return err
+		}
+		if d.ExamStarted {
+			// Compare the current roster with the actual desired union, not just
+			// a transient flash message. Legacy credentials remain untouched by sync.
+			const differenceQuery = `WITH desired AS (
+			 SELECT DISTINCT p.id,p.full_name,p.mobile,p.identifier,p.password_hash
+			 FROM exam_participant_groups eg JOIN participant_group_members gm
+			 ON gm.tenant_id=eg.tenant_id AND gm.group_id=eg.group_id
+			 JOIN participant_profiles p ON p.tenant_id=gm.tenant_id AND p.id=gm.participant_id
+			 WHERE eg.tenant_id=$1 AND eg.exam_id=$2
+			), roster AS (
+			 SELECT group_participant_id,full_name,mobile,identifier,password_hash,legacy_credential
+			 FROM exam_roster WHERE tenant_id=$1 AND exam_id=$2 AND group_participant_id IS NOT NULL
+			)
+			SELECT EXISTS(SELECT 1 FROM desired d FULL OUTER JOIN roster r ON r.group_participant_id=d.id
+			 WHERE d.id IS NULL OR r.group_participant_id IS NULL OR
+			 (NOT r.legacy_credential AND (r.full_name IS DISTINCT FROM d.full_name OR r.mobile IS DISTINCT FROM d.mobile OR
+			 r.identifier IS DISTINCT FROM d.identifier OR r.password_hash IS DISTINCT FROM d.password_hash)))`
+			if err := tx.QueryRowContext(ctx, differenceQuery, u.TenantID, d.SelectedExam).Scan(&d.RosterDiffers); err != nil {
+				return err
+			}
+		}
 		entries, err := tx.QueryContext(ctx, `SELECT full_name,mobile,identifier,created_at FROM exam_roster WHERE exam_id=$1 AND tenant_id=$2 ORDER BY full_name,identifier LIMIT 500`, d.SelectedExam, u.TenantID)
 		if err != nil {
 			return err

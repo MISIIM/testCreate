@@ -1675,3 +1675,14 @@ html[data-theme="dark"] .dash-stat { box-shadow:none;border-color:var(--border);
 .group-remove-dialog p { line-height:1.8; }
 .group-remove-names { max-height:220px; overflow:auto; padding-inline-start:24px; }
 .group-remove-dialog [hidden] { display:none !important; }
+
+/* Exam-group connections: inline actions stay usable without JavaScript. */
+.exam-group-search { max-width: 420px; }
+.exam-group-status.is-attached { color: var(--brand-600); font-weight: 700; }
+.group-exam-item[hidden] { display: none; }
+.exam-group-item strong { overflow-wrap: anywhere; }
+.exam-group-detach { max-width: 100%; }
+.exam-group-detach-form, .exam-sync-form { margin-top: 10px; max-width: 620px; }
+.exam-confirm { display: flex; align-items: flex-start; gap: 8px; line-height: 1.8; }
+.exam-confirm input { flex: none; margin-top: 2px; }
+.exam-sync summary, .exam-group-detach summary { cursor: pointer; }
