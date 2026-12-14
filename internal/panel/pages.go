@@ -1172,14 +1172,16 @@ type resultRow struct {
 }
 
 type resultsData struct {
-	Exam      ExamRow
-	Rows      []resultRow
-	Count     int
-	Average   string
-	Max       string
-	Min       string
-	Pending   int
-	CanExport bool
+	Exam                 ExamRow
+	Search, Sort, Status string
+	List                 listPageInfo
+	Rows                 []resultRow
+	Count                int
+	Average              string
+	Max                  string
+	Min                  string
+	Pending              int
+	CanExport            bool
 }
 
 // Results نتایج آزمون.
@@ -1195,7 +1197,8 @@ func (a *App) Results(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	lim, _ := a.LimitsOf(ctx, u.TenantID)
-	d := resultsData{CanExport: lim.CanExport}
+	filter := parseResultsFilter(r.URL.Query())
+	d := resultsData{CanExport: lim.CanExport, Search: filter.Search, Sort: filter.Sort, Status: filter.Status}
 	err := a.DB.InScope(ctx, db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
 		if e := tx.QueryRowContext(ctx,
 			`SELECT id, title, unique_code, status FROM exams
@@ -1203,16 +1206,59 @@ func (a *App) Results(w http.ResponseWriter, r *http.Request) {
 			Scan(&d.Exam.ID, &d.Exam.Title, &d.Exam.Code, &d.Exam.Status); e != nil {
 			return e
 		}
-		rows, e := tx.QueryContext(ctx, `
-			SELECT participant_name, COALESCE(score,0), status, started_at,
-			       COALESCE(submitted_at, started_at), tab_switch_count
-			  FROM attempts WHERE exam_id = $1 AND deleted_at IS NULL
-			 ORDER BY created_at`, id)
+		// Global statistics deliberately ignore list filters and pagination.
+		var avg, maxScore, minScore sql.NullFloat64
+		e := tx.QueryRowContext(ctx, `SELECT count(*),
+			count(*) FILTER (WHERE status='pending_manual'),
+			avg(COALESCE(score,0)) FILTER (WHERE status IN ('graded','auto_graded')),
+			max(COALESCE(score,0)) FILTER (WHERE status IN ('graded','auto_graded')),
+			min(COALESCE(score,0)) FILTER (WHERE status IN ('graded','auto_graded'))
+			FROM attempts WHERE tenant_id=$1 AND exam_id=$2 AND deleted_at IS NULL`, u.TenantID, id).
+			Scan(&d.Count, &d.Pending, &avg, &maxScore, &minScore)
+		if e != nil {
+			return e
+		}
+		if avg.Valid {
+			d.Average = strconv.FormatFloat(avg.Float64, 'f', 2, 64)
+		}
+		if maxScore.Valid {
+			d.Max = strconv.FormatFloat(maxScore.Float64, 'f', 2, 64)
+		}
+		if minScore.Valid {
+			d.Min = strconv.FormatFloat(minScore.Float64, 'f', 2, 64)
+		}
+
+		where := ` FROM attempts a WHERE a.tenant_id=$1 AND a.exam_id=$2 AND a.deleted_at IS NULL
+			AND ($3='' OR lower(translate(a.participant_name,'۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩يك','01234567890123456789یک')) LIKE '%' || $3 || '%' ESCAPE '\')
+			AND ($4='' OR a.status=$4 OR ($4='graded' AND a.status='auto_graded'))`
+		search := escapeListSearch(filter.Search)
+		var total int
+		if e = tx.QueryRowContext(ctx, `SELECT count(*)`+where, u.TenantID, id, search, filter.Status).Scan(&total); e != nil {
+			return e
+		}
+		d.List = makeListPage(total, filter.Page, func(page int) string {
+			f := filter
+			f.Page = page
+			return resultsListURL(id, f)
+		})
+		clear := filter
+		clear.Search = ""
+		clear.Page = 1
+		d.List.Clear = resultsListURL(id, clear)
+		order := `a.created_at ASC,a.id ASC`
+		if filter.Sort == "newest" {
+			order = `a.created_at DESC,a.id DESC`
+		}
+		if filter.Sort == "name" {
+			order = `lower(translate(a.participant_name,'۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩يك','01234567890123456789یک')) ASC,a.id ASC`
+		}
+		rows, e := tx.QueryContext(ctx, `SELECT a.participant_name,COALESCE(a.score,0),a.status,a.started_at,
+			COALESCE(a.submitted_at,a.started_at),a.tab_switch_count`+where+` ORDER BY `+order+` LIMIT 15 OFFSET $5`,
+			u.TenantID, id, search, filter.Status, (d.List.Page-1)*15)
 		if e != nil {
 			return e
 		}
 		defer rows.Close()
-		var scores []float64
 		for rows.Next() {
 			var rr resultRow
 			var sc float64
@@ -1224,11 +1270,9 @@ func (a *App) Results(w http.ResponseWriter, r *http.Request) {
 			rr.StartedAt, rr.Submitted = fmtLocal(started), fmtLocal(submitted)
 			switch rr.Status {
 			case "pending_manual":
-				d.Pending++
 				rr.Status = "در انتظار تصحیح"
 			case "graded", "auto_graded":
 				rr.Status = "تصحیح‌شده"
-				scores = append(scores, sc)
 			case "in_progress":
 				rr.Status = "در حال آزمون"
 			case "submitted":
@@ -1238,23 +1282,7 @@ func (a *App) Results(w http.ResponseWriter, r *http.Request) {
 			}
 			d.Rows = append(d.Rows, rr)
 		}
-		d.Count = len(d.Rows)
-		if len(scores) > 0 {
-			sum, mx, mn := 0.0, scores[0], scores[0]
-			for _, s := range scores {
-				sum += s
-				if s > mx {
-					mx = s
-				}
-				if s < mn {
-					mn = s
-				}
-			}
-			d.Average = strconv.FormatFloat(sum/float64(len(scores)), 'f', 2, 64)
-			d.Max = strconv.FormatFloat(mx, 'f', 2, 64)
-			d.Min = strconv.FormatFloat(mn, 'f', 2, 64)
-		}
-		return nil
+		return rows.Err()
 	})
 	if errors.Is(err, sql.ErrNoRows) {
 		a.fail(w, r, 404, "آزمون یافت نشد.")

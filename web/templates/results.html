@@ -1,71 +1,65 @@
 {{define "content"}}
 {{$d := .Data}}
 
-<div class="u-row">
+<div class="u-row results-actions">
   <a class="p-btn sm" href="/app/exams/{{$d.Exam.ID}}">بازگشت به آزمون</a>
   {{if $d.CanExport}}
-  <a class="p-btn sm" href="/app/exams/{{$d.Exam.ID}}/results.csv">دانلود CSV</a>
+  <a class="p-btn sm" href="/app/exams/{{$d.Exam.ID}}/results.csv">دانلود CSV همه نتایج</a>
   {{else}}
   <span class="b b-gray u-self-center">خروجی اکسل در پلن فعلی نیست</span>
   {{end}}
 </div>
 
-<div class="p-grid cols-4">
-  <div class="p-card p-stat">
-    <span class="p-stat-label">شرکت‌کننده</span>
-    <span class="p-stat-value">{{fa $d.Count}}</span>
+<div data-results-stats>
+  <div class="p-grid cols-4">
+    <div class="p-card p-stat"><span class="p-stat-label">شرکت‌کنندگان کل آزمون</span><span class="p-stat-value">{{fa $d.Count}}</span></div>
+    <div class="p-card p-stat"><span class="p-stat-label">میانگین کل آزمون</span><span class="p-stat-value">{{if $d.Average}}{{fa $d.Average}}{{else}}—{{end}}</span></div>
+    <div class="p-card p-stat"><span class="p-stat-label">بیشترین نمره</span><span class="p-stat-value">{{if $d.Max}}{{fa $d.Max}}{{else}}—{{end}}</span></div>
+    <div class="p-card p-stat"><span class="p-stat-label">کمترین نمره</span><span class="p-stat-value">{{if $d.Min}}{{fa $d.Min}}{{else}}—{{end}}</span></div>
   </div>
-  <div class="p-card p-stat">
-    <span class="p-stat-label">میانگین</span>
-    <span class="p-stat-value">{{if $d.Average}}{{fa $d.Average}}{{else}}—{{end}}</span>
-  </div>
-  <div class="p-card p-stat">
-    <span class="p-stat-label">بیشترین</span>
-    <span class="p-stat-value">{{if $d.Max}}{{fa $d.Max}}{{else}}—{{end}}</span>
-  </div>
-  <div class="p-card p-stat">
-    <span class="p-stat-label">کمترین</span>
-    <span class="p-stat-value">{{if $d.Min}}{{fa $d.Min}}{{else}}—{{end}}</span>
-  </div>
+  <p class="p-hint">آمار نمره بر اساس نتایج تصحیح‌شده کل آزمون است و با فیلتر فهرست تغییر نمی‌کند.</p>
+  {{if $d.Pending}}<div class="p-alert info u-mb1">{{fa $d.Pending}} پاسخ تشریحی در انتظار تصحیح دستی است.</div>{{end}}
 </div>
 
-{{if $d.Pending}}
-<div class="p-alert info u-mb1">
-  {{fa $d.Pending}} پاسخ تشریحی در انتظار تصحیح دستی است.
-</div>
-{{end}}
+<form method="get" action="/app/exams/{{$d.Exam.ID}}/results" class="results-filters" role="search" data-results-filters>
+  <div class="p-field"><label for="results-search">جست‌وجوی نام شرکت‌کننده</label><input class="p-input" id="results-search" type="search" name="q" value="{{$d.Search}}" maxlength="100" autocomplete="off"></div>
+  <div class="p-field"><label for="results-sort">ترتیب نمایش</label><select class="p-select" id="results-sort" name="sort"><option value="oldest" {{if eq $d.Sort "oldest"}}selected{{end}}>قدیمی‌ترین</option><option value="newest" {{if eq $d.Sort "newest"}}selected{{end}}>جدیدترین</option><option value="name" {{if eq $d.Sort "name"}}selected{{end}}>نام</option></select></div>
+  <div class="p-field"><label for="results-filter-status">وضعیت</label><select class="p-select" id="results-filter-status" name="status"><option value="">همه وضعیت‌ها</option><option value="in_progress" {{if eq $d.Status "in_progress"}}selected{{end}}>در حال آزمون</option><option value="pending_manual" {{if eq $d.Status "pending_manual"}}selected{{end}}>در انتظار تصحیح</option><option value="graded" {{if eq $d.Status "graded"}}selected{{end}}>تصحیح‌شده</option><option value="submitted" {{if eq $d.Status "submitted"}}selected{{end}}>ارسال‌شده</option><option value="voided" {{if eq $d.Status "voided"}}selected{{end}}>باطل</option></select></div>
+  <button class="p-btn" type="submit" data-results-apply>اعمال</button>
+  <a class="p-btn" href="{{$d.List.Clear}}" data-results-clear {{if not $d.Search}}hidden{{end}}>پاک‌کردن جست‌وجو</a>
+</form>
+<p class="p-hint results-live" role="status" aria-live="polite" data-results-status></p>
+<a class="p-btn sm" data-results-reload hidden>بارگذاری فهرست با تنظیمات فعلی</a>
 
-{{if $d.Rows}}
-<div class="p-table-wrap">
-  <table class="p-table p-table-results">
-    <thead>
-      <tr><th scope="col">#</th><th scope="col">نام</th><th scope="col">نمره</th><th scope="col">وضعیت</th><th scope="col">شروع</th><th scope="col">ارسال</th><th scope="col">تغییر تب</th></tr>
-    </thead>
-    <tbody>
-      {{range $i, $r := $d.Rows}}
-      <tr>
-        <td class="p-num u-muted">{{fa (add $i 1)}}</td>
-        <td><strong>{{$r.Name}}</strong></td>
-        <td class="p-num">{{fa $r.Score}}</td>
-        <td>{{if eq $r.Status "تصحیح‌شده"}}<span class="b b-green">{{$r.Status}}</span>
-            {{else if eq $r.Status "در انتظار تصحیح"}}<span class="b b-amber">{{$r.Status}}</span>
-            {{else if eq $r.Status "در حال آزمون"}}<span class="b b-blue">{{$r.Status}}</span>
-            {{else}}<span class="b b-gray">{{$r.Status}}</span>{{end}}</td>
-        <td class="u-dim-nowrap">{{fa $r.StartedAt}}</td>
-        <td class="u-dim-nowrap">{{fa $r.Submitted}}</td>
-        <td class="p-num">{{if $r.TabSwitch}}<span class="b b-amber">{{fa $r.TabSwitch}}</span>{{else}}—{{end}}</td>
-      </tr>
-      {{end}}
-    </tbody>
-  </table>
-</div>
-{{else}}
-<div class="p-empty">
-  <div class="p-empty-icon">
-    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/></svg>
+<div data-results-list data-results-exam="{{$d.Exam.ID}}" data-results-url="{{$d.List.URL}}" tabindex="-1">
+  {{if $d.Rows}}
+  <p class="p-hint" data-results-summary>نمایش {{fa $d.List.First}} تا {{fa $d.List.Last}} از {{fa $d.List.Total}} نتیجه{{if or $d.Search $d.Status}} مطابق جست‌وجو و فیلتر{{end}}</p>
+  <div class="p-table-wrap results-table-wrap" role="region" aria-label="فهرست نتایج آزمون" tabindex="0">
+    <table class="p-table p-table-results" role="table">
+      <caption class="sr-only">نتایج شرکت‌کنندگان آزمون</caption>
+      <thead role="rowgroup"><tr role="row"><th scope="col">#</th><th scope="col">نام</th><th scope="col">نمره</th><th scope="col">وضعیت</th><th scope="col">شروع</th><th scope="col">ارسال</th><th scope="col">تغییر تب</th></tr></thead>
+      <tbody role="rowgroup">
+        {{range $i, $r := $d.Rows}}<tr role="row" data-results-row>
+          <td role="cell" data-label="ردیف" class="p-num u-muted">{{fa (add $i $d.List.First)}}</td>
+          <td role="cell" data-label="نام"><strong>{{$r.Name}}</strong></td>
+          <td role="cell" data-label="نمره" class="p-num">{{fa $r.Score}}</td>
+          <td role="cell" data-label="وضعیت">{{if eq $r.Status "تصحیح‌شده"}}<span class="b b-green">{{$r.Status}}</span>{{else if eq $r.Status "در انتظار تصحیح"}}<span class="b b-amber">{{$r.Status}}</span>{{else if eq $r.Status "در حال آزمون"}}<span class="b b-blue">{{$r.Status}}</span>{{else}}<span class="b b-gray">{{$r.Status}}</span>{{end}}</td>
+          <td role="cell" data-label="شروع" class="u-dim-nowrap">{{fa $r.StartedAt}}</td><td role="cell" data-label="ارسال" class="u-dim-nowrap">{{fa $r.Submitted}}</td>
+          <td role="cell" data-label="تغییر تب" class="p-num">{{if $r.TabSwitch}}<span class="b b-amber">{{fa $r.TabSwitch}}</span>{{else}}—{{end}}</td>
+        </tr>{{end}}
+      </tbody>
+    </table>
   </div>
-  <h3>هنوز کسی شرکت نکرده</h3>
-  <p>لینک آزمون را برای شرکت‌کنندگان بفرست؛ نتایج همین‌جا زنده به‌روز می‌شوند.</p>
+  {{if gt $d.List.Pages 1}}<nav class="group-pagination results-pagination" aria-label="صفحه‌بندی نتایج">
+    {{if $d.List.Prev}}<a class="p-btn sm" href="{{$d.List.Prev}}" rel="prev">صفحه قبل</a>{{else}}<span class="p-btn sm" aria-disabled="true">صفحه قبل</span>{{end}}
+    {{range $d.List.Links}}{{if .Current}}<span class="p-btn sm roster-page-current" aria-current="page">{{fa .Number}}</span>{{else}}<a class="p-btn sm" href="{{.URL}}" aria-label="صفحه {{fa .Number}}">{{fa .Number}}</a>{{end}}{{end}}
+    {{if $d.List.Next}}<a class="p-btn sm" href="{{$d.List.Next}}" rel="next">صفحه بعد</a>{{else}}<span class="p-btn sm" aria-disabled="true">صفحه بعد</span>{{end}}<span class="p-hint">صفحه {{fa $d.List.Page}} از {{fa $d.List.Pages}}</span>
+  </nav>{{end}}
+  {{else if or $d.Search $d.Status}}
+  <div class="p-empty" data-results-summary><h3>نتیجه‌ای پیدا نشد</h3><p>نام دیگری را جست‌وجو کنید یا فیلتر وضعیت را تغییر دهید.</p></div>
+  {{else}}
+  <div class="p-empty" data-results-summary><div class="p-empty-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/></svg></div><h3>هنوز کسی شرکت نکرده</h3><p>لینک آزمون را برای شرکت‌کنندگان بفرست؛ نتایج همین‌جا زنده به‌روز می‌شوند.</p></div>
+  {{end}}
 </div>
-{{end}}
+<script src="{{asset "/static/js/results-list.js"}}" defer></script>
 {{end}}
