@@ -27,6 +27,11 @@
   function urlFor(page = 1) {
     const url = new URL(filters.action, window.location.href);
     url.searchParams.set('exam', exam.value);
+    // The two other lists have independent server-side filters and pages.
+    ['group_q', 'group_page', 'exam_q', 'exam_page'].forEach((key) => {
+      const input = filters.querySelector(`[name="${key}"]`);
+      if (input && input.value && !(key.endsWith('_page') && input.value === '1')) url.searchParams.set(key, input.value);
+    });
     if (search.value.trim()) url.searchParams.set('q', search.value.trim());
     url.searchParams.set('sort', sort.value);
     if (page > 1) url.searchParams.set('page', String(page));
@@ -47,6 +52,15 @@
     document.querySelectorAll('[data-roster-context]').forEach((input) => {
       const key = input.dataset.rosterContext;
       input.value = url.searchParams.get(key) || (key === 'page' ? '1' : key === 'sort' ? 'name' : '');
+    });
+    document.querySelectorAll('a[data-preserve-roster]').forEach((link) => {
+      const target = new URL(link.href, window.location.href);
+      ['q', 'sort', 'page'].forEach((key) => {
+        const value = url.searchParams.get(key);
+        if (value) target.searchParams.set(key, value);
+        else target.searchParams.delete(key);
+      });
+      link.href = target.toString();
     });
   }
   async function load(url, mode, focus) {
@@ -106,7 +120,12 @@
   results.addEventListener('click', (event) => { if (busy) { event.preventDefault(); event.stopImmediatePropagation(); } }, true);
   window.addEventListener('popstate', () => {
     const url = new URL(window.location.href);
-    if (url.pathname !== '/app/participants/exams' || (url.searchParams.get('exam') && url.searchParams.get('exam') !== exam.value)) { window.location.reload(); return; }
+    if (url.pathname !== '/app/participants/exams' || (url.searchParams.get('exam') && url.searchParams.get('exam') !== exam.value) ||
+        ['group_q', 'group_page', 'exam_q', 'exam_page'].some((key) => {
+          const input = filters.querySelector(`[name="${key}"]`);
+          const fallback = key.endsWith('_page') ? '1' : '';
+          return (url.searchParams.get(key) || fallback) !== (input && input.value || fallback);
+        })) { window.location.reload(); return; }
     search.value = url.searchParams.get('q') || '';
     sort.value = ['newest', 'oldest'].includes(url.searchParams.get('sort')) ? url.searchParams.get('sort') : 'name';
     begin(); load(urlFor(Number(url.searchParams.get('page')) || 1), 'none', false);

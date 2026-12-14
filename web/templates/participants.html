@@ -18,25 +18,28 @@
       <h2 id="participants-context-title">فهرست کدام آزمون؟</h2>
       <p class="p-hint">با تغییر آزمون، فهرست و عملیات مربوط به همان آزمون نمایش داده می‌شود.</p>
     </div>
-    <form method="get" action="/app/participants/exams" class="participants-exam-form" data-participants-exam-form>
-      <label for="roster-exam">انتخاب آزمون</label>
-      <select class="p-select" id="roster-exam" name="exam" data-participants-exam-select required {{if not $d.Exams}}disabled{{end}}>
-        {{if not $d.Exams}}<option value="">آزمونی وجود ندارد</option>{{end}}
-        {{range $d.Exams}}<option value="{{.ID}}" {{if eq .ID $d.SelectedExam}}selected{{end}}>{{.Title}} — {{fa .Count}} نفر</option>{{end}}
-      </select>
-      <button class="p-btn" type="submit" {{if not $d.Exams}}disabled{{end}}>نمایش فهرست</button>
-    </form>
-    {{if $d.SelectedExam}}
-    {{range $d.Exams}}{{if eq .ID $d.SelectedExam}}
+    {{if $d.HasExams}}<details class="exam-picker" {{if or (not $d.SelectedExam) $d.ExamFilter.Search (gt $d.ExamFilter.Page 1)}}open{{end}}>
+      <summary class="p-btn">انتخاب یا جست‌وجوی آزمون</summary>
+      <form method="get" action="/app/participants/exams" class="group-list-filters exam-picker-filters">
+        {{if $d.SelectedExam}}<input type="hidden" name="exam" value="{{$d.SelectedExam}}">{{end}}
+        <input type="hidden" name="q" value="{{$d.RosterSearch}}" data-roster-context="q"><input type="hidden" name="sort" value="{{$d.RosterSort}}" data-roster-context="sort"><input type="hidden" name="page" value="{{$d.RosterPage}}" data-roster-context="page">
+        <input type="hidden" name="group_q" value="{{$d.GroupFilter.Search}}"><input type="hidden" name="group_page" value="{{$d.GroupFilter.Page}}">
+        <div class="p-field"><label for="exam-search">جست‌وجوی نام آزمون</label><input class="p-input" id="exam-search" type="search" name="exam_q" value="{{$d.ExamFilter.Search}}" maxlength="100"></div>
+        <button class="p-btn" type="submit">جست‌وجو</button>{{if $d.ExamFilter.Search}}<a class="p-btn" data-preserve-roster href="{{$d.ExamList.Clear}}">پاک‌کردن جست‌وجو</a>{{end}}
+      </form>
+      {{if $d.Exams}}<p class="p-hint">نمایش {{fa $d.ExamList.First}} تا {{fa $d.ExamList.Last}} از {{fa $d.ExamList.Total}} آزمون{{if $d.ExamFilter.Search}} در نتیجه جست‌وجو{{end}}</p>
+      <div class="exam-picker-list">{{range $d.Exams}}<div class="exam-picker-item"><span><strong>{{.Title}}</strong><small>{{if eq .Status "draft"}}پیش‌نویس{{else if eq .Status "published"}}منتشرشده{{else if eq .Status "closed"}}بسته‌شده{{else}}{{.Status}}{{end}} · {{fa .Count}} نفر</small></span>{{if eq .ID $d.SelectedExam}}<span class="p-hint" aria-current="true">انتخاب‌شده</span>{{else}}<a class="p-btn sm" href="{{.URL}}">انتخاب آزمون</a>{{end}}</div>{{end}}</div>
+      {{if gt $d.ExamList.Pages 1}}<nav class="group-pagination" aria-label="صفحه‌های آزمون‌ها">{{if $d.ExamList.Prev}}<a class="p-btn sm" data-preserve-roster href="{{$d.ExamList.Prev}}">قبلی</a>{{end}}{{range $d.ExamList.Links}}{{if .Current}}<span class="p-btn sm roster-page-current" aria-current="page">{{fa .Number}}</span>{{else}}<a class="p-btn sm" data-preserve-roster href="{{.URL}}" aria-label="صفحه {{fa .Number}}">{{fa .Number}}</a>{{end}}{{end}}{{if $d.ExamList.Next}}<a class="p-btn sm" data-preserve-roster href="{{$d.ExamList.Next}}">بعدی</a>{{end}}<span class="p-hint">صفحه {{fa $d.ExamList.Page}} از {{fa $d.ExamList.Pages}}</span></nav>{{end}}
+      {{else}}<p class="p-hint">آزمونی با این نام پیدا نشد.</p>{{end}}
+    </details>{{end}}
+    {{with $d.SelectedOption}}
     <div class="participants-context-summary" aria-label="خلاصه آزمون انتخاب‌شده">
       <span><span class="participants-summary-label">آزمون</span><strong>{{.Title}}</strong></span>
       <span><span class="participants-summary-label">وضعیت</span><strong>{{if eq .Status "draft"}}پیش‌نویس{{else if eq .Status "published"}}منتشرشده{{else if eq .Status "closed"}}بسته‌شده{{else}}{{.Status}}{{end}}</strong></span>
       <span><span class="participants-summary-label">گروه‌های متصل</span><strong>{{fa $d.ConnectedCount}} گروه</strong></span>
       <span><span class="participants-summary-label">اعضای یکتای گروه‌ها</span><strong>{{fa $d.GroupMemberCount}} نفر</strong></span>
       <span><span class="participants-summary-label">فهرست ثبت‌شده آزمون</span><strong>{{fa .Count}} نفر</strong></span>
-    </div>
-    {{end}}{{end}}
-    {{end}}
+    </div>{{end}}
   </section>
 
   {{if $d.Error}}<div class="p-alert err" role="alert">{{$d.Error}}</div>{{end}}{{if $d.Message}}<div class="p-alert ok" role="status">{{$d.Message}}</div>{{end}}
@@ -49,25 +52,28 @@
     <details class="exam-sync"><summary class="p-btn sm">همگام‌سازی دستی آزمون</summary>
       <form method="post" action="/app/participants/groups/exam" class="p-form exam-sync-form">
         <p class="p-hint">فهرست با اعضای فعلی گروه‌ها بررسی و به‌روز می‌شود. در صورت تعارض با شرکت‌کنندگان دارای سابقه، عملیات ممکن است انجام نشود؛ حساب‌ها و نتایج قبلی حذف نمی‌شوند.</p>
-        <input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="exam" value="{{$d.SelectedExam}}"><input type="hidden" name="return_to" value="exam"><input type="hidden" name="roster_q" value="{{$d.RosterSearch}}" data-roster-context="q"><input type="hidden" name="roster_sort" value="{{$d.RosterSort}}" data-roster-context="sort"><input type="hidden" name="roster_page" value="{{$d.RosterPage}}" data-roster-context="page"><input type="hidden" name="action" value="sync">
+        <input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="exam" value="{{$d.SelectedExam}}"><input type="hidden" name="return_to" value="exam"><input type="hidden" name="roster_q" value="{{$d.RosterSearch}}" data-roster-context="q"><input type="hidden" name="roster_sort" value="{{$d.RosterSort}}" data-roster-context="sort"><input type="hidden" name="roster_page" value="{{$d.RosterPage}}" data-roster-context="page"><input type="hidden" name="group_q" value="{{$d.GroupFilter.Search}}"><input type="hidden" name="group_page" value="{{$d.GroupFilter.Page}}"><input type="hidden" name="exam_q" value="{{$d.ExamFilter.Search}}"><input type="hidden" name="exam_page" value="{{$d.ExamFilter.Page}}"><input type="hidden" name="action" value="sync">
         <label class="exam-confirm"><input type="checkbox" name="force" required> همگام‌سازی دستی فهرست آزمون شروع‌شده را تأیید می‌کنم.</label><button class="p-btn sm" type="submit">تأیید و همگام‌سازی</button>
       </form>
     </details>{{end}}
-    {{if $d.Groups}}
-    <div class="p-field exam-group-search" data-exam-group-search-wrap hidden><label for="exam-group-search">جست‌وجوی گروه</label><input class="p-input" id="exam-group-search" type="search" maxlength="100" placeholder="نام گروه" autocomplete="off" data-exam-group-search><p class="p-hint" role="status" aria-live="polite" data-exam-group-search-status></p></div>
+    <form method="get" action="/app/participants/exams" class="group-list-filters exam-group-filters">
+      <input type="hidden" name="exam" value="{{$d.SelectedExam}}"><input type="hidden" name="q" value="{{$d.RosterSearch}}" data-roster-context="q"><input type="hidden" name="sort" value="{{$d.RosterSort}}" data-roster-context="sort"><input type="hidden" name="page" value="{{$d.RosterPage}}" data-roster-context="page"><input type="hidden" name="exam_q" value="{{$d.ExamFilter.Search}}"><input type="hidden" name="exam_page" value="{{$d.ExamFilter.Page}}">
+      <div class="p-field"><label for="exam-group-search">جست‌وجوی همه گروه‌ها</label><input class="p-input" id="exam-group-search" type="search" name="group_q" value="{{$d.GroupFilter.Search}}" maxlength="100" placeholder="نام گروه"></div><button class="p-btn" type="submit">جست‌وجو</button>{{if $d.GroupFilter.Search}}<a class="p-btn" data-preserve-roster href="{{$d.GroupList.Clear}}">پاک‌کردن جست‌وجو</a>{{end}}
+    </form>
+    {{if $d.Groups}}<p class="p-hint">نمایش {{fa $d.GroupList.First}} تا {{fa $d.GroupList.Last}} از {{fa $d.GroupList.Total}} گروه{{if $d.GroupFilter.Search}} در نتیجه جست‌وجو{{end}} · گروه‌های متصل ابتدا نمایش داده می‌شوند.</p>
     <div class="group-exam-list">{{range $d.Groups}}
       <div class="group-exam-item" data-exam-group-row>
         <div><strong data-exam-group-name>{{.Name}}</strong><p class="p-hint">{{fa .Count}} عضو · <span class="exam-group-status {{if .Attached}}is-attached{{end}}">{{if .Attached}}متصل{{else}}متصل نیست{{end}}</span></p></div>
         {{if .Attached}}<details class="exam-group-detach"><summary class="p-btn sm group-remove-button">قطع اتصال</summary>
           <form method="post" action="/app/participants/groups/exam" class="p-form exam-group-detach-form">
             <p class="participants-warning">اتصال «{{.Name}}» قطع می‌شود. {{if $d.ExamStarted}}فهرست آزمون شروع‌شده خودکار تغییر نمی‌کند.{{else}}فهرست آزمون به‌روزرسانی می‌شود؛ اعضای مشترک گروه‌های دیگر باقی می‌مانند.{{end}} حساب‌ها و نتایج قبلی حذف نمی‌شوند. قطع آخرین گروه آزمون را عمومی نمی‌کند.</p>
-            <input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="group" value="{{.ID}}"><input type="hidden" name="exam" value="{{$d.SelectedExam}}"><input type="hidden" name="return_to" value="exam"><input type="hidden" name="roster_q" value="{{$d.RosterSearch}}" data-roster-context="q"><input type="hidden" name="roster_sort" value="{{$d.RosterSort}}" data-roster-context="sort"><input type="hidden" name="roster_page" value="{{$d.RosterPage}}" data-roster-context="page"><input type="hidden" name="action" value="detach">
+            <input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="group" value="{{.ID}}"><input type="hidden" name="exam" value="{{$d.SelectedExam}}"><input type="hidden" name="return_to" value="exam"><input type="hidden" name="roster_q" value="{{$d.RosterSearch}}" data-roster-context="q"><input type="hidden" name="roster_sort" value="{{$d.RosterSort}}" data-roster-context="sort"><input type="hidden" name="roster_page" value="{{$d.RosterPage}}" data-roster-context="page"><input type="hidden" name="group_q" value="{{$d.GroupFilter.Search}}"><input type="hidden" name="group_page" value="{{$d.GroupFilter.Page}}"><input type="hidden" name="exam_q" value="{{$d.ExamFilter.Search}}"><input type="hidden" name="exam_page" value="{{$d.ExamFilter.Page}}"><input type="hidden" name="action" value="detach">
             <label class="exam-confirm"><input type="checkbox" name="confirm_detach" required> قطع اتصال این گروه را تأیید می‌کنم.</label><button class="p-btn sm group-remove-button" type="submit">تأیید قطع اتصال</button>
           </form>
-        </details>{{else}}<form method="post" action="/app/participants/groups/exam"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="group" value="{{.ID}}"><input type="hidden" name="exam" value="{{$d.SelectedExam}}"><input type="hidden" name="return_to" value="exam"><input type="hidden" name="roster_q" value="{{$d.RosterSearch}}" data-roster-context="q"><input type="hidden" name="roster_sort" value="{{$d.RosterSort}}" data-roster-context="sort"><input type="hidden" name="roster_page" value="{{$d.RosterPage}}" data-roster-context="page"><input type="hidden" name="action" value="attach"><button class="p-btn sm" type="submit">اتصال گروه</button></form>{{end}}
+        </details>{{else}}<form method="post" action="/app/participants/groups/exam"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="group" value="{{.ID}}"><input type="hidden" name="exam" value="{{$d.SelectedExam}}"><input type="hidden" name="return_to" value="exam"><input type="hidden" name="roster_q" value="{{$d.RosterSearch}}" data-roster-context="q"><input type="hidden" name="roster_sort" value="{{$d.RosterSort}}" data-roster-context="sort"><input type="hidden" name="roster_page" value="{{$d.RosterPage}}" data-roster-context="page"><input type="hidden" name="group_q" value="{{$d.GroupFilter.Search}}"><input type="hidden" name="group_page" value="{{$d.GroupFilter.Page}}"><input type="hidden" name="exam_q" value="{{$d.ExamFilter.Search}}"><input type="hidden" name="exam_page" value="{{$d.ExamFilter.Page}}"><input type="hidden" name="action" value="attach"><button class="p-btn sm" type="submit">اتصال گروه</button></form>{{end}}
       </div>{{end}}</div>
-      <p class="p-hint" data-exam-group-no-results hidden>گروهی با این نام پیدا نشد.</p>
-    {{else}}<div class="participants-empty"><p>هنوز گروهی وجود ندارد. ابتدا گروه بسازید.</p><a class="p-btn" href="/app/participants">مدیریت گروه‌ها</a></div>{{end}}
+    {{if gt $d.GroupList.Pages 1}}<nav class="group-pagination" aria-label="صفحه‌های گروه‌های آزمون">{{if $d.GroupList.Prev}}<a class="p-btn sm" data-preserve-roster href="{{$d.GroupList.Prev}}">قبلی</a>{{end}}{{range $d.GroupList.Links}}{{if .Current}}<span class="p-btn sm roster-page-current" aria-current="page">{{fa .Number}}</span>{{else}}<a class="p-btn sm" data-preserve-roster href="{{.URL}}" aria-label="صفحه {{fa .Number}}">{{fa .Number}}</a>{{end}}{{end}}{{if $d.GroupList.Next}}<a class="p-btn sm" data-preserve-roster href="{{$d.GroupList.Next}}">بعدی</a>{{end}}<span class="p-hint">صفحه {{fa $d.GroupList.Page}} از {{fa $d.GroupList.Pages}}</span></nav>{{end}}
+    {{else if $d.GroupFilter.Search}}<p class="p-hint">گروهی با این نام پیدا نشد.</p>{{else}}<div class="participants-empty"><p>هنوز گروهی وجود ندارد. ابتدا گروه بسازید.</p><a class="p-btn" href="/app/participants">مدیریت گروه‌ها</a></div>{{end}}
   </section>{{end}}
 
   <section class="p-card participants-list-card" aria-labelledby="participants-list-title">
@@ -75,12 +81,12 @@
       <div>
         <p class="participants-eyebrow">فهرست آزمون</p>
         <h2 id="participants-list-title">فهرست شرکت‌کنندگان</h2>
-        <p class="p-hint">{{if $d.SelectedExam}}{{range $d.Exams}}{{if eq .ID $d.SelectedExam}}{{.Title}} — {{fa .Count}} نفر ثبت‌شده{{end}}{{end}}{{else}}برای مدیریت شرکت‌کنندگان ابتدا یک آزمون انتخاب کنید.{{end}}</p>
+        <p class="p-hint">{{with $d.SelectedOption}}{{.Title}} — {{fa .Count}} نفر ثبت‌شده{{else}}برای مدیریت شرکت‌کنندگان ابتدا یک آزمون انتخاب کنید.{{end}}</p>
       </div>
     </div>
     {{if $d.SelectedExam}}
       <form method="get" action="/app/participants/exams" class="group-list-filters roster-filters" data-roster-filters>
-        <input type="hidden" name="exam" value="{{$d.SelectedExam}}">
+        <input type="hidden" name="exam" value="{{$d.SelectedExam}}"><input type="hidden" name="group_q" value="{{$d.GroupFilter.Search}}"><input type="hidden" name="group_page" value="{{$d.GroupFilter.Page}}"><input type="hidden" name="exam_q" value="{{$d.ExamFilter.Search}}"><input type="hidden" name="exam_page" value="{{$d.ExamFilter.Page}}">
         <div class="p-field"><label for="participants-search">جست‌وجو در همه شرکت‌کنندگان</label><input class="p-input" id="participants-search" type="search" name="q" value="{{$d.RosterSearch}}" maxlength="100" placeholder="نام، موبایل یا نام کاربری" autocomplete="off"></div>
         <div class="p-field"><label for="roster-sort">ترتیب نمایش</label><select class="p-select" id="roster-sort" name="sort"><option value="name" {{if eq $d.RosterSort "name"}}selected{{end}}>نام</option><option value="newest" {{if eq $d.RosterSort "newest"}}selected{{end}}>جدیدترین ثبت</option><option value="oldest" {{if eq $d.RosterSort "oldest"}}selected{{end}}>قدیمی‌ترین ثبت</option></select></div>
         <button class="p-btn" type="submit" data-roster-apply>اعمال</button><a class="p-btn" href="{{$d.RosterClear}}" data-roster-clear {{if not $d.RosterSearch}}hidden{{end}}>پاک‌کردن جست‌وجو</a>
@@ -106,9 +112,9 @@
     {{else}}
     <div class="participants-empty">
       <div class="participants-empty-icon" aria-hidden="true">▤</div>
-      <h3>{{if $d.Exams}}آزمون را انتخاب کنید{{else}}هنوز آزمونی ندارید{{end}}</h3>
-      <p>{{if $d.Exams}}برای دیدن فهرست، آزمون موردنظر را از بالا انتخاب کنید.{{else}}ابتدا یک آزمون بسازید تا بتوانید شرکت‌کنندگان آن را مدیریت کنید.{{end}}</p>
-      {{if not $d.Exams}}<a class="p-btn primary" href="/app/exams/new">ساخت آزمون</a>{{end}}
+      <h3>{{if $d.HasExams}}آزمون را انتخاب کنید{{else}}هنوز آزمونی ندارید{{end}}</h3>
+      <p>{{if $d.HasExams}}برای دیدن فهرست، آزمون موردنظر را از بالا انتخاب کنید.{{else}}ابتدا یک آزمون بسازید تا بتوانید شرکت‌کنندگان آن را مدیریت کنید.{{end}}</p>
+      {{if not $d.HasExams}}<a class="p-btn primary" href="/app/exams/new">ساخت آزمون</a>{{end}}
     </div>
     {{end}}
   </section>

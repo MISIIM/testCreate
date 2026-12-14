@@ -1691,3 +1691,11 @@ html[data-theme="dark"] .dash-stat { box-shadow:none;border-color:var(--border);
 [data-roster-summary] { margin: 0 0 12px; }
 .roster-pagination .roster-page-current { color: var(--brand-600); border-color: var(--brand-600); font-weight: 700; }
 [data-roster-results][aria-busy="true"] { opacity: .6; }
+
+.exam-picker { min-width: 0; }
+.exam-picker summary { cursor: pointer; }
+.exam-picker-list { display: grid; gap: 8px; }
+.exam-picker-item { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.exam-picker-item > span:first-child { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.exam-picker-item small { color: var(--muted); }
+.exam-group-filters { margin-top: 0; }

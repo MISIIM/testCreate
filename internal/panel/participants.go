@@ -26,6 +26,7 @@ type participantExamOption struct {
 	Status  string
 	Count   int
 	Started bool
+	URL     string
 }
 type participantEntry struct {
 	Name     string
@@ -59,19 +60,109 @@ func parseRosterFilter(values url.Values) rosterFilter {
 	return f
 }
 
-func rosterListURL(exam int64, f rosterFilter) string {
-	v := url.Values{"exam": {strconv.FormatInt(exam, 10)}, "sort": {f.Sort}}
-	if f.Search != "" {
-		v.Set("q", f.Search)
+type listFilter struct {
+	Search string
+	Page   int
+}
+type participantFilters struct {
+	Roster        rosterFilter
+	Groups, Exams listFilter
+}
+type listPageInfo struct {
+	Total, Page, Pages, First, Last int
+	URL, Prev, Next, Clear          string
+	Links                           []rosterPageLink
+}
+
+func parseListFilter(values url.Values, prefix string) listFilter {
+	search := strings.TrimSpace(values.Get(prefix + "_q"))
+	if len([]rune(search)) > 100 {
+		search = string([]rune(search)[:100])
 	}
-	if f.Page > 1 {
-		v.Set("page", strconv.Itoa(f.Page))
+	page, _ := strconv.Atoi(values.Get(prefix + "_page"))
+	if page < 1 {
+		page = 1
+	}
+	return listFilter{Search: search, Page: page}
+}
+func parseParticipantFilters(values url.Values) participantFilters {
+	return participantFilters{Roster: parseRosterFilter(values), Groups: parseListFilter(values, "group"), Exams: parseListFilter(values, "exam")}
+}
+func participantListURL(exam int64, f participantFilters) string {
+	v := url.Values{}
+	if exam > 0 {
+		v.Set("exam", strconv.FormatInt(exam, 10))
+	}
+	if f.Roster.Sort != "" {
+		v.Set("sort", f.Roster.Sort)
+	}
+	if f.Roster.Search != "" {
+		v.Set("q", f.Roster.Search)
+	}
+	if f.Roster.Page > 1 {
+		v.Set("page", strconv.Itoa(f.Roster.Page))
+	}
+	if f.Groups.Search != "" {
+		v.Set("group_q", f.Groups.Search)
+	}
+	if f.Groups.Page > 1 {
+		v.Set("group_page", strconv.Itoa(f.Groups.Page))
+	}
+	if f.Exams.Search != "" {
+		v.Set("exam_q", f.Exams.Search)
+	}
+	if f.Exams.Page > 1 {
+		v.Set("exam_page", strconv.Itoa(f.Exams.Page))
 	}
 	return "/app/participants/exams?" + v.Encode()
+}
+func makeListPage(total int, page int, pageURL func(int) string) listPageInfo {
+	p := listPageInfo{Total: total, Page: page, Pages: (total + 14) / 15}
+	if p.Pages < 1 {
+		p.Pages = 1
+	}
+	if p.Page < 1 {
+		p.Page = 1
+	}
+	if p.Page > p.Pages {
+		p.Page = p.Pages
+	}
+	if total > 0 {
+		p.First = (p.Page-1)*15 + 1
+		p.Last = p.Page * 15
+		if p.Last > total {
+			p.Last = total
+		}
+	}
+	p.URL = pageURL(p.Page)
+	if p.Page > 1 {
+		p.Prev = pageURL(p.Page - 1)
+	}
+	if p.Page < p.Pages {
+		p.Next = pageURL(p.Page + 1)
+	}
+	start, end := p.Page-2, p.Page+2
+	if start < 1 {
+		start = 1
+	}
+	if end > p.Pages {
+		end = p.Pages
+	}
+	for i := start; i <= end; i++ {
+		p.Links = append(p.Links, rosterPageLink{Number: i, URL: pageURL(i), Current: i == p.Page})
+	}
+	return p
+}
+func escapeListSearch(value string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(normalizeGroupSearch(value))
 }
 
 type participantsPageData struct {
 	Exams                                                         []participantExamOption
+	SelectedOption                                                *participantExamOption
+	ExamFilter, GroupFilter                                       listFilter
+	ExamList, GroupList                                           listPageInfo
+	HasExams                                                      bool
 	SelectedExam                                                  int64
 	FormExam                                                      int64
 	ActiveTab                                                     string
@@ -118,40 +209,86 @@ func (a *App) Participants(w http.ResponseWriter, r *http.Request) {
 	}
 	selected, _ := strconv.ParseInt(r.URL.Query().Get("exam"), 10, 64)
 	d := participantsPageData{SelectedExam: selected, FormExam: selected, ActiveTab: "excel", Values: map[string]string{}, Error: r.URL.Query().Get("err"), Message: r.URL.Query().Get("ok")}
-	filter := parseRosterFilter(r.URL.Query())
-	d.RosterSearch, d.RosterSort, d.RosterPage = filter.Search, filter.Sort, filter.Page
+	filters := parseParticipantFilters(r.URL.Query())
+	d.ExamFilter, d.GroupFilter = filters.Exams, filters.Groups
 	err := a.groupTx(r.Context(), u, func(ctx context.Context, tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT e.id,e.title,e.status,(SELECT count(*) FROM exam_roster p WHERE p.exam_id=e.id AND p.tenant_id=e.tenant_id), e.starts_at<=clock_timestamp() FROM exams e WHERE e.tenant_id=$1 AND e.deleted_at IS NULL ORDER BY e.created_at DESC`, u.TenantID)
+		// Select the current exam independently from the filtered search page.
+		if d.SelectedExam == 0 {
+			err := tx.QueryRowContext(ctx, `SELECT id FROM exams WHERE tenant_id=$1 AND deleted_at IS NULL ORDER BY created_at DESC,id DESC LIMIT 1`, u.TenantID).Scan(&d.SelectedExam)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+		}
+		if d.SelectedExam > 0 {
+			var selected participantExamOption
+			err := tx.QueryRowContext(ctx, `SELECT e.id,e.title,e.status,(SELECT count(*) FROM exam_roster p WHERE p.exam_id=e.id AND p.tenant_id=e.tenant_id), e.starts_at<=clock_timestamp() FROM exams e WHERE e.id=$1 AND e.tenant_id=$2 AND e.deleted_at IS NULL`, d.SelectedExam, u.TenantID).Scan(&selected.ID, &selected.Title, &selected.Status, &selected.Count, &selected.Started)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			if errors.Is(err, sql.ErrNoRows) {
+				d.SelectedExam = 0
+			} else {
+				d.SelectedOption = &selected
+				d.ExamStarted = selected.Started
+			}
+		}
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM exams WHERE tenant_id=$1 AND deleted_at IS NULL)`, u.TenantID).Scan(&d.HasExams); err != nil {
+			return err
+		}
+		examSearch := escapeListSearch(filters.Exams.Search)
+		const examWhere = ` FROM exams e WHERE e.tenant_id=$1 AND e.deleted_at IS NULL AND ($2='' OR lower(translate(e.title,'۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩يك','01234567890123456789یک')) LIKE '%' || $2 || '%' ESCAPE '\')`
+		var examTotal int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*)`+examWhere, u.TenantID, examSearch).Scan(&examTotal); err != nil {
+			return err
+		}
+		d.ExamList = makeListPage(examTotal, filters.Exams.Page, func(page int) string { f := filters; f.Exams.Page = page; return participantListURL(d.SelectedExam, f) })
+		filters.Exams.Page = d.ExamList.Page
+		d.ExamFilter = filters.Exams
+		examClear := filters
+		examClear.Exams = listFilter{Page: 1}
+		d.ExamList.Clear = participantListURL(d.SelectedExam, examClear)
+		rows, err := tx.QueryContext(ctx, `SELECT e.id,e.title,e.status,(SELECT count(*) FROM exam_roster p WHERE p.exam_id=e.id AND p.tenant_id=e.tenant_id),e.starts_at<=clock_timestamp()`+examWhere+` ORDER BY e.created_at DESC,e.id DESC LIMIT 15 OFFSET $3`, u.TenantID, examSearch, (d.ExamList.Page-1)*15)
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
 		for rows.Next() {
 			var e participantExamOption
-			if err := rows.Scan(&e.ID, &e.Title, &e.Status, &e.Count, &e.Started); err != nil {
+			if err = rows.Scan(&e.ID, &e.Title, &e.Status, &e.Count, &e.Started); err != nil {
+				rows.Close()
 				return err
 			}
+			selection := participantFilters{Exams: filters.Exams, Groups: listFilter{Page: 1}, Roster: rosterFilter{Sort: "name", Page: 1}}
+			e.URL = participantListURL(e.ID, selection)
 			d.Exams = append(d.Exams, e)
 		}
-		if err := rows.Err(); err != nil {
+		if err = rows.Err(); err != nil {
+			rows.Close()
 			return err
 		}
-		if d.SelectedExam == 0 && len(d.Exams) > 0 {
-			d.SelectedExam = d.Exams[0].ID
-		}
-		allowed := false
-		for _, e := range d.Exams {
-			if e.ID == d.SelectedExam {
-				allowed = true
-				d.ExamStarted = e.Started
-				break
-			}
-		}
-		if !allowed {
-			d.SelectedExam = 0
+		rows.Close()
+		if d.SelectedExam == 0 {
 			return nil
 		}
-		groupRows, err := tx.QueryContext(ctx, `SELECT g.id,g.name,(SELECT count(*) FROM participant_group_members m WHERE m.tenant_id=g.tenant_id AND m.group_id=g.id),EXISTS(SELECT 1 FROM exam_participant_groups eg WHERE eg.tenant_id=g.tenant_id AND eg.group_id=g.id AND eg.exam_id=$2) FROM participant_groups g WHERE g.tenant_id=$1 ORDER BY 4 DESC,g.name,g.id`, u.TenantID, d.SelectedExam)
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM exam_participant_groups WHERE tenant_id=$1 AND exam_id=$2`, u.TenantID, d.SelectedExam).Scan(&d.ConnectedCount); err != nil {
+			return err
+		}
+		groupSearch := escapeListSearch(filters.Groups.Search)
+		const groupWhere = ` FROM participant_groups g WHERE g.tenant_id=$1 AND ($2='' OR lower(translate(g.name,'۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩يك','01234567890123456789یک')) LIKE '%' || $2 || '%' ESCAPE '\')`
+		var groupTotal int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*)`+groupWhere, u.TenantID, groupSearch).Scan(&groupTotal); err != nil {
+			return err
+		}
+		d.GroupList = makeListPage(groupTotal, filters.Groups.Page, func(page int) string {
+			f := filters
+			f.Groups.Page = page
+			return participantListURL(d.SelectedExam, f)
+		})
+		filters.Groups.Page = d.GroupList.Page
+		d.GroupFilter = filters.Groups
+		groupClear := filters
+		groupClear.Groups = listFilter{Page: 1}
+		d.GroupList.Clear = participantListURL(d.SelectedExam, groupClear)
+		groupRows, err := tx.QueryContext(ctx, `SELECT g.id,g.name,(SELECT count(*) FROM participant_group_members m WHERE m.tenant_id=g.tenant_id AND m.group_id=g.id),EXISTS(SELECT 1 FROM exam_participant_groups eg WHERE eg.tenant_id=g.tenant_id AND eg.group_id=g.id AND eg.exam_id=$3)`+groupWhere+` ORDER BY 4 DESC,g.name,g.id LIMIT 15 OFFSET $4`, u.TenantID, groupSearch, d.SelectedExam, (d.GroupList.Page-1)*15)
 		if err != nil {
 			return err
 		}
@@ -162,9 +299,6 @@ func (a *App) Participants(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			d.Groups = append(d.Groups, g)
-			if g.Attached {
-				d.ConnectedCount++
-			}
 		}
 		if err = groupRows.Err(); err != nil {
 			groupRows.Close()
@@ -200,7 +334,7 @@ func (a *App) Participants(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		return loadExamRoster(ctx, tx, u.TenantID, &d, filter)
+		return loadExamRoster(ctx, tx, u.TenantID, &d, filters)
 	})
 	if err != nil {
 		a.Log.Error("Failed to read participant roster", "err", err)
@@ -212,7 +346,8 @@ func (a *App) Participants(w http.ResponseWriter, r *http.Request) {
 }
 
 // loadExamRoster limits both the normal view and error fallback to one page.
-func loadExamRoster(ctx context.Context, tx *sql.Tx, tenantID int64, d *participantsPageData, filter rosterFilter) error {
+func loadExamRoster(ctx context.Context, tx *sql.Tx, tenantID int64, d *participantsPageData, filters participantFilters) error {
+	filter := filters.Roster
 	d.RosterSearch, d.RosterSort, d.RosterPage = filter.Search, filter.Sort, filter.Page
 	search := normalizeGroupSearch(filter.Search)
 	search = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(search)
@@ -235,12 +370,19 @@ func loadExamRoster(ctx context.Context, tx *sql.Tx, tenantID int64, d *particip
 		}
 	}
 	filter.Page = d.RosterPage
-	d.RosterURL = rosterListURL(d.SelectedExam, filter)
+	filters.Roster = filter
+	d.RosterURL = participantListURL(d.SelectedExam, filters)
 	clear := filter
 	clear.Search = ""
 	clear.Page = 1
-	d.RosterClear = rosterListURL(d.SelectedExam, clear)
-	pageLink := func(page int) string { f := filter; f.Page = page; return rosterListURL(d.SelectedExam, f) }
+	clearFilters := filters
+	clearFilters.Roster = clear
+	d.RosterClear = participantListURL(d.SelectedExam, clearFilters)
+	pageLink := func(page int) string {
+		f := filters
+		f.Roster.Page = page
+		return participantListURL(d.SelectedExam, f)
+	}
 	if d.RosterPage > 1 {
 		d.RosterPrev = pageLink(d.RosterPage - 1)
 	}
@@ -399,35 +541,55 @@ func (a *App) AddParticipant(w http.ResponseWriter, r *http.Request) {
 func (a *App) renderParticipantsError(w http.ResponseWriter, r *http.Request, u *auth.User, examID int64, values map[string]string, message string) {
 	d := participantsPageData{SelectedExam: examID, FormExam: examID, ActiveTab: "manual", Error: message, Values: values}
 	_ = a.DB.InScope(r.Context(), db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT e.id,e.title,e.status,(SELECT count(*) FROM exam_roster p WHERE p.exam_id=e.id AND p.tenant_id=e.tenant_id) FROM exams e WHERE e.tenant_id=$1 AND e.deleted_at IS NULL ORDER BY e.created_at DESC`, u.TenantID)
+		var total int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM exams WHERE tenant_id=$1 AND deleted_at IS NULL`, u.TenantID).Scan(&total); err != nil {
+			return err
+		}
+		d.HasExams = total > 0
+		if d.SelectedExam == 0 && d.HasExams {
+			if err := tx.QueryRowContext(ctx, `SELECT id FROM exams WHERE tenant_id=$1 AND deleted_at IS NULL ORDER BY created_at DESC,id DESC LIMIT 1`, u.TenantID).Scan(&d.SelectedExam); err != nil {
+				return err
+			}
+		}
+		if d.SelectedExam > 0 {
+			var e participantExamOption
+			err := tx.QueryRowContext(ctx, `SELECT e.id,e.title,e.status,(SELECT count(*) FROM exam_roster p WHERE p.exam_id=e.id AND p.tenant_id=e.tenant_id),e.starts_at<=clock_timestamp() FROM exams e WHERE e.tenant_id=$1 AND e.id=$2 AND e.deleted_at IS NULL`, u.TenantID, d.SelectedExam).Scan(&e.ID, &e.Title, &e.Status, &e.Count, &e.Started)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			if err == nil {
+				d.SelectedOption = &e
+				d.ExamStarted = e.Started
+			} else {
+				d.SelectedExam = 0
+			}
+		}
+		filters := participantFilters{Roster: rosterFilter{Sort: "name", Page: 1}, Groups: listFilter{Page: 1}, Exams: listFilter{Page: 1}}
+		d.ExamFilter, d.GroupFilter = filters.Exams, filters.Groups
+		d.ExamList = makeListPage(total, 1, func(page int) string { f := filters; f.Exams.Page = page; return participantListURL(d.SelectedExam, f) })
+		d.ExamList.Clear = participantListURL(d.SelectedExam, filters)
+		rows, err := tx.QueryContext(ctx, `SELECT e.id,e.title,e.status,(SELECT count(*) FROM exam_roster p WHERE p.exam_id=e.id AND p.tenant_id=e.tenant_id) FROM exams e WHERE e.tenant_id=$1 AND e.deleted_at IS NULL ORDER BY e.created_at DESC,e.id DESC LIMIT 15`, u.TenantID)
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
 		for rows.Next() {
 			var e participantExamOption
 			if err := rows.Scan(&e.ID, &e.Title, &e.Status, &e.Count); err != nil {
+				rows.Close()
 				return err
 			}
+			e.URL = participantListURL(e.ID, filters)
 			d.Exams = append(d.Exams, e)
 		}
 		if err := rows.Err(); err != nil {
+			rows.Close()
 			return err
 		}
-		selectedExists := false
-		for _, e := range d.Exams {
-			if e.ID == d.SelectedExam {
-				selectedExists = true
-				break
-			}
-		}
-		if !selectedExists && len(d.Exams) > 0 {
-			d.SelectedExam = d.Exams[0].ID
-		}
+		rows.Close()
 		if d.FormExam == 0 {
 			d.FormExam = d.SelectedExam
 		}
-		return loadExamRoster(ctx, tx, u.TenantID, &d, rosterFilter{Sort: "name", Page: 1})
+		return loadExamRoster(ctx, tx, u.TenantID, &d, participantFilters{Roster: rosterFilter{Sort: "name", Page: 1}})
 	})
 	a.render(w, r, "panel", "participants", "شرکت‌کنندگان آزمون — OmegaForm", "مدیریت فهرست و ورود شرکت‌کنندگان", d)
 }

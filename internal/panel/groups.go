@@ -762,8 +762,10 @@ func (a *App) GroupExam(w http.ResponseWriter, r *http.Request) {
 		return syncGroupExam(ctx, tx, u.TenantID, eid, force)
 	})
 	if r.FormValue("return_to") == "exam" {
-		values := url.Values{"q": {r.FormValue("roster_q")}, "sort": {r.FormValue("roster_sort")}, "page": {r.FormValue("roster_page")}}
-		location := rosterListURL(eid, parseRosterFilter(values))
+		values := url.Values{"q": {r.FormValue("roster_q")}, "sort": {r.FormValue("roster_sort")}, "page": {r.FormValue("roster_page")},
+			"group_q": {r.FormValue("group_q")}, "group_page": {r.FormValue("group_page")},
+			"exam_q": {r.FormValue("exam_q")}, "exam_page": {r.FormValue("exam_page")}}
+		location := participantListURL(eid, parseParticipantFilters(values))
 		v := url.Values{}
 		if err != nil {
 			v.Set("err", groupPublicError(err))
