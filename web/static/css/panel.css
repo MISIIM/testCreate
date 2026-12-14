@@ -1699,3 +1699,7 @@ html[data-theme="dark"] .dash-stat { box-shadow:none;border-color:var(--border);
 .exam-picker-item > span:first-child { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 .exam-picker-item small { color: var(--muted); }
 .exam-group-filters { margin-top: 0; }
+
+.participants-navigation-status { margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.participants-navigation-status[hidden] { display: none; }
+.participants-page[aria-busy="true"] { opacity: .7; }

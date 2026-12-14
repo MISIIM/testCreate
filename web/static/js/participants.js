@@ -1,4 +1,7 @@
-(() => {
+(function (mount) {
+  if (typeof window !== "undefined" && window.OmegaParticipantsTabs) window.OmegaParticipantsTabs.register(mount);
+  else mount();
+})(function () {
   'use strict';
 
   // Keep the submit button as a fallback when JavaScript is unavailable.
@@ -101,4 +104,4 @@
     }
   }
 
-})();
+});
