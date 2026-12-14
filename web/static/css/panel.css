@@ -1722,3 +1722,7 @@ html[data-theme="dark"] .dash-stat { box-shadow:none;border-color:var(--border);
 
 /* Missing-submission labels may wrap rather than overlap adjacent columns. */
 .p-table-results td[data-label="ارسال"] { white-space: normal; }
+
+.results-refresh-bar { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; margin:10px 0 0; }
+.results-refresh-bar .p-hint { margin:0; }
+.results-refresh-status:empty { display:none; }

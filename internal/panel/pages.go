@@ -1173,16 +1173,17 @@ type resultRow struct {
 }
 
 type resultsData struct {
-	Exam                 ExamRow
-	Search, Sort, Status string
-	List                 listPageInfo
-	Rows                 []resultRow
-	Count                int
-	Average              string
-	Max                  string
-	Min                  string
-	Pending              int
-	CanExport            bool
+	Exam                    ExamRow
+	Search, Sort, Status    string
+	List                    listPageInfo
+	Rows                    []resultRow
+	Count                   int
+	Average                 string
+	Max                     string
+	Min                     string
+	Pending                 int
+	CanExport               bool
+	UpdatedISO, UpdatedText string
 }
 
 // Results نتایج آزمون.
@@ -1295,6 +1296,10 @@ func (a *App) Results(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, 500, "خواندن نتایج ناموفق بود.")
 		return
 	}
+	// A server timestamp accompanies only successfully retrieved data.
+	updated := time.Now().In(tehran())
+	d.UpdatedISO = updated.Format(time.RFC3339)
+	d.UpdatedText = fmtLocal(updated) + fmt.Sprintf(":%02d", updated.Second())
 	a.render(w, r, "panel", "results", "نتایج "+d.Exam.Title+" — OmegaForm",
 		"کارنامه و آمار آزمون.", d)
 }
