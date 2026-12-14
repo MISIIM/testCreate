@@ -117,7 +117,9 @@
     transition: border-color .15s var(--ease), background .15s var(--ease);
   }
   .tk-opt:hover { border-color: var(--brand-300); }
-  .tk-opt input { margin-top: .2rem; accent-color: var(--brand-600); width: 18px; height: 18px; flex: none; }
+  /* Keep radio choices native; multi-select checkboxes use the shared style. */
+  .tk-opt input[type="radio"] { margin-top: .2rem; accent-color: var(--brand-600); width: 18px; height: 18px; flex: none; }
+  .tk-opt input[type="checkbox"] { margin-top: .2rem; }
   .tk-opt.is-checked {
     border-color: var(--brand-500);
     background: var(--brand-50);

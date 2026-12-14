@@ -1662,12 +1662,6 @@ html[data-theme="dark"] .dash-stat { box-shadow:none;border-color:var(--border);
 
 /* Visible, theme-aware selection and destructive actions. */
 .group-check { display:inline-flex; align-items:center; justify-content:center; min-width:40px; min-height:40px; cursor:pointer; flex:none; }
-.group-check input[type="checkbox"] { appearance:none; -webkit-appearance:none; display:grid; place-content:center; width:21px; height:21px; margin:0; border:2px solid var(--border-2); border-radius:6px; background:var(--surface); color:#fff; cursor:pointer; transition:background .15s, border-color .15s, box-shadow .15s; }
-.group-check input[type="checkbox"]:checked, .group-check input[type="checkbox"]:indeterminate { background-color:var(--brand-600); border-color:var(--brand-600); background-repeat:no-repeat; background-position:center; }
-.group-check input[type="checkbox"]:checked { background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23fff' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round' d='M3 8l3.2 3.2L13 4.5'/%3E%3C/svg%3E"); background-size:16px 16px; }
-.group-check input[type="checkbox"]:indeterminate { background-image:linear-gradient(#fff,#fff); background-size:10px 2px; }
-.group-check input[type="checkbox"]:focus-visible { outline:3px solid var(--brand-500); outline-offset:3px; }
-.group-check:hover input[type="checkbox"] { border-color:var(--brand-600); }
 .group-list-bulk .group-select-all { gap:2px; }
 .group-remove-button.p-btn { color:var(--danger); background:var(--surface); border:1px solid var(--danger); font-weight:700; }
 .group-remove-button.p-btn:hover { background:color-mix(in srgb, var(--danger) 10%, var(--surface)); }
@@ -1681,4 +1675,3 @@ html[data-theme="dark"] .dash-stat { box-shadow:none;border-color:var(--border);
 .group-remove-dialog p { line-height:1.8; }
 .group-remove-names { max-height:220px; overflow:auto; padding-inline-start:24px; }
 .group-remove-dialog [hidden] { display:none !important; }
-@media (forced-colors:active) { .group-check input[type="checkbox"] { appearance:auto; -webkit-appearance:checkbox; } }

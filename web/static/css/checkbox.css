@@ -1,0 +1,56 @@
+/* Shared checkbox treatment across public, admin, panel and exam screens.
+   Keep the native input in place for keyboard, labels and form validation. */
+input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-block;
+  box-sizing: border-box;
+  width: 21px;
+  height: 21px;
+  flex: 0 0 auto;
+  margin: 0;
+  vertical-align: middle;
+  border: 2px solid var(--muted);
+  border-color: color-mix(in srgb, var(--muted) 80%, var(--surface));
+  border-radius: 6px;
+  background: var(--surface);
+  cursor: pointer;
+  transition: background .15s, border-color .15s, box-shadow .15s;
+}
+input[type="checkbox"]:checked,
+input[type="checkbox"]:indeterminate {
+  border-color: var(--brand-600);
+  background-color: var(--brand-600);
+  background-repeat: no-repeat;
+  background-position: center;
+}
+input[type="checkbox"]:checked {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23fff' stroke-width='2.3' stroke-linecap='round' stroke-linejoin='round' d='M3 8l3.2 3.2L13 4.5'/%3E%3C/svg%3E");
+  background-size: 16px 16px;
+}
+input[type="checkbox"]:indeterminate {
+  background-image: linear-gradient(#fff, #fff);
+  background-size: 10px 2px;
+}
+input[type="checkbox"]:not(:disabled):hover { border-color: var(--brand-600); }
+input[type="checkbox"]:focus-visible { outline: 3px solid var(--brand-500); outline-offset: 3px; }
+input[type="checkbox"]:disabled { opacity: .55; cursor: not-allowed; }
+.p-check input[type="checkbox"] { margin-top: 3px; }
+
+/* Use the platform control, including its check mark and disabled colors, in
+   high-contrast/forced-colors modes where background images can be removed. */
+@media (forced-colors: active) {
+  input[type="checkbox"],
+  input[type="checkbox"]:checked,
+  input[type="checkbox"]:indeterminate,
+  input[type="checkbox"]:disabled,
+  input[type="checkbox"]:disabled:checked,
+  input[type="checkbox"]:disabled:indeterminate {
+    appearance: auto;
+    -webkit-appearance: checkbox;
+    background: revert;
+    border: revert;
+    opacity: 1;
+    forced-color-adjust: auto;
+  }
+}
