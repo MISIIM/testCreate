@@ -3,84 +3,87 @@
 <div class="participants-page">
   <header class="participants-page-head">
     <div>
-      <h1>شرکت‌کنندگان</h1>
-      <p class="p-hint">فهرست، افزودن تکی و بارگذاری گروهی را برای آزمون انتخاب‌شده مدیریت کنید.</p>
+      <p class="participants-eyebrow">مدیریت آزمون</p>
+      <h1>اتصال گروه‌ها به آزمون‌ها</h1>
+      <p class="p-hint">آزمون را انتخاب کنید و گروه‌های آن را مدیریت کنید.</p>
     </div>
-    {{if $d.SelectedExam}}<span class="participants-exam-chip">آزمون فعال: {{range $d.Exams}}{{if eq .ID $d.SelectedExam}}{{.Title}}{{end}}{{end}}</span>{{end}}
+    <a class="p-btn primary" href="/app/participants">مدیریت گروه‌ها</a>
   </header>
 
-  {{if $d.Error}}<div class="p-alert err" role="alert">{{$d.Error}}</div>{{end}}
+  <nav class="participants-nav" aria-label="بخش‌های شرکت‌کنندگان"><a href="/app/participants">گروه‌ها و اعضا</a><a href="/app/participants/exams" aria-current="page">اتصال گروه‌ها به آزمون‌ها</a></nav>
 
-  <section class="p-card participants-context-card">
-    <form method="get" action="/app/participants" class="participants-exam-form">
+  <section class="p-card participants-context-card" aria-labelledby="participants-context-title">
+    <div class="participants-context-copy">
+      <p class="participants-eyebrow">آزمون انتخاب‌شده</p>
+      <h2 id="participants-context-title">فهرست کدام آزمون؟</h2>
+      <p class="p-hint">با تغییر آزمون، فهرست و عملیات مربوط به همان آزمون نمایش داده می‌شود.</p>
+    </div>
+    <form method="get" action="/app/participants/exams" class="participants-exam-form" data-participants-exam-form>
       <label for="roster-exam">انتخاب آزمون</label>
-      <select class="p-select" id="roster-exam" name="exam" required {{if not $d.Exams}}disabled{{end}}>
+      <select class="p-select" id="roster-exam" name="exam" data-participants-exam-select required {{if not $d.Exams}}disabled{{end}}>
+        {{if not $d.Exams}}<option value="">آزمونی وجود ندارد</option>{{end}}
         {{range $d.Exams}}<option value="{{.ID}}" {{if eq .ID $d.SelectedExam}}selected{{end}}>{{.Title}} — {{fa .Count}} نفر</option>{{end}}
       </select>
       <button class="p-btn" type="submit" {{if not $d.Exams}}disabled{{end}}>نمایش فهرست</button>
     </form>
+    {{if $d.SelectedExam}}
+    {{range $d.Exams}}{{if eq .ID $d.SelectedExam}}
+    <div class="participants-context-summary" aria-label="خلاصه آزمون انتخاب‌شده">
+      <span><span class="participants-summary-label">آزمون</span><strong>{{.Title}}</strong></span>
+      <span><span class="participants-summary-label">وضعیت</span><strong>{{if eq .Status "draft"}}پیش‌نویس{{else if eq .Status "published"}}منتشرشده{{else if eq .Status "closed"}}بسته‌شده{{else}}{{.Status}}{{end}}</strong></span>
+      <span><span class="participants-summary-label">ثبت‌شده</span><strong>{{fa .Count}} نفر</strong></span>
+    </div>
+    {{end}}{{end}}
+    {{end}}
   </section>
 
-  <section class="p-card participants-actions-card" aria-labelledby="participants-actions-title">
-    <div class="participants-section-head">
-      <div>
-        <h2 id="participants-actions-title">افزودن شرکت‌کننده</h2>
-        <p class="p-hint">روش موردنظر را انتخاب کنید.</p>
-      </div>
-    </div>
-    <div class="participants-tabs" role="tablist" aria-label="روش افزودن شرکت‌کننده">
-      <button type="button" class="participants-tab" id="participants-tab-excel" role="tab" aria-controls="participants-panel-excel" aria-selected="{{if eq $d.ActiveTab "excel"}}true{{else}}false{{end}}" tabindex="{{if eq $d.ActiveTab "excel"}}0{{else}}-1{{end}}" data-participants-tab="excel">بارگذاری فایل اکسل</button>
-      <button type="button" class="participants-tab" id="participants-tab-manual" role="tab" aria-controls="participants-panel-manual" aria-selected="{{if eq $d.ActiveTab "manual"}}true{{else}}false{{end}}" tabindex="{{if eq $d.ActiveTab "manual"}}0{{else}}-1{{end}}" data-participants-tab="manual">افزودن تکی</button>
-    </div>
-
-    <section class="participants-tab-panel" id="participants-panel-excel" role="tabpanel" aria-labelledby="participants-tab-excel" data-participants-panel="excel" {{if ne $d.ActiveTab "excel"}}hidden{{end}}>
-      <div class="participants-upload-head">
-        <h3>بارگذاری گروهی با فایل اکسل</h3>
-        <a class="p-btn p-btn-download" href="/app/participants/template.xlsx" download="participants-template.xlsx">
-          <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M5 16v4h14v-4"/></svg>
-          <span>دانلود فایل نمونه اکسل</span>
-        </a>
-      </div>
-      <form method="post" action="/app/participants/upload" enctype="multipart/form-data" class="p-form participants-upload-form" style="max-width:720px">
-        <input type="hidden" name="_csrf" value="{{$.CSRF}}">
-        <input type="hidden" name="exam" value="{{$d.SelectedExam}}">
-        <div class="p-field"><label for="participants-file">فایل اکسل (.xlsx)</label><input class="p-input" id="participants-file" type="file" name="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required></div>
-        <button class="p-btn primary" type="submit" {{if not $d.SelectedExam}}disabled{{end}}>بارگذاری و پیش‌نمایش</button>
-      </form>
-    </section>
-
-    <section class="participants-tab-panel" id="participants-panel-manual" role="tabpanel" aria-labelledby="participants-tab-manual" data-participants-panel="manual" {{if ne $d.ActiveTab "manual"}}hidden{{end}}>
-      <h3>افزودن تکی شرکت‌کننده</h3>
-      <p class="p-hint">نام کاربری باید برای این آزمون یکتا باشد. رمز خالی به‌صورت تصادفی ساخته و اطلاعات ورود به‌شکل CSV دانلود می‌شود.</p>
-      <form method="post" action="/app/participants/manual" class="p-form participants-manual-form" style="max-width:720px">
-        <input type="hidden" name="_csrf" value="{{$.CSRF}}">
-        <input type="hidden" name="exam" value="{{$d.SelectedExam}}">
-        <div class="p-row">
-          <div class="p-field"><label for="manual-name">نام و نام خانوادگی</label><input class="p-input" id="manual-name" name="name" required maxlength="100" value="{{$d.Values.name}}"></div>
-          <div class="p-field"><label for="manual-mobile">موبایل</label><input class="p-input" id="manual-mobile" name="mobile" required dir="ltr" inputmode="tel" placeholder="09120000000" value="{{$d.Values.mobile}}"></div>
-        </div>
-        <div class="p-row">
-          <div class="p-field"><label for="manual-username">نام کاربری</label><input class="p-input" id="manual-username" name="username" required maxlength="64" value="{{$d.Values.username}}"></div>
-          <div class="p-field"><label for="manual-password">رمز عبور <span class="p-hint">اختیاری</span></label><input class="p-input" id="manual-password" name="password" type="password" maxlength="128" autocomplete="new-password"></div>
-        </div>
-        <button class="p-btn primary" type="submit" {{if not $d.SelectedExam}}disabled{{end}}>افزودن و دریافت اطلاعات ورود</button>
-      </form>
-    </section>
-  </section>
+  {{if $d.Error}}<div class="p-alert err" role="alert">{{$d.Error}}</div>{{end}}{{if $d.Message}}<div class="p-alert ok" role="status">{{$d.Message}}</div>{{end}}
+  {{if $d.SelectedExam}}<section class="p-card participants-list-card"><h2>گروه‌های آزمون</h2><p class="participants-warning">تغییر اعضا پیش از شروع آزمون خودکار اعمال می‌شود. پس از شروع، اتصال یا قطع اتصال فهرست را تغییر نمی‌دهد تا با تأیید مدیر همگام شود. قطع آخرین گروه آزمون را عمومی نمی‌کند.</p>
+    {{if $d.ExamStarted}}<form method="post" action="/app/participants/groups/exam" class="p-form"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="exam" value="{{$d.SelectedExam}}"><input type="hidden" name="return_to" value="exam"><input type="hidden" name="action" value="sync"><label><input type="checkbox" name="force" required> همگام‌سازی فهرست آزمون شروع‌شده را بر اساس گروه‌های فعلی تأیید می‌کنم.</label><button class="p-btn sm" type="submit">همگام‌سازی دستی آزمون</button></form>{{end}}
+    {{if $d.Groups}}<div class="group-exam-list">{{range $d.Groups}}<div class="group-exam-item"><div><strong>{{.Name}}</strong><p class="p-hint">{{fa .Count}} عضو · {{if .Attached}}متصل{{else}}متصل نیست{{end}}</p></div><form method="post" action="/app/participants/groups/exam"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="group" value="{{.ID}}"><input type="hidden" name="exam" value="{{$d.SelectedExam}}"><input type="hidden" name="return_to" value="exam"><input type="hidden" name="action" value="{{if .Attached}}detach{{else}}attach{{end}}"><button class="p-btn sm" type="submit">{{if .Attached}}قطع اتصال{{else}}اتصال گروه{{end}}</button></form></div>{{end}}</div>{{else}}<p>هنوز گروهی وجود ندارد. ابتدا در بخش گروه‌ها گروه بسازید.</p>{{end}}
+  </section>{{end}}
 
   <section class="p-card participants-list-card" aria-labelledby="participants-list-title">
     <div class="participants-section-head">
-      <div><h2 id="participants-list-title">فهرست شرکت‌کنندگان</h2><p class="p-hint">{{if $d.SelectedExam}}آزمون انتخاب‌شده — {{range $d.Exams}}{{if eq .ID $d.SelectedExam}}{{.Title}}{{end}}{{end}}{{else}}ابتدا یک آزمون انتخاب کنید.{{end}}</p></div>
+      <div>
+        <p class="participants-eyebrow">فهرست آزمون</p>
+        <h2 id="participants-list-title">فهرست شرکت‌کنندگان</h2>
+        <p class="p-hint">{{if $d.SelectedExam}}{{range $d.Exams}}{{if eq .ID $d.SelectedExam}}{{.Title}} — {{fa .Count}} نفر ثبت‌شده{{end}}{{end}}{{else}}برای مدیریت شرکت‌کنندگان ابتدا یک آزمون انتخاب کنید.{{end}}</p>
+      </div>
     </div>
     {{if $d.SelectedExam}}
-    <div class="participants-table-wrap">
-      <table class="p-table">
-        <thead><tr><th>نام</th><th>موبایل</th><th>نام کاربری</th><th>ثبت‌شده در</th></tr></thead>
-        <tbody>{{range $d.Entries}}<tr><td>{{.Name}}</td><td dir="ltr">{{.Mobile}}</td><td dir="ltr">{{.Username}}</td><td>{{.Created}}</td></tr>{{else}}<tr><td colspan="4">هنوز شرکت‌کننده‌ای برای این آزمون ثبت نشده است.</td></tr>{{end}}</tbody>
-      </table>
+      {{if $d.Entries}}
+      <div class="participants-search" data-participants-search-wrap hidden>
+        <label for="participants-search">جست‌وجو در فهرست</label>
+        <input class="p-input" id="participants-search" type="search" placeholder="نام، موبایل یا نام کاربری" autocomplete="off" data-participants-search>
+        <p class="p-hint" role="status" aria-live="polite" data-participants-search-status></p>
+      </div>
+      <div class="participants-table-wrap">
+        <table class="p-table participants-table">
+          <thead><tr><th scope="col">نام</th><th scope="col">موبایل</th><th scope="col">نام کاربری</th><th scope="col">ثبت‌شده در</th></tr></thead>
+          <tbody>{{range $d.Entries}}<tr data-participant-row><td>{{.Name}}</td><td dir="ltr">{{.Mobile}}</td><td dir="ltr">{{.Username}}</td><td>{{.Created}}</td></tr>{{end}}</tbody>
+        </table>
+      </div>
+      <p class="participants-no-results" data-participants-no-results hidden>شرکت‌کننده‌ای با این عبارت پیدا نشد.</p>
+      {{else}}
+      <div class="participants-empty">
+        <div class="participants-empty-icon" aria-hidden="true">♙</div>
+        <h3>هنوز کسی به این آزمون اضافه نشده است</h3>
+        <p>گروه اعضا را در بخش گروه‌ها بسازید و به این آزمون متصل کنید.</p>
+        <a class="p-btn primary" href="/app/participants">مدیریت گروه‌ها</a>
+      </div>
+      {{end}}
+    {{else}}
+    <div class="participants-empty">
+      <div class="participants-empty-icon" aria-hidden="true">▤</div>
+      <h3>{{if $d.Exams}}آزمون را انتخاب کنید{{else}}هنوز آزمونی ندارید{{end}}</h3>
+      <p>{{if $d.Exams}}برای دیدن فهرست، آزمون موردنظر را از بالا انتخاب کنید.{{else}}ابتدا یک آزمون بسازید تا بتوانید شرکت‌کنندگان آن را مدیریت کنید.{{end}}</p>
+      {{if not $d.Exams}}<a class="p-btn primary" href="/app/exams/new">ساخت آزمون</a>{{end}}
     </div>
-    {{else}}<p class="p-hint">ابتدا یک آزمون بسازید تا بتوانید فهرست آن را مدیریت کنید.</p>{{end}}
+    {{end}}
   </section>
+
+
 </div>
 <script src="{{asset "/static/js/participants.js"}}" defer></script>
 {{end}}

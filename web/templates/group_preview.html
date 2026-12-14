@@ -1,0 +1,35 @@
+{{define "content"}}
+{{$d := .Data}}
+<section class="p-card group-preview">
+  <header class="group-preview-header">
+    <div><a class="group-preview-back" href="/app/participants?group={{$d.GroupID}}">← بازگشت به گروه</a><h1>بررسی اعضای {{$d.GroupName}}</h1><p class="p-hint">اطلاعات را اصلاح کنید و سپس برای ثبت تأیید کنید.</p></div>
+    <p class="p-hint group-preview-timer" role="status" aria-live="polite" data-group-draft-seconds="{{$d.RemainingSeconds}}">این پیش‌نمایش پس از ۱۵ دقیقه منقضی می‌شود.</p>
+  </header>
+  {{if $d.Error}}<div class="p-alert err" role="alert">{{$d.Error}}</div>{{end}}
+  <form method="post" action="/app/participants/groups/import/review" class="p-form group-preview-form" data-group-preview-form>
+    <input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="group" value="{{$d.GroupID}}"><input type="hidden" name="draft" value="{{$d.Token}}">
+    <details class="group-preview-settings" {{if lt $d.SelectedCol 0}}open{{end}}><summary>تنظیمات فایل</summary><div class="p-field"><label for="group-login-column">ستون نام کاربری</label><select class="p-select" id="group-login-column" name="login_column" required>{{range $d.Headers}}<option value="{{.Index}}" {{if eq .Index $d.SelectedCol}}selected{{end}}>{{.Label}}</option>{{end}}</select><p class="p-hint">با تغییر ستون، نام‌های کاربری از ستون جدید خوانده می‌شوند.</p><p class="p-hint">رمز فایل نمایش داده نمی‌شود و اطلاعات ورود حساب موجود بازنویسی نمی‌شود.</p></div></details>
+    <div class="group-preview-toolbar">
+      <div class="group-preview-summary" role="status"><strong>{{fa $d.Remaining}} ردیف برای ثبت</strong><span> · {{fa $d.Errors}} نیازمند اصلاح</span></div>
+      <label class="group-filter" data-group-filter-wrap hidden><input type="checkbox" data-group-filter-errors> فقط خطادارها <span class="p-hint">(آخرین بررسی)</span></label>
+      <div class="group-preview-toolbar-actions"><button class="p-btn sm" type="submit" name="action" value="review" formnovalidate>بررسی اصلاحات</button>{{if and $d.Reviewed (eq $d.Errors 0) (gt $d.Remaining 0)}}<button class="p-btn primary sm" type="submit" formaction="/app/participants/groups/import/commit" formnovalidate>تأیید و افزودن</button>{{end}}</div>
+    </div>
+    <div class="group-preview-list">
+    {{range $d.Rows}}<article class="group-preview-row {{if .Removed}}group-row-removed{{else if .Problem}}group-row-error{{end}}" data-group-row data-group-error="{{if and .Problem (not .Removed)}}true{{else}}false{{end}}">
+      <div class="group-row-head"><strong>ردیف {{fa .Number}}</strong>{{if .Removed}}<span>کنار گذاشته شده</span>{{else if .Problem}}<span class="group-row-status">نیازمند اصلاح</span>{{end}}</div>
+      <div class="group-row-fields">
+        {{if $d.HasFirst}}<div class="p-field"><label for="first-{{.Number}}">نام</label><input class="p-input" id="first-{{.Number}}" name="row.{{.Number}}.first" value="{{.First}}" maxlength="100" {{if .NameError}}aria-invalid="true" aria-describedby="name-error-{{.Number}}"{{end}}>{{if .NameError}}<p class="group-cell-error" id="name-error-{{.Number}}">{{.NameError}}</p>{{end}}</div>{{if $d.HasLast}}<div class="p-field"><label for="last-{{.Number}}">نام خانوادگی</label><input class="p-input" id="last-{{.Number}}" name="row.{{.Number}}.last" value="{{.Last}}" maxlength="100" {{if .NameError}}aria-invalid="true" aria-describedby="name-error-{{.Number}}"{{end}}></div>{{end}}{{else}}<div class="p-field"><label for="name-{{.Number}}">نام و نام خانوادگی</label><input class="p-input" id="name-{{.Number}}" name="row.{{.Number}}.name" value="{{.Name}}" maxlength="100" {{if .NameError}}aria-invalid="true" aria-describedby="name-error-{{.Number}}"{{end}}>{{if .NameError}}<p class="group-cell-error" id="name-error-{{.Number}}">{{.NameError}}</p>{{end}}</div>{{end}}
+        <div class="p-field"><label for="mobile-{{.Number}}">موبایل</label><input class="p-input" id="mobile-{{.Number}}" name="row.{{.Number}}.mobile" value="{{.Mobile}}" dir="ltr" inputmode="tel" {{if .MobileError}}aria-invalid="true" aria-describedby="mobile-error-{{.Number}}"{{end}}>{{if .MobileError}}<p class="group-cell-error" id="mobile-error-{{.Number}}">{{.MobileError}}</p>{{end}}</div>
+        <div class="p-field"><label for="login-{{.Number}}">نام کاربری</label><input class="p-input" id="login-{{.Number}}" name="row.{{.Number}}.login" value="{{.Login}}" dir="auto" maxlength="64" {{if .LoginError}}aria-invalid="true" aria-describedby="login-error-{{.Number}}"{{end}}>{{if .LoginError}}<p class="group-cell-error" id="login-error-{{.Number}}">{{.LoginError}}</p>{{end}}</div>
+      </div>
+      {{if .Removed}}<div class="group-row-actions"><button class="p-btn sm" type="submit" name="action" value="restore:{{.Number}}" formnovalidate>بازگرداندن ردیف</button></div>{{else}}
+        {{if or .AccountError .CanReuse .NeedsReview}}<div class="group-account-conflict"><div>{{if .AccountError}}<p class="group-cell-error">{{.AccountError}}</p>{{end}}{{if .ExistingName}}<p class="p-hint">حساب موجود: {{.ExistingName}} — <bdi>{{.ExistingIdentifier}}</bdi></p>{{end}}</div>{{if .CanReuse}}<button class="p-btn sm" type="submit" name="action" value="reuse:{{.Number}}" formnovalidate>تأیید استفاده از حساب موجود</button>{{end}}{{if .NeedsReview}}<a href="/app/participants" target="_blank" rel="noopener">بررسی اطلاعات ورود</a>{{end}}</div>{{end}}
+        <details class="group-row-more" {{if .PasswordError}}open{{end}}><summary>رمز و عملیات ردیف</summary><div class="group-row-more-content"><div class="p-field"><label for="password-{{.Number}}">رمز جدید</label><input class="p-input" id="password-{{.Number}}" type="password" name="row.{{.Number}}.password" autocomplete="new-password" placeholder="بدون تغییر" {{if .PasswordError}}aria-invalid="true" aria-describedby="password-error-{{.Number}}"{{end}}><p class="p-hint">{{if .PasswordSet}}رمز در پیش‌نویس وجود دارد و نمایش داده نمی‌شود.{{else}}رمز خالی است؛ برای حساب جدید رمز ساخته می‌شود.{{end}}</p>{{if .PasswordSet}}<label><input type="checkbox" name="row.{{.Number}}.clear_password"> خالی‌کردن رمز این ردیف</label>{{end}}{{if .PasswordError}}<p class="group-cell-error" id="password-error-{{.Number}}">{{.PasswordError}}</p>{{end}}</div><button class="p-btn sm ghost" type="submit" name="action" value="remove:{{.Number}}" formnovalidate>کنارگذاشتن ردیف</button></div></details>
+      {{end}}
+    </article>{{end}}</div>
+    <p class="p-hint" role="status" data-group-preview-busy hidden>در حال بررسی؛ لطفاً کمی صبر کنید.</p>
+    <div class="p-actions group-preview-actions"><button class="p-btn" type="submit" name="action" value="review" formnovalidate>بررسی اصلاحات</button>{{if and $d.Reviewed (eq $d.Errors 0) (gt $d.Remaining 0)}}<button class="p-btn primary" type="submit" formaction="/app/participants/groups/import/commit" formnovalidate>تأیید و افزودن به گروه</button>{{end}}</div>
+  </form>
+</section>
+<script src="{{asset "/static/js/group-preview.js"}}" defer></script>
+{{end}}
