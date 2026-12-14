@@ -1,6 +1,7 @@
 package panel
 
 import (
+	"database/sql"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -51,4 +52,46 @@ func resultsListURL(examID int64, f resultsFilter) string {
 		return path + "?" + v.Encode()
 	}
 	return path
+}
+
+// Keep missing values distinct from an actual zero, both in the page and CSV.
+func resultScoreValue(score sql.NullFloat64) string {
+	if !score.Valid {
+		return ""
+	}
+	return strconv.FormatFloat(score.Float64, 'f', 2, 64)
+}
+
+// A stored partial score is not a final mark while manual grading is pending.
+func resultScoreDisplay(status string, score sql.NullFloat64) (string, bool) {
+	switch status {
+	case "in_progress":
+		return "هنوز مشخص نیست", false
+	case "submitted":
+		return "در انتظار نتیجه", false
+	case "pending_manual":
+		if score.Valid {
+			return resultScoreValue(score), true
+		}
+		return "در انتظار تصحیح", false
+	case "graded", "auto_graded":
+		if score.Valid {
+			return resultScoreValue(score), false
+		}
+		return "نامشخص", false
+	case "voided":
+		return "باطل‌شده", false
+	default:
+		return "نامشخص", false
+	}
+}
+
+func resultSubmittedDisplay(status string, submitted sql.NullTime) string {
+	if submitted.Valid {
+		return fmtLocal(submitted.Time)
+	}
+	if status == "in_progress" {
+		return "هنوز ارسال نشده"
+	}
+	return "زمان ارسال ثبت نشده"
 }

@@ -5,6 +5,7 @@
   <a class="p-btn sm" href="/app/exams/{{$d.Exam.ID}}">بازگشت به آزمون</a>
   {{if $d.CanExport}}
   <a class="p-btn sm" href="/app/exams/{{$d.Exam.ID}}/results.csv">دانلود CSV همه نتایج</a>
+  <span class="p-hint">در خروجی نمره ثبت‌شده همراه وضعیت می‌آید؛ <bdi dir="ltr">pending_manual</bdi> یعنی موقت و مقدار ثبت‌نشده خالی است.</span>
   {{else}}
   <span class="b b-gray u-self-center">خروجی اکسل در پلن فعلی نیست</span>
   {{end}}
@@ -17,7 +18,7 @@
     <div class="p-card p-stat"><span class="p-stat-label">بیشترین نمره</span><span class="p-stat-value">{{if $d.Max}}{{fa $d.Max}}{{else}}—{{end}}</span></div>
     <div class="p-card p-stat"><span class="p-stat-label">کمترین نمره</span><span class="p-stat-value">{{if $d.Min}}{{fa $d.Min}}{{else}}—{{end}}</span></div>
   </div>
-  <p class="p-hint">آمار نمره بر اساس نتایج تصحیح‌شده کل آزمون است و با فیلتر فهرست تغییر نمی‌کند.</p>
+  <p class="p-hint">آمار نمره بر اساس نمره‌های ثبت‌شده و تصحیح‌شده کل آزمون است و با فیلتر فهرست تغییر نمی‌کند.</p>
   {{if $d.Pending}}<div class="p-alert info u-mb1">{{fa $d.Pending}} پاسخ تشریحی در انتظار تصحیح دستی است.</div>{{end}}
 </div>
 
@@ -42,7 +43,7 @@
         {{range $i, $r := $d.Rows}}<tr role="row" data-results-row>
           <td role="cell" data-label="ردیف" class="p-num u-muted">{{fa (add $i $d.List.First)}}</td>
           <td role="cell" data-label="نام"><strong>{{$r.Name}}</strong></td>
-          <td role="cell" data-label="نمره" class="p-num">{{fa $r.Score}}</td>
+          <td role="cell" data-label="نمره" class="p-num">{{fa $r.Score}}{{if $r.ScoreProvisional}} <span class="b b-amber">موقت</span>{{end}}</td>
           <td role="cell" data-label="وضعیت">{{if eq $r.Status "تصحیح‌شده"}}<span class="b b-green">{{$r.Status}}</span>{{else if eq $r.Status "در انتظار تصحیح"}}<span class="b b-amber">{{$r.Status}}</span>{{else if eq $r.Status "در حال آزمون"}}<span class="b b-blue">{{$r.Status}}</span>{{else}}<span class="b b-gray">{{$r.Status}}</span>{{end}}</td>
           <td role="cell" data-label="شروع" class="u-dim-nowrap">{{fa $r.StartedAt}}</td><td role="cell" data-label="ارسال" class="u-dim-nowrap">{{fa $r.Submitted}}</td>
           <td role="cell" data-label="تغییر تب" class="p-num">{{if $r.TabSwitch}}<span class="b b-amber">{{fa $r.TabSwitch}}</span>{{else}}—{{end}}</td>
