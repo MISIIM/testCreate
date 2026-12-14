@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/lib/pq"
+
 	"github.com/misiim/omegaform/internal/auth"
 	"github.com/misiim/omegaform/internal/db"
 )
@@ -57,12 +59,15 @@ type groupExam struct {
 	Attached, Started bool
 }
 type groupsPageData struct {
-	Groups                       []groupItem
-	People                       []groupPerson
-	Exams                        []groupExam
-	Selected                     int64
-	SelectedName, Error, Message string
-	ExamsVersion                 string
+	Groups                          []groupItem
+	People                          []groupPerson
+	Exams                           []groupExam
+	Selected                        int64
+	SelectedName, Error, Message    string
+	ExamsVersion                    string
+	Search, Sort                    string
+	Total, Page, Pages, First, Last int
+	PrevURL, NextURL                string
 }
 
 func groupLocation(id int64, key, message string) string {
@@ -78,13 +83,40 @@ func groupLocation(id int64, key, message string) string {
 	}
 	return "/app/participants?" + v.Encode()
 }
+func groupReturnLocation(id int64, r *http.Request) string {
+	if id <= 0 {
+		return groupLocation(id, "", "")
+	}
+	v := url.Values{"group": {strconv.FormatInt(id, 10)}}
+	q := strings.TrimSpace(r.FormValue("return_q"))
+	if len([]rune(q)) > 100 {
+		q = string([]rune(q)[:100])
+	}
+	if q != "" {
+		v.Set("q", q)
+	}
+	sort := r.FormValue("return_sort")
+	if sort == "name" || sort == "newest" || sort == "oldest" {
+		v.Set("sort", sort)
+	}
+	page, e := strconv.Atoi(r.FormValue("return_page"))
+	if e == nil && page > 0 {
+		v.Set("page", strconv.Itoa(page))
+	}
+	return "/app/participants?" + v.Encode()
+}
 func (a *App) groupRedirect(w http.ResponseWriter, r *http.Request, id int64, err error) {
+	location := groupReturnLocation(id, r)
+	key, message := "ok", "تغییرات ذخیره شد."
 	if err != nil {
 		a.Log.Warn("group operation failed", "error_type", fmt.Sprintf("%T", err))
-		http.Redirect(w, r, groupLocation(id, "err", groupPublicError(err)), http.StatusSeeOther)
-		return
+		key, message = "err", groupPublicError(err)
 	}
-	http.Redirect(w, r, groupLocation(id, "ok", "تغییرات ذخیره شد."), http.StatusSeeOther)
+	separator := "?"
+	if strings.Contains(location, "?") {
+		separator = "&"
+	}
+	http.Redirect(w, r, location+separator+url.Values{key: {message}}.Encode(), http.StatusSeeOther)
 }
 func (a *App) groupTx(ctx context.Context, u *auth.User, fn func(context.Context, *sql.Tx) error) error {
 	return a.DB.InScope(ctx, db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
@@ -99,6 +131,10 @@ func validGroup(ctx context.Context, tx *sql.Tx, tenant, id int64) error {
 	return tx.QueryRowContext(ctx, `SELECT id FROM participant_groups WHERE id=$1 AND tenant_id=$2`, id, tenant).Scan(&found)
 }
 
+func normalizeGroupSearch(s string) string {
+	return strings.ToLower(strings.NewReplacer("۰", "0", "۱", "1", "۲", "2", "۳", "3", "۴", "4", "۵", "5", "۶", "6", "۷", "7", "۸", "8", "۹", "9", "٠", "0", "١", "1", "٢", "2", "٣", "3", "٤", "4", "٥", "5", "٦", "6", "٧", "7", "٨", "8", "٩", "9", "ي", "ی", "ك", "ک").Replace(s))
+}
+
 func (a *App) Groups(w http.ResponseWriter, r *http.Request) {
 	u := a.participantPageAccess(w, r)
 	if u == nil {
@@ -106,6 +142,18 @@ func (a *App) Groups(w http.ResponseWriter, r *http.Request) {
 	}
 	selected, _ := strconv.ParseInt(r.URL.Query().Get("group"), 10, 64)
 	d := groupsPageData{Selected: selected, Error: r.URL.Query().Get("err"), Message: r.URL.Query().Get("ok")}
+	d.Search = strings.TrimSpace(r.URL.Query().Get("q"))
+	if len([]rune(d.Search)) > 100 {
+		d.Search = string([]rune(d.Search)[:100])
+	}
+	d.Sort = r.URL.Query().Get("sort")
+	if d.Sort != "newest" && d.Sort != "oldest" {
+		d.Sort = "name"
+	}
+	d.Page, _ = strconv.Atoi(r.URL.Query().Get("page"))
+	if d.Page < 1 {
+		d.Page = 1
+	}
 	err := a.groupTx(r.Context(), u, func(ctx context.Context, tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT g.id,g.name,(SELECT count(*) FROM participant_group_members m WHERE m.group_id=g.id AND m.tenant_id=g.tenant_id),g.legacy_exam_id IS NOT NULL FROM participant_groups g WHERE g.tenant_id=$1 ORDER BY g.created_at DESC,g.id DESC`, u.TenantID)
 		if err != nil {
@@ -137,7 +185,47 @@ func (a *App) Groups(w http.ResponseWriter, r *http.Request) {
 			d.Selected = 0
 			return nil
 		}
-		rows, err = tx.QueryContext(ctx, `SELECT p.id,p.full_name,p.mobile,COALESCE(p.identifier,''),p.needs_review FROM participant_group_members m JOIN participant_profiles p ON p.id=m.participant_id AND p.tenant_id=m.tenant_id WHERE m.tenant_id=$1 AND m.group_id=$2 ORDER BY p.full_name,p.mobile`, u.TenantID, d.Selected)
+		search := normalizeGroupSearch(d.Search)
+		search = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(search)
+		where := ` FROM participant_group_members m JOIN participant_profiles p ON p.id=m.participant_id AND p.tenant_id=m.tenant_id WHERE m.tenant_id=$1 AND m.group_id=$2 AND ($3='' OR lower(translate(p.full_name || ' ' || p.mobile || ' ' || COALESCE(p.identifier,''),'۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩يك','01234567890123456789یک')) LIKE '%' || $3 || '%' ESCAPE '\')`
+		if err = tx.QueryRowContext(ctx, `SELECT count(*)`+where, u.TenantID, d.Selected, search).Scan(&d.Total); err != nil {
+			return err
+		}
+		d.Pages = (d.Total + 14) / 15
+		if d.Pages < 1 {
+			d.Pages = 1
+		}
+		if d.Page > d.Pages {
+			d.Page = d.Pages
+		}
+		if d.Total > 0 {
+			d.First = (d.Page-1)*15 + 1
+			d.Last = d.Page * 15
+			if d.Last > d.Total {
+				d.Last = d.Total
+			}
+		}
+		order := `p.full_name,p.mobile,p.id`
+		if d.Sort == "newest" {
+			order = `m.created_at DESC,m.participant_id DESC`
+		}
+		if d.Sort == "oldest" {
+			order = `m.created_at,m.participant_id`
+		}
+		pageURL := func(page int) string {
+			v := url.Values{"group": {strconv.FormatInt(d.Selected, 10)}, "sort": {d.Sort}, "page": {strconv.Itoa(page)}}
+			if d.Search != "" {
+				v.Set("q", d.Search)
+			}
+			return "/app/participants?" + v.Encode()
+		}
+		if d.Page > 1 {
+			d.PrevURL = pageURL(d.Page - 1)
+		}
+		if d.Page < d.Pages {
+			d.NextURL = pageURL(d.Page + 1)
+		}
+		rows, err = tx.QueryContext(ctx, `SELECT p.id,p.full_name,p.mobile,COALESCE(p.identifier,''),p.needs_review`+where+` ORDER BY `+order+` LIMIT 15 OFFSET $4`, u.TenantID, d.Selected, search, (d.Page-1)*15)
 		if err != nil {
 			return err
 		}
@@ -158,7 +246,11 @@ func (a *App) Groups(w http.ResponseWriter, r *http.Request) {
 		for i := range d.People {
 			byPerson[d.People[i].ID] = i
 		}
-		rows, err = tx.QueryContext(ctx, `SELECT m.participant_id,g.id,g.name FROM participant_group_members m JOIN participant_groups g ON g.id=m.group_id AND g.tenant_id=m.tenant_id WHERE m.tenant_id=$1 AND m.participant_id IN (SELECT participant_id FROM participant_group_members WHERE tenant_id=$1 AND group_id=$2) ORDER BY g.id`, u.TenantID, d.Selected)
+		ids := make([]int64, 0, len(d.People))
+		for _, p := range d.People {
+			ids = append(ids, p.ID)
+		}
+		rows, err = tx.QueryContext(ctx, `SELECT m.participant_id,g.id,g.name FROM participant_group_members m JOIN participant_groups g ON g.id=m.group_id AND g.tenant_id=m.tenant_id WHERE m.tenant_id=$1 AND m.participant_id=ANY($2) ORDER BY g.id`, u.TenantID, pq.Array(ids))
 		if err != nil {
 			return err
 		}
@@ -186,7 +278,7 @@ func (a *App) Groups(w http.ResponseWriter, r *http.Request) {
 		for i := range d.People {
 			byID[d.People[i].ID] = i
 		}
-		rows, err = tx.QueryContext(ctx, `SELECT p.id,e.title,r.full_name,r.identifier FROM participant_group_members m JOIN participant_profiles p ON p.id=m.participant_id AND p.tenant_id=m.tenant_id JOIN exam_roster r ON r.group_participant_id=p.id AND r.tenant_id=p.tenant_id AND r.legacy_credential JOIN exams e ON e.id=r.exam_id AND e.tenant_id=r.tenant_id WHERE m.tenant_id=$1 AND m.group_id=$2 AND p.needs_review ORDER BY p.id,e.id LIMIT 10000`, u.TenantID, d.Selected)
+		rows, err = tx.QueryContext(ctx, `SELECT p.id,e.title,r.full_name,r.identifier FROM participant_group_members m JOIN participant_profiles p ON p.id=m.participant_id AND p.tenant_id=m.tenant_id JOIN exam_roster r ON r.group_participant_id=p.id AND r.tenant_id=p.tenant_id AND r.legacy_credential JOIN exams e ON e.id=r.exam_id AND e.tenant_id=r.tenant_id WHERE m.tenant_id=$1 AND m.group_id=$2 AND p.id=ANY($3) AND p.needs_review ORDER BY p.id,e.id LIMIT 10000`, u.TenantID, d.Selected, pq.Array(ids))
 		if err != nil {
 			return err
 		}
