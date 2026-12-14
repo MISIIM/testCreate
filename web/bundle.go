@@ -16,6 +16,7 @@ var (
 		"static/css/forms.css",
 		"static/css/panel.css",
 		"static/css/auth.css",
+		"static/css/checkbox.css", // shared controls come last in every layout
 	}
 	jsFiles = []string{
 		"static/js/app.js",
