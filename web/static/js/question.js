@@ -12,6 +12,14 @@
   var previewImg = document.getElementById("image-preview-img");
   var objectURL = "";
   var imageNote = document.getElementById("image-upload-note");
+  var imageAccess = document.getElementById("image-accessibility");
+  function syncImageAccess() {
+    // Leave a previously submitted value/error visible after server validation.
+    if (imageAccess) imageAccess.hidden = !(file.files && file.files.length) &&
+      !imageAccess.querySelector('[aria-invalid="true"]') &&
+      !imageAccess.querySelector('input[name="image_kind"]:checked');
+  }
+  syncImageAccess();
 
   function syncType() {
     var descriptive = typeSel.value === "descriptive";
@@ -43,11 +51,12 @@
     if (objectURL) URL.revokeObjectURL(objectURL);
     var selectedFile = file.files && file.files[0];
     if (imageNote) imageNote.textContent = "";
-    if (!selectedFile) { preview.hidden = true; return; }
+    if (!selectedFile) { preview.hidden = true; syncImageAccess(); return; }
     if (!/^image\/(png|jpeg)$/.test(selectedFile.type) || selectedFile.size > 40 * 1024 * 1024) {
       file.value = "";
       preview.hidden = true;
       if (imageNote) imageNote.textContent = "تصویر باید PNG یا JPEG باشد و حجم اولیهٔ آن کمتر از ۴۰ مگابایت باشد.";
+      syncImageAccess();
       return;
     }
     if (selectedFile.size > 10 * 1024 * 1024 && imageNote) {
@@ -56,6 +65,7 @@
     objectURL = URL.createObjectURL(selectedFile);
     previewImg.src = objectURL;
     preview.hidden = false;
+    syncImageAccess();
   });
 
   document.getElementById("remove-image").addEventListener("click", function () {
@@ -64,6 +74,7 @@
     previewImg.removeAttribute("src");
     if (objectURL) URL.revokeObjectURL(objectURL);
     objectURL = "";
+    syncImageAccess();
   });
 
   document.getElementById("add-opt").addEventListener("click", function () {
