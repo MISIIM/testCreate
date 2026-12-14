@@ -1703,3 +1703,19 @@ html[data-theme="dark"] .dash-stat { box-shadow:none;border-color:var(--border);
 .participants-navigation-status { margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
 .participants-navigation-status[hidden] { display: none; }
 .participants-page[aria-busy="true"] { opacity: .7; }
+
+/* Exam results: the list filters stay compact and table rows reflow on phones. */
+.results-filters { display:flex; flex-wrap:wrap; align-items:end; gap:12px; margin:18px 0 4px; }
+.results-filters .p-field { flex:1 1 170px; min-width:0; }
+.results-filters .p-field:first-child { flex:2 1 230px; }
+.results-live { min-height:1.7em; margin:4px 0; }
+.results-pagination { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+@media (max-width:700px) {
+ .results-table-wrap { overflow:visible; border:0; background:transparent; }
+ .p-table-results { min-width:0; }
+ .p-table-results, .p-table-results tbody, .p-table-results tr, .p-table-results td { display:block; width:100% !important; }
+ .p-table-results thead { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); }
+ .p-table-results tr { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:8px 12px; margin-bottom:10px; }
+ .p-table-results td { display:flex; align-items:baseline; justify-content:space-between; gap:12px; padding:7px 0; border:0; white-space:normal; }
+ .p-table-results td::before { content:attr(data-label); color:var(--muted); font-size:12px; flex:none; }
+}
