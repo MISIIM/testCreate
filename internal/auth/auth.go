@@ -104,7 +104,7 @@ type Sender interface {
 type logSender struct{ log *slog.Logger }
 
 func (s logSender) Send(_ context.Context, mobile, text string) error {
-	s.log.Info("پیامک (ارسال‌کننده آزمایشی)", "mobile", mobile, "text", text)
+	s.log.Info("SMS (test sender)", "mobile", mobile, "text", text)
 	return nil
 }
 

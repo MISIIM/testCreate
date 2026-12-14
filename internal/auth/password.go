@@ -167,7 +167,7 @@ func (s *Service) PasswordLogin(render Renderer) http.HandlerFunc {
 			return
 		}
 		if err != nil {
-			s.Log.Error("خواندن کاربر ناموفق", "err", err)
+			s.Log.Error("Failed to read user", "err", err)
 			show("password", "خطای موقت؛ دوباره تلاش کن.")
 			return
 		}
@@ -176,7 +176,7 @@ func (s *Service) PasswordLogin(render Renderer) http.HandlerFunc {
 			return
 		}
 		if !VerifyPassword(stored.String, pass) {
-			s.Log.Warn("رمز نادرست", "mobile", mobile)
+			s.Log.Warn("Incorrect password", "mobile", mobile)
 			show("password", "شماره یا رمز عبور نادرست است.")
 			return
 		}
@@ -233,7 +233,7 @@ func (s *Service) PasswordCreate(render Renderer) http.HandlerFunc {
 				mobile).Scan(&uid, &stored)
 		})
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			s.Log.Error("خواندن کاربر ناموفق", "err", err)
+			s.Log.Error("Failed to read user", "err", err)
 			show("signup", "خطای موقت؛ دوباره تلاش کن.")
 			return
 		}
@@ -244,7 +244,7 @@ func (s *Service) PasswordCreate(render Renderer) http.HandlerFunc {
 
 		hash, err := HashPassword(pass)
 		if err != nil {
-			s.Log.Error("درهم‌سازی رمز ناموفق", "err", err)
+			s.Log.Error("Failed to hash password", "err", err)
 			show("signup", "خطای داخلی؛ دوباره تلاش کن.")
 			return
 		}
@@ -258,7 +258,7 @@ func (s *Service) PasswordCreate(render Renderer) http.HandlerFunc {
 		// اگر قبل از ساخت بنویسیم، حساب تازه‌ساخته بدون رمز می‌ماند.
 		u, err := s.EnsureAccount(r.Context(), mobile, fullName)
 		if err != nil {
-			s.Log.Error("ساخت حساب ناموفق", "err", err)
+			s.Log.Error("Failed to create account", "err", err)
 			show("signup", "ساخت حساب ناموفق بود؛ دوباره تلاش کن.")
 			return
 		}
@@ -269,17 +269,17 @@ func (s *Service) PasswordCreate(render Renderer) http.HandlerFunc {
 				  WHERE id = $1`, u.ID, hash)
 			return e
 		}); err != nil {
-			s.Log.Error("ذخیره رمز ناموفق", "err", err)
+			s.Log.Error("Failed to save password", "err", err)
 			show("signup", "ذخیره رمز ناموفق بود؛ دوباره تلاش کن.")
 			return
 		}
 
 		if err := s.Login(r.Context(), w, u); err != nil {
-			s.Log.Error("ساخت نشست ناموفق", "err", err)
+			s.Log.Error("Failed to create session", "err", err)
 			http.Error(w, "خطای داخلی سرور", http.StatusInternalServerError)
 			return
 		}
-		s.Log.Info("حساب ساخته شد", "user_id", u.ID, "tenant_id", u.TenantID)
+		s.Log.Info("Account created", "user_id", u.ID, "tenant_id", u.TenantID)
 		s.redirectAfter(w, r, u, next)
 	}
 }
@@ -302,7 +302,7 @@ func (s *Service) finishLogin(w http.ResponseWriter, r *http.Request, mobile, fu
 	render Renderer) {
 	u, err := s.EnsureAccount(r.Context(), mobile, fullName)
 	if err != nil {
-		s.Log.Error("ساخت حساب ناموفق", "err", err)
+		s.Log.Error("Failed to create account", "err", err)
 		support, supportLink := s.Support()
 		render(w, r, "layout", "login", LoginData{
 			Step: "password", Tab: "password", Mobile: mobile, Next: next,
@@ -312,11 +312,11 @@ func (s *Service) finishLogin(w http.ResponseWriter, r *http.Request, mobile, fu
 		return
 	}
 	if err := s.Login(r.Context(), w, u); err != nil {
-		s.Log.Error("ساخت نشست ناموفق", "err", err)
+		s.Log.Error("Failed to create session", "err", err)
 		http.Error(w, "خطای داخلی سرور", http.StatusInternalServerError)
 		return
 	}
-	s.Log.Info("ورود موفق", "user_id", u.ID, "tenant_id", u.TenantID, "method", "password")
+	s.Log.Info("Login successful", "user_id", u.ID, "tenant_id", u.TenantID, "method", "password")
 	s.redirectAfter(w, r, u, next)
 }
 

@@ -56,7 +56,7 @@ func (a *App) UpdateSchedule(w http.ResponseWriter, r *http.Request) {
 		return e
 	})
 	if err != nil {
-		a.Log.Error("ویرایش زمان آزمون ناموفق", "err", err)
+		a.Log.Error("Failed to edit exam schedule", "err", err)
 		a.fail(w, r, http.StatusInternalServerError, "ذخیره زمان‌بندی ناموفق بود.")
 		return
 	}

@@ -227,7 +227,7 @@ func (a *App) Groups(w http.ResponseWriter, r *http.Request) {
 		return errVersion
 	})
 	if err != nil {
-		a.Log.Error("خواندن گروه‌ها ناموفق", "err", err)
+		a.Log.Error("Failed to read groups", "err", err)
 		a.fail(w, r, 500, "خواندن گروه‌ها ناموفق بود.")
 		return
 	}

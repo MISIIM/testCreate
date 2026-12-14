@@ -337,7 +337,7 @@ func (a *App) Start(w http.ResponseWriter, r *http.Request) {
 			rejoin("empty")
 			return
 		}
-		a.Log.Error("ساخت تلاش ناموفق", "err", err, "exam", e.ID)
+		a.Log.Error("Failed to create attempt", "err", err, "exam", e.ID)
 		rejoin("err")
 		return
 	}
@@ -501,7 +501,7 @@ func (a *App) State(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		a.Log.Error("خواندن برگه ناموفق", "err", err)
+		a.Log.Error("Failed to read exam sheet", "err", err)
 		writeJSON(w, 500, map[string]any{"error": "server"})
 		return
 	}
@@ -569,7 +569,7 @@ func (a *App) Answer(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		a.Log.Error("ذخیره پاسخ ناموفق", "err", err)
+		a.Log.Error("Failed to save answer", "err", err)
 		writeJSON(w, 500, map[string]any{"error": "server"})
 		return
 	}
@@ -591,7 +591,7 @@ func (a *App) Submit(w http.ResponseWriter, r *http.Request) {
 	}
 	if att.Status == "in_progress" {
 		if err := a.grade(r.Context(), e, att.ID); err != nil {
-			a.Log.Error("تصحیح ناموفق", "err", err)
+			a.Log.Error("Failed to grade attempt", "err", err)
 			writeJSON(w, 500, map[string]any{"error": "server"})
 			return
 		}
@@ -905,7 +905,7 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, page, title, desc s
 		Title: title, Desc: desc, Path: r.URL.Path,
 		User: auth.From(r.Context()), CSRF: auth.CSRFFor(r), Data: data,
 	}); err != nil {
-		a.Log.Error("رندر ناموفق", "page", page, "err", err)
+		a.Log.Error("Failed to render page", "page", page, "err", err)
 		http.Error(w, "خطای داخلی سرور", 500)
 		return
 	}
@@ -931,7 +931,7 @@ func (a *App) notFound(w http.ResponseWriter, r *http.Request) {
 		Data:  d,
 	}); err != nil || b.Len() == 0 {
 		if err != nil {
-			a.Log.Error("رندر صفحه ۴۰۴ آزمون ناموفق", "err", err)
+			a.Log.Error("Failed to render exam 404 page", "err", err)
 		}
 		http.Error(w, d.Message, http.StatusNotFound)
 		return

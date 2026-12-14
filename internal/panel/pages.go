@@ -127,7 +127,7 @@ func (a *App) Dashboard(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	lim, err := a.LimitsOf(ctx, u.TenantID)
 	if err != nil {
-		a.Log.Error("خواندن پلن ناموفق", "err", err)
+		a.Log.Error("Failed to read plan", "err", err)
 		a.fail(w, r, 500, "خواندن اطلاعات پلن ناموفق بود.")
 		return
 	}
@@ -476,7 +476,7 @@ func (a *App) CreateExam(w http.ResponseWriter, r *http.Request) {
 			u.TenantID, code, title, desc, duration, starts, ends, neg, settings, u.ID).Scan(&id)
 	})
 	if err != nil {
-		a.Log.Error("ساخت آزمون ناموفق", "err", err)
+		a.Log.Error("Failed to create exam", "err", err)
 		var e Errors
 		e.Add("form", "ذخیره آزمون ناموفق بود؛ کمی بعد دوباره تلاش کن.")
 		fail(e)
@@ -624,7 +624,7 @@ func (a *App) ExamDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		a.Log.Error("خواندن آزمون ناموفق", "err", err)
+		a.Log.Error("Failed to read exam", "err", err)
 		a.fail(w, r, 500, "خواندن آزمون ناموفق بود.")
 		return
 	}
@@ -882,7 +882,7 @@ func (a *App) CreateQuestion(w http.ResponseWriter, r *http.Request) {
 			fail(e)
 			return
 		}
-		a.Log.Error("ثبت سوال ناموفق", "err", err)
+		a.Log.Error("Failed to save question", "err", err)
 		var e Errors
 		e.Add("form", "ذخیره سوال ناموفق بود؛ دوباره تلاش کن.")
 		fail(e)
@@ -977,7 +977,7 @@ func (a *App) Publish(w http.ResponseWriter, r *http.Request) {
 		return e
 	})
 	if err != nil {
-		a.Log.Error("انتشار ناموفق", "err", err)
+		a.Log.Error("Failed to publish exam", "err", err)
 		a.fail(w, r, 500, "انتشار آزمون ناموفق بود.")
 		return
 	}
@@ -1021,7 +1021,7 @@ func (a *App) startTrialIfPossible(ctx context.Context, u *auth.User) {
 			return e
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
-			a.Log.Info("تریاl تکراری رد شد", "tenant_id", u.TenantID)
+			a.Log.Info("Duplicate trial rejected", "tenant_id", u.TenantID)
 			return nil
 		}
 
@@ -1060,7 +1060,7 @@ func (a *App) Close(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		a.Log.Error("بستن آزمون ناموفق", "err", err, "exam_id", id)
+		a.Log.Error("Failed to close exam", "err", err, "exam_id", id)
 		a.fail(w, r, http.StatusInternalServerError, "بستن آزمون ناموفق بود.")
 		return
 	}
@@ -1125,7 +1125,7 @@ func (a *App) Reopen(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		a.Log.Error("بازکردن آزمون ناموفق", "err", err, "exam_id", id)
+		a.Log.Error("Failed to reopen exam", "err", err, "exam_id", id)
 		a.fail(w, r, http.StatusInternalServerError, "بازکردن آزمون ناموفق بود یا آزمون یافت نشد.")
 		return
 	}
@@ -1261,7 +1261,7 @@ func (a *App) Results(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		a.Log.Error("خواندن نتایج ناموفق", "err", err)
+		a.Log.Error("Failed to read results", "err", err)
 		a.fail(w, r, 500, "خواندن نتایج ناموفق بود.")
 		return
 	}
@@ -1475,7 +1475,7 @@ func (a *App) RequestUpgrade(w http.ResponseWriter, r *http.Request) {
 			return e
 		})
 	if err != nil {
-		a.Log.Error("ثبت درخواست ارتقا ناموفق", "err", err)
+		a.Log.Error("Failed to submit upgrade request", "err", err)
 		http.Redirect(w, r, "/app/billing?err=submit", http.StatusSeeOther)
 		return
 	}

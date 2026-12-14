@@ -8,10 +8,10 @@ SOURCE=""
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 say() { printf 'OmegaForm: %s\n' "$*"; }
-fail() { say "خطا: $*" >&2; exit 1; }
+fail() { say "Error: $*" >&2; exit 1; }
 
 if [[ "$(id -u)" -ne 0 ]]; then
-  fail "با root اجرا کنید: sudo bash vps-install.sh --domain example.com --email you@example.com"
+  fail "Run as root: sudo bash vps-install.sh --domain example.com --email you@example.com"
 fi
 
 # Prefer the checkout containing this bootstrapper; otherwise search one level
@@ -30,19 +30,19 @@ else
 fi
 
 if [[ -z "$SOURCE" ]]; then
-  command -v git >/dev/null 2>&1 || fail "git نصب نیست؛ ابتدا git را نصب کنید."
+  command -v git >/dev/null 2>&1 || fail "git is not installed; install git first."
   SOURCE="/opt/omegaform-src"
   if [[ -d "$SOURCE/.git" ]]; then
-    say "مخزن از قبل در $SOURCE موجود است؛ دریافت آخرین نسخه..."
-    git -C "$SOURCE" pull --ff-only || fail "به‌روزرسانی مخزن ناموفق بود."
+    say "Repository already exists at $SOURCE; fetching the latest version..."
+    git -C "$SOURCE" pull --ff-only || fail "Repository update failed."
   elif [[ -e "$SOURCE" ]]; then
-    fail "$SOURCE وجود دارد اما مخزن OmegaForm نیست؛ آن را جابه‌جا یا پاک کنید."
+    fail "$SOURCE exists but is not an OmegaForm repository; move it or remove it."
   else
-    say "دریافت مخزن در $SOURCE..."
-    git clone --depth 1 "$REPO" "$SOURCE" || fail "دریافت مخزن ناموفق بود؛ اتصال GitHub را بررسی کنید."
+    say "Cloning repository to $SOURCE..."
+    git clone --depth 1 "$REPO" "$SOURCE" || fail "Repository clone failed; check the GitHub connection."
   fi
 fi
 
-[[ -f "$SOURCE/install.sh" && -f "$SOURCE/go.mod" ]] || fail "فایل‌های مخزن کامل نیستند ($SOURCE)."
-say "سورس پیدا شد: $SOURCE"
+[[ -f "$SOURCE/install.sh" && -f "$SOURCE/go.mod" ]] || fail "Repository files are incomplete ($SOURCE)."
+say "Source found: $SOURCE"
 exec bash "$SOURCE/install.sh" --source "$SOURCE" "$@"

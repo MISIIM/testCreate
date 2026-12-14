@@ -138,7 +138,7 @@ func (a *App) Participants(w http.ResponseWriter, r *http.Request) {
 		return entries.Err()
 	})
 	if err != nil {
-		a.Log.Error("خواندن فهرست شرکت‌کنندگان ناموفق", "err", err)
+		a.Log.Error("Failed to read participant roster", "err", err)
 		a.fail(w, r, http.StatusInternalServerError, "خواندن فهرست شرکت‌کنندگان ناموفق بود.")
 		return
 	}
@@ -244,7 +244,7 @@ func (a *App) AddParticipant(w http.ResponseWriter, r *http.Request) {
 			a.renderParticipantsError(w, r, u, id, values, "این نام کاربری یا شماره موبایل قبلاً در فهرست آزمون ثبت شده است.")
 			return
 		}
-		a.Log.Error("افزودن دستی شرکت‌کننده ناموفق", "err", err, "exam", id)
+		a.Log.Error("Failed to add participant manually", "err", err, "exam", id)
 		a.renderParticipantsError(w, r, u, id, values, "ثبت شرکت‌کننده ناموفق بود.")
 		return
 	}

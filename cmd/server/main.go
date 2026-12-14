@@ -37,11 +37,11 @@ var (
 )
 
 func main() {
-	showVersion := flag.Bool("version", false, "نمایش نسخه")
-	migrateOnly := flag.Bool("migrate", false, "فقط اجرای مهاجرت‌ها و خروج")
-	setPw := flag.String("set-password", "", "تعیین رمز عبور برای این شماره موبایل و خروج")
-	hasPw := flag.String("has-password", "", "بررسی وجود رمز عبور برای این شماره (خروجی: yes|no) و خروج")
-	ensureAdm := flag.String("ensure-admin", "", "تأیید نقش مدیر کل برای این شماره بدون تغییر رمز و خروج")
+	showVersion := flag.Bool("version", false, "Show version and exit")
+	migrateOnly := flag.Bool("migrate", false, "Run migrations and exit")
+	setPw := flag.String("set-password", "", "Set the password for this phone number and exit")
+	hasPw := flag.String("has-password", "", "Check whether this phone number has a password (yes|no) and exit")
+	ensureAdm := flag.String("ensure-admin", "", "Confirm super administrator role without changing the password and exit")
 	flag.Parse()
 
 	if *showVersion {
@@ -53,8 +53,8 @@ func main() {
 
 	if *setPw != "" {
 		if err := setPassword(log, *setPw); err != nil {
-			log.Error("تعیین رمز ناموفق", "err", err)
-			fmt.Fprintln(os.Stderr, "خطا:", err)
+			log.Error("Failed to set password", "err", err)
+			fmt.Fprintln(os.Stderr, "Error:", err)
 			os.Exit(1)
 		}
 		return
@@ -63,7 +63,7 @@ func main() {
 	if *hasPw != "" {
 		yes, err := hasPassword(log, *hasPw)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "خطا:", err)
+			fmt.Fprintln(os.Stderr, "Error:", err)
 			os.Exit(2)
 		}
 		if yes {
@@ -75,8 +75,8 @@ func main() {
 	}
 	if *ensureAdm != "" {
 		if err := ensureAdminRole(log, *ensureAdm); err != nil {
-			log.Error("تأیید نقش مدیر کل ناموفق", "err", err)
-			fmt.Fprintln(os.Stderr, "خطا:", err)
+			log.Error("Failed to confirm super administrator role", "err", err)
+			fmt.Fprintln(os.Stderr, "Error:", err)
 			os.Exit(1)
 		}
 		return
@@ -87,7 +87,7 @@ func main() {
 	warnSuperPhone(log)
 
 	if err := run(log, *migrateOnly); err != nil {
-		log.Error("شروع ناموفق", "err", err)
+		log.Error("Startup failed", "err", err)
 		os.Exit(1)
 	}
 }
@@ -100,22 +100,22 @@ func warnSuperPhone(log *slog.Logger) {
 	}
 	if config.ValidMobile(cfg.SuperAdminPhone) {
 		if cfg.SuperAdminPhone != cfg.SuperAdminPhoneRaw {
-			log.Info("شماره مدیر کل یکدست شد", "env", cfg.SuperAdminPhoneRaw, "استفاده‌شده", cfg.SuperAdminPhone)
+			log.Info("Super administrator phone normalized", "env", cfg.SuperAdminPhoneRaw, "normalized", cfg.SuperAdminPhone)
 		}
-		log.Info("مدیر کل", "mobile", cfg.SuperAdminPhone)
+		log.Info("Super administrator", "mobile", cfg.SuperAdminPhone)
 		return
 	}
-	log.Warn("SUPER_ADMIN_PHONE معتبر نیست؛ با این مقدار هیچ‌کس نقش مدیر کل نمی‌گیرد",
-		"مقدار", cfg.SuperAdminPhoneRaw,
-		"قالب_درست", "09xxxxxxxxx — ۱۱ رقم، با 09 شروع شود",
-		"رفع", "sudo sed -i 's|^SUPER_ADMIN_PHONE=.*|SUPER_ADMIN_PHONE=09xxxxxxxxx|' /etc/omegaform/env && sudo systemctl restart omegaform")
+	log.Warn("SUPER_ADMIN_PHONE is invalid; no user will receive the super administrator role",
+		"value", cfg.SuperAdminPhoneRaw,
+		"expected_format", "09xxxxxxxxx - 11 digits starting with 09",
+		"fix", "sudo sed -i 's|^SUPER_ADMIN_PHONE=.*|SUPER_ADMIN_PHONE=09xxxxxxxxx|' /etc/omegaform/env && sudo systemctl restart omegaform")
 }
 
 // adminMobile شماره را یکدست و معتبر می‌کند.
 func adminMobile(raw string) (string, error) {
 	mobile := auth.NormalizeMobile(raw)
 	if !auth.ValidMobile(mobile) {
-		return "", fmt.Errorf("شماره موبایل معتبر نیست: %q (باید ۱۱ رقم و با 09 شروع شود)", raw)
+		return "", fmt.Errorf("Invalid phone number: %q (must be 11 digits starting with 09)", raw)
 	}
 	return mobile, nil
 }
@@ -185,13 +185,13 @@ func ensureAdminRole(log *slog.Logger, mobileRaw string) error {
 			   FROM users WHERE mobile = $1 AND deleted_at IS NULL`, mobile).Scan(&uid, &hasPw)
 	})
 	if errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf("حسابی با شماره %s نیست؛ اول با --set-admin-password --force رمز تعیین کن", mobile)
+		return fmt.Errorf("No account exists for %s; set a password with --set-admin-password --force first", mobile)
 	}
 	if err != nil {
 		return err
 	}
 	if !hasPw {
-		return fmt.Errorf("حساب %s رمز عبور ندارد؛ با --set-admin-password --force یک رمز تعیین کن", mobile)
+		return fmt.Errorf("Account %s has no password; set one with --set-admin-password --force", mobile)
 	}
 	err = database.InPlainTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
 		_, e := tx.ExecContext(ctx,
@@ -203,7 +203,7 @@ func ensureAdminRole(log *slog.Logger, mobileRaw string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("✓ نقش مدیر کل برای %s تأیید شد (رمز فعلی دست‌نخورده ماند)\n", mobile)
+	fmt.Printf("✓ Super administrator role confirmed for %s (existing password preserved)\n", mobile)
 	return nil
 }
 
@@ -220,20 +220,20 @@ func setPassword(log *slog.Logger, mobileRaw string) error {
 	}
 	mobile := auth.NormalizeMobile(mobileRaw)
 	if !auth.ValidMobile(mobile) {
-		return fmt.Errorf("شماره موبایل معتبر نیست: %q", mobileRaw)
+		return fmt.Errorf("Invalid phone number: %q", mobileRaw)
 	}
 
 	pw := os.Getenv("OMEGAFORM_NEW_PASSWORD")
 	if pw == "" {
-		fmt.Fprint(os.Stderr, "رمز جدید: ")
+		fmt.Fprint(os.Stderr, "New password: ")
 		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
 		if err != nil && line == "" {
-			return fmt.Errorf("خواندن رمز: %w", err)
+			return fmt.Errorf("Reading password: %w", err)
 		}
 		pw = strings.TrimRight(line, "\r\n")
 	}
 	if msg := auth.ValidatePassword(pw); msg != "" {
-		return errors.New(msg)
+		return errors.New("Password must be between 8 and 128 characters")
 	}
 
 	database, err := db.Open(cfg.DatabaseURL, cfg.DBMaxOpen, cfg.DBMaxIdle, cfg.DBSetRole)
@@ -267,7 +267,7 @@ func setPassword(log *slog.Logger, mobileRaw string) error {
 				RETURNING id`, mobile, hash).Scan(&uid)
 		})
 		if err != nil {
-			return fmt.Errorf("ساخت حساب مدیر: %w", err)
+			return fmt.Errorf("Creating administrator account: %w", err)
 		}
 		created = true
 	} else if err != nil {
@@ -288,12 +288,12 @@ func setPassword(log *slog.Logger, mobileRaw string) error {
 		}
 	}
 
-	fmt.Printf("✓ رمز عبور برای %s تعیین شد (user_id=%d، نقش: مدیر کل)\n", mobile, uid)
+	fmt.Printf("✓ Password set for %s (user_id=%d, role: super administrator)\n", mobile, uid)
 	if cfg.SuperAdminPhone != "" && cfg.SuperAdminPhone != mobile {
-		fmt.Printf("  توجه: شماره مدیر کل در تنظیمات %s است؛ برای دسترسی به /admin یا همان شماره را وارد کن\n"+
-			"        یا SUPER_ADMIN_PHONE را در /etc/omegaform/env اصلاح کن.\n", cfg.SuperAdminPhone)
+		fmt.Printf("  Note: the configured super administrator phone is %s. To access /admin, log in with that number\n"+
+			"        or update SUPER_ADMIN_PHONE in /etc/omegaform/env.\n", cfg.SuperAdminPhone)
 	}
-	fmt.Println("  ورود: /login  →  شماره و رمزی که تعیین کردی")
+	fmt.Println("  Login: /login using the phone and password you set")
 	return nil
 }
 
@@ -309,9 +309,9 @@ func waitForDB(ctx context.Context, log *slog.Logger, database *db.DB, deadline 
 			return nil
 		}
 		if time.Since(start) >= deadline {
-			return fmt.Errorf("اتصال به دیتابیس برقرار نشد پس از %s: %w", deadline, lastErr)
+			return fmt.Errorf("Could not connect to the database after %s: %w", deadline, lastErr)
 		}
-		log.Warn("دیتابیس در دسترس نیست؛ تلاش دوباره", "err", lastErr,
+		log.Warn("Database unavailable; retrying", "err", lastErr,
 			"elapsed", time.Since(start).Round(time.Second).String())
 		select {
 		case <-ctx.Done():
@@ -356,7 +356,7 @@ func run(log *slog.Logger, migrateOnly bool) error {
 	if err := waitForDB(ctx, log, database, 60*time.Second); err != nil {
 		return err
 	}
-	log.Info("اتصال به دیتابیس برقرار شد")
+	log.Info("Database connected")
 
 	migCtx, migCancel := context.WithTimeout(ctx, 5*time.Minute)
 	if err := database.Migrate(migCtx, log); err != nil {
@@ -367,17 +367,17 @@ func run(log *slog.Logger, migrateOnly bool) error {
 		// فقط در توسعه. در production نصب‌کننده نقش‌ها را با کاربر postgres می‌سازد،
 		// چون کاربر اپ عمداً مجوز CREATE ROLE ندارد.
 		if err := database.EnsureRoles(migCtx); err != nil {
-			log.Warn("تنظیم نقش‌های دیتابیس انجام نشد", "err", err,
-				"hint", "با کاربر postgres یک‌بار بسازید یا AUTO_ROLES=false بگذارید")
+			log.Warn("Failed to configure database roles", "err", err,
+				"hint", "Create the roles once as postgres or set AUTO_ROLES=false")
 		}
 	}
 	// Import legacy lists automatically after the schema is ready. Per-tenant
 	// transactions are retryable from the groups page if startup hits an error.
 	if err := panel.InitializeLegacyGroups(migCtx, database); err != nil {
-		log.Error("مهاجرت گروه‌های شرکت‌کنندگان کامل نشد؛ در مراجعه دوباره تلاش می‌شود", "err", err)
+		log.Error("Participant group migration incomplete; it will be retried", "err", err)
 	}
 	migCancel()
-	log.Info("ساختار دیتابیس به‌روز است")
+	log.Info("Database schema is up to date")
 
 	if migrateOnly {
 		return nil
@@ -396,7 +396,7 @@ func run(log *slog.Logger, migrateOnly bool) error {
 
 	errCh := make(chan error, 1)
 	go func() {
-		log.Info("سرور شروع شد", "addr", cfg.Addr, "env", cfg.Env, "version", version)
+		log.Info("Server started", "addr", cfg.Addr, "env", cfg.Env, "version", version)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}
@@ -406,15 +406,15 @@ func run(log *slog.Logger, migrateOnly bool) error {
 	case err := <-errCh:
 		return err
 	case <-ctx.Done():
-		log.Info("سیگنال خاموشی دریافت شد")
+		log.Info("Shutdown signal received")
 	}
 
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), cfg.ShutdownGrace)
 	defer shutdownCancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
-		return fmt.Errorf("خاموشی نرم ناموفق: %w", err)
+		return fmt.Errorf("Graceful shutdown failed: %w", err)
 	}
-	log.Info("سرور متوقف شد")
+	log.Info("Server stopped")
 	return nil
 }
 
@@ -511,7 +511,7 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 			Title: title, Path: req.URL.Path,
 			User: auth.From(req.Context()), CSRF: auth.CSRFFor(req), Data: data,
 		}); err != nil {
-			log.Error("رندر ورود ناموفق", "err", err)
+			log.Error("Failed to render login page", "err", err)
 			http.Error(w, "خطای داخلی سرور", http.StatusInternalServerError)
 			return
 		}
@@ -692,7 +692,7 @@ func render(w http.ResponseWriter, log *slog.Logger, r *web.Renderer, page strin
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	var buf strings.Builder
 	if err := r.Render(&buf, page, data); err != nil {
-		log.Error("رندر قالب ناموفق", "page", page, "err", err)
+		log.Error("Failed to render template", "page", page, "err", err)
 		http.Error(w, "خطای داخلی سرور", http.StatusInternalServerError)
 		return
 	}

@@ -25,16 +25,16 @@ func (d *DB) Migrate(ctx context.Context, log *slog.Logger) error {
 			checksum   TEXT NOT NULL,
 			applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
 		)`); err != nil {
-		return fmt.Errorf("migrate: ساخت جدول نسخه‌ها: %w", err)
+		return fmt.Errorf("migrate: create schema versions table: %w", err)
 	}
 
 	// قفل مشاوره‌ای: اگر چند نمونه هم‌زمان بالا بیایند، فقط یکی مهاجرت می‌کند.
 	var locked bool
 	if err := d.sql.QueryRowContext(ctx, `SELECT pg_try_advisory_lock(884422)`).Scan(&locked); err != nil {
-		return fmt.Errorf("migrate: گرفتن قفل: %w", err)
+		return fmt.Errorf("migrate: acquire lock: %w", err)
 	}
 	if !locked {
-		return fmt.Errorf("migrate: نمونه دیگری در حال مهاجرت است")
+		return fmt.Errorf("migrate: another instance is running migrations")
 	}
 	defer func() { _, _ = d.sql.ExecContext(context.Background(), `SELECT pg_advisory_unlock(884422)`) }()
 
@@ -72,19 +72,19 @@ func (d *DB) Migrate(ctx context.Context, log *slog.Logger) error {
 
 		if prev, ok := applied[version]; ok {
 			if prev != checksum {
-				return fmt.Errorf("migrate: فایل %s پس از اجرا تغییر کرده است", version)
+				return fmt.Errorf("migrate: file %s changed after it was applied", version)
 			}
 			continue
 		}
 
 		start := time.Now()
 		if _, err := d.sql.ExecContext(ctx, string(body)); err != nil {
-			return fmt.Errorf("migrate: اجرای %s: %w", version, err)
+			return fmt.Errorf("migrate: apply %s: %w", version, err)
 		}
 		if _, err := d.sql.ExecContext(ctx,
 			`INSERT INTO schema_migrations (version, checksum) VALUES ($1, $2)`,
 			version, checksum); err != nil {
-			return fmt.Errorf("migrate: ثبت %s: %w", version, err)
+			return fmt.Errorf("migrate: record %s: %w", version, err)
 		}
 		log.Info("migration applied", "version", version, "duration", time.Since(start).String())
 	}

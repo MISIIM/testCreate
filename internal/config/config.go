@@ -70,17 +70,17 @@ func Load() (*Config, error) {
 	c.SuperAdminPhone = normalizeMobile(c.SuperAdminPhoneRaw)
 
 	if c.DatabaseURL == "" {
-		return nil, fmt.Errorf("config: DATABASE_URL الزامی است")
+		return nil, fmt.Errorf("config: DATABASE_URL is required")
 	}
 
 	if s := os.Getenv("APP_SECRET"); s != "" {
 		if len(s) < 32 {
-			return nil, fmt.Errorf("config: APP_SECRET باید حداقل ۳۲ کاراکتر باشد")
+			return nil, fmt.Errorf("config: APP_SECRET must be at least 32 characters")
 		}
 		c.Secret = []byte(s)
 	} else {
 		if c.Env == "production" {
-			return nil, fmt.Errorf("config: در محیط production متغیر APP_SECRET الزامی است")
+			return nil, fmt.Errorf("config: APP_SECRET is required in production")
 		}
 		// در توسعه یک کلید موقت می‌سازیم تا نیازی به تنظیم دستی نباشد.
 		b := make([]byte, 32)
@@ -91,7 +91,7 @@ func Load() (*Config, error) {
 	}
 
 	if c.DBMaxOpen < 2 {
-		return nil, fmt.Errorf("config: DB_MAX_OPEN باید حداقل ۲ باشد")
+		return nil, fmt.Errorf("config: DB_MAX_OPEN must be at least 2")
 	}
 	return c, nil
 }

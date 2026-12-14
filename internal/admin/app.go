@@ -44,7 +44,7 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, page, title, desc s
 		Title: title, Desc: desc, Path: r.URL.Path,
 		User: auth.From(r.Context()), CSRF: auth.CSRFFor(r), Data: data,
 	}); err != nil {
-		a.Log.Error("رندر پنل مدیر ناموفق", "page", page, "err", err)
+		a.Log.Error("Failed to render admin panel", "page", page, "err", err)
 		http.Error(w, "خطای داخلی سرور", 500)
 		return
 	}
@@ -120,7 +120,7 @@ func (a *App) Home(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		a.Log.Error("آمار مدیر ناموفق", "err", err)
+		a.Log.Error("Failed to read admin statistics", "err", err)
 		a.fail(w, r, err)
 		return
 	}
@@ -153,7 +153,7 @@ func (a *App) Tenants(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		a.Log.Error("فهرست مشتریان ناموفق", "err", err)
+		a.Log.Error("Failed to list customers", "err", err)
 		a.fail(w, r, err)
 		return
 	}
@@ -301,7 +301,7 @@ func (a *App) SetPlan(w http.ResponseWriter, r *http.Request) {
 		return e
 	})
 	if err != nil {
-		a.Log.Error("تغییر پلن ناموفق", "err", err)
+		a.Log.Error("Failed to change plan", "err", err)
 		http.Error(w, "تغییر پلن ناموفق: "+err.Error(), 400)
 		return
 	}
@@ -334,7 +334,7 @@ func (a *App) SetSeats(w http.ResponseWriter, r *http.Request) {
 		return e
 	})
 	if err != nil {
-		a.Log.Error("تغییر صندلی ناموفق", "err", err)
+		a.Log.Error("Failed to change seats", "err", err)
 		http.Error(w, "تغییر صندلی ناموفق: "+err.Error(), 400)
 		return
 	}
@@ -364,7 +364,7 @@ func (a *App) SetStatus(w http.ResponseWriter, r *http.Request) {
 		return e
 	})
 	if err != nil {
-		a.Log.Error("تغییر وضعیت ناموفق", "err", err)
+		a.Log.Error("Failed to change status", "err", err)
 		http.Error(w, "تغییر وضعیت ناموفق", 500)
 		return
 	}
@@ -423,7 +423,7 @@ func (a *App) fail(w http.ResponseWriter, r *http.Request, err error) {
 		Data:  d,
 	}); e != nil || b.Len() == 0 {
 		if e != nil {
-			a.Log.Error("رندر صفحه خطای مدیر ناموفق", "err", e)
+			a.Log.Error("Failed to render admin error page", "err", e)
 		}
 		http.Error(w, msg, http.StatusInternalServerError)
 		return
@@ -581,18 +581,18 @@ func (a *App) System(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		a.Log.Error("داشبورد سیستم ناموفق", "err", err)
+		a.Log.Error("Failed to load system dashboard", "err", err)
 		a.fail(w, r, err)
 		return
 	}
 	for _, field := range []string{"logo", "favicon"} {
 		if importErr := a.importLegacyBrandFile(r.Context(), field); importErr != nil {
-			a.Log.Warn("انتقال تصویر قدیمی برند به کتابخانه ناموفق", "field", field, "err", importErr)
+			a.Log.Warn("Failed to migrate legacy branding image to media library", "field", field, "err", importErr)
 		}
 	}
 	d.BrandMedia, err = a.loadBrandMedia(r.Context())
 	if err != nil {
-		a.Log.Error("خواندن رسانه‌های تنظیمات برند ناموفق", "err", err)
+		a.Log.Error("Failed to read branding media", "err", err)
 		a.fail(w, r, err)
 		return
 	}
@@ -641,7 +641,7 @@ func (a *App) SaveSupport(w http.ResponseWriter, r *http.Request) {
 		contact = string([]rune(contact)[:120])
 	}
 	if err := a.SaveSetting(r.Context(), "support_contact", contact); err != nil {
-		a.Log.Error("ذخیره تماس پشتیبانی ناموفق", "err", err)
+		a.Log.Error("Failed to save support contact", "err", err)
 		a.fail(w, r, err)
 		return
 	}
