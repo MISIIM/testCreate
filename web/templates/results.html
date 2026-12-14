@@ -11,6 +11,13 @@
   {{end}}
 </div>
 
+<div class="results-refresh-bar">
+  <a class="p-btn sm" href="{{$d.List.URL}}" data-results-refresh>به‌روزرسانی نتایج</a>
+  <p class="p-hint">آخرین به‌روزرسانی: <time datetime="{{$d.UpdatedISO}}" data-results-updated>{{fa $d.UpdatedText}}</time> (وقت تهران)</p>
+</div>
+<p class="p-hint" data-results-auto-note hidden>تا وقتی این صفحه باز و قابل مشاهده است، نتایج تقریباً هر ۳۰ ثانیه بررسی می‌شوند.</p>
+<p class="p-hint results-refresh-status" role="status" aria-live="polite" data-results-refresh-status></p>
+
 <div data-results-stats>
   <div class="p-grid cols-4">
     <div class="p-card p-stat"><span class="p-stat-label">شرکت‌کنندگان کل آزمون</span><span class="p-stat-value">{{fa $d.Count}}</span></div>
@@ -59,7 +66,7 @@
   {{else if or $d.Search $d.Status}}
   <div class="p-empty" data-results-summary><h3>نتیجه‌ای پیدا نشد</h3><p>نام دیگری را جست‌وجو کنید یا فیلتر وضعیت را تغییر دهید.</p></div>
   {{else}}
-  <div class="p-empty" data-results-summary><div class="p-empty-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/></svg></div><h3>هنوز کسی شرکت نکرده</h3><p>لینک آزمون را برای شرکت‌کنندگان بفرست؛ نتایج همین‌جا زنده به‌روز می‌شوند.</p></div>
+  <div class="p-empty" data-results-summary><div class="p-empty-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/></svg></div><h3>هنوز کسی شرکت نکرده</h3><p>لینک آزمون را برای شرکت‌کنندگان بفرست؛ نتایج با به‌روزرسانی صفحه نمایش داده می‌شوند.</p></div>
   {{end}}
 </div>
 <script src="{{asset "/static/js/results-list.js"}}" defer></script>
