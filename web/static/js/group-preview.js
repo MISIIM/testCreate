@@ -3,6 +3,15 @@
   const form = document.querySelector('[data-group-preview-form]');
   const busy = document.querySelector('[data-group-preview-busy]');
   if (form && busy) form.addEventListener('submit', () => { busy.hidden = false; });
+  const filter = document.querySelector('[data-group-filter-errors]');
+  const filterWrap = document.querySelector('[data-group-filter-wrap]');
+  if (filter && filterWrap) {
+    const rows = Array.from(document.querySelectorAll('[data-group-row]'));
+    filterWrap.hidden = false;
+    filter.addEventListener('change', () => {
+      rows.forEach((row) => { row.hidden = filter.checked && row.dataset.groupError !== 'true'; });
+    });
+  }
   const el = document.querySelector('[data-group-draft-seconds]');
   if (!el) return;
   const seconds = Number(el.dataset.groupDraftSeconds);

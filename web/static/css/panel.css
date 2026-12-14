@@ -1550,13 +1550,34 @@ html[data-theme="dark"] .dash-stat { box-shadow:none;border-color:var(--border);
   .participants-upload-head .p-btn-download { align-self: flex-start; }
 }
 
-/* Inline XLSX correction stays usable as a scrollable table on small screens. */
+/* Inline XLSX correction. */
 .group-preview-form { display: grid; gap: 16px; }
-.group-preview-table { min-width: 1050px; }
-.group-preview-table td { vertical-align: top; white-space: normal; min-width: 150px; }
-.group-preview-table .p-input { min-width: 135px; }
-.group-preview-table td:last-child { min-width: 210px; }
 .group-row-error { background: color-mix(in srgb, #d03939 6%, var(--surface)); }
 .group-row-removed { opacity: .65; }
-.group-cell-label { display: block; font-size: 12px; margin-bottom: 5px; }
 .group-cell-error { color: var(--danger, #b42318); font-size: 12px; margin: 6px 0; }
+
+/* Responsive import cards: inputs wrap without horizontal scrolling. */
+.group-preview, .group-preview-form, .group-preview-list, .group-preview-row { min-width: 0; }
+.group-preview-list { display: grid; gap: 12px; }
+.group-preview-row { border: 1px solid var(--border); border-radius: 12px; padding: 16px; display: grid; gap: 12px; overflow-wrap: anywhere; }
+.group-row-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.group-row-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; }
+.group-row-fields .p-field, .group-preview-row .p-input { min-width: 0; width: 100%; }
+.group-preview-row details summary { cursor: pointer; }
+.group-preview-row details .p-field { margin-top: 10px; max-width: 360px; }
+.group-row-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.group-row-actions p { margin: 0; }
+.group-preview-summary { font-weight: 650; }
+@media (max-width: 560px) { .group-preview { padding: 16px; margin: 1rem auto; } }
+.group-preview [hidden] { display: none !important; }
+.group-management-actions { display: flex; flex-wrap: wrap; gap: 12px 24px; }
+.group-management-actions details { min-width: 0; max-width: 100%; }
+.group-management-actions summary { color: var(--brand-700); cursor: pointer; font-weight: 650; }
+.group-management-actions form { margin-top: 12px; }
+.group-exam-list { display: grid; gap: 8px; }
+.group-exam-item { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+.group-exam-item p { margin: 4px 0 0; }
+
+.participants-nav { display: flex; flex-wrap: wrap; gap: 8px; }
+.participants-nav a { padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; color: var(--text); text-decoration: none; }
+.participants-nav a[aria-current="page"] { color: var(--brand-700); border-color: var(--brand-500); font-weight: 700; }

@@ -4,11 +4,13 @@
   <header class="participants-page-head">
     <div>
       <p class="participants-eyebrow">مدیریت آزمون</p>
-      <h1>شرکت‌کنندگان</h1>
-      <p class="p-hint">فهرست و اطلاعات ورود شرکت‌کنندگان هر آزمون را مدیریت کنید.</p>
+      <h1>اتصال گروه‌ها به آزمون‌ها</h1>
+      <p class="p-hint">آزمون را انتخاب کنید و گروه‌های آن را مدیریت کنید.</p>
     </div>
     <a class="p-btn primary" href="/app/participants">مدیریت گروه‌ها</a>
   </header>
+
+  <nav class="participants-nav" aria-label="بخش‌های شرکت‌کنندگان"><a href="/app/participants">گروه‌ها و اعضا</a><a href="/app/participants/exams" aria-current="page">اتصال گروه‌ها به آزمون‌ها</a></nav>
 
   <section class="p-card participants-context-card" aria-labelledby="participants-context-title">
     <div class="participants-context-copy">
@@ -35,7 +37,11 @@
     {{end}}
   </section>
 
-  {{if and $d.Error (not $d.SelectedExam)}}<div class="p-alert err" role="alert">{{$d.Error}}</div>{{end}}
+  {{if $d.Error}}<div class="p-alert err" role="alert">{{$d.Error}}</div>{{end}}{{if $d.Message}}<div class="p-alert ok" role="status">{{$d.Message}}</div>{{end}}
+  {{if $d.SelectedExam}}<section class="p-card participants-list-card"><h2>گروه‌های آزمون</h2><p class="participants-warning">تغییر اعضا پیش از شروع آزمون خودکار اعمال می‌شود. پس از شروع، اتصال یا قطع اتصال فهرست را تغییر نمی‌دهد تا با تأیید مدیر همگام شود. قطع آخرین گروه آزمون را عمومی نمی‌کند.</p>
+    {{if $d.ExamStarted}}<form method="post" action="/app/participants/groups/exam" class="p-form"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="exam" value="{{$d.SelectedExam}}"><input type="hidden" name="return_to" value="exam"><input type="hidden" name="action" value="sync"><label><input type="checkbox" name="force" required> همگام‌سازی فهرست آزمون شروع‌شده را بر اساس گروه‌های فعلی تأیید می‌کنم.</label><button class="p-btn sm" type="submit">همگام‌سازی دستی آزمون</button></form>{{end}}
+    {{if $d.Groups}}<div class="group-exam-list">{{range $d.Groups}}<div class="group-exam-item"><div><strong>{{.Name}}</strong><p class="p-hint">{{fa .Count}} عضو · {{if .Attached}}متصل{{else}}متصل نیست{{end}}</p></div><form method="post" action="/app/participants/groups/exam"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="group" value="{{.ID}}"><input type="hidden" name="exam" value="{{$d.SelectedExam}}"><input type="hidden" name="return_to" value="exam"><input type="hidden" name="action" value="{{if .Attached}}detach{{else}}attach{{end}}"><button class="p-btn sm" type="submit">{{if .Attached}}قطع اتصال{{else}}اتصال گروه{{end}}</button></form></div>{{end}}</div>{{else}}<p>هنوز گروهی وجود ندارد. ابتدا در بخش گروه‌ها گروه بسازید.</p>{{end}}
+  </section>{{end}}
 
   <section class="p-card participants-list-card" aria-labelledby="participants-list-title">
     <div class="participants-section-head">
@@ -63,7 +69,7 @@
       <div class="participants-empty">
         <div class="participants-empty-icon" aria-hidden="true">♙</div>
         <h3>هنوز کسی به این آزمون اضافه نشده است</h3>
-        <p>شرکت‌کنندگان را تکی اضافه کنید یا فهرست آن‌ها را از فایل اکسل وارد کنید.</p>
+        <p>گروه اعضا را در بخش گروه‌ها بسازید و به این آزمون متصل کنید.</p>
         <a class="p-btn primary" href="/app/participants">مدیریت گروه‌ها</a>
       </div>
       {{end}}

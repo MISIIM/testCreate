@@ -57,6 +57,9 @@ func TestGroupPreviewShowsEditableRowsWithoutPassword(t *testing.T) {
 			t.Errorf("preview missing %q", text)
 		}
 	}
+	if !strings.Contains(html, `data-group-row`) || !strings.Contains(html, `data-group-filter-errors`) || strings.Contains(html, `group-preview-table`) {
+		t.Fatal("preview should use responsive cards with an optional error filter")
+	}
 	if strings.Contains(html, "private-password") {
 		t.Fatal("preview leaked a password")
 	}

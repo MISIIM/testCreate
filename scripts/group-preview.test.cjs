@@ -35,3 +35,22 @@ test('warns before expiration and shows progress while submitting', () => {
 test('does nothing when no preview is present', () => {
   vm.runInNewContext(code, { document: { querySelector: () => null } });
 });
+
+test('filter hides only reviewed valid rows without changing input values', () => {
+  let change;
+  const filter = { checked: false, addEventListener: (event, fn) => { if (event === 'change') change = fn; } };
+  const wrap = { hidden: true };
+  const valid = { hidden: false, dataset: { groupError: 'false' }, input: { value: 'unsaved edit' } };
+  const invalid = { hidden: false, dataset: { groupError: 'true' } };
+  const document = { querySelector(selector) {
+    if (selector === '[data-group-filter-errors]') return filter;
+    if (selector === '[data-group-filter-wrap]') return wrap;
+    return null;
+  }, querySelectorAll: () => [valid, invalid] };
+  vm.runInNewContext(code, { document });
+  assert.equal(wrap.hidden, false);
+  filter.checked = true; change();
+  assert.equal(valid.hidden, true); assert.equal(invalid.hidden, false);
+  assert.equal(valid.input.value, 'unsaved edit');
+  filter.checked = false; change(); assert.equal(valid.hidden, false);
+});

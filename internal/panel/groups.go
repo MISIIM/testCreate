@@ -45,6 +45,8 @@ type groupItem struct {
 type groupLegacyLogin struct{ Exam, Name, Identifier string }
 type groupPerson struct {
 	LegacyLogins             []groupLegacyLogin
+	GroupNames               []string
+	GroupsVersion            string
 	ID                       int64
 	Name, Mobile, Identifier string
 	Review                   bool
@@ -60,6 +62,7 @@ type groupsPageData struct {
 	Exams                        []groupExam
 	Selected                     int64
 	SelectedName, Error, Message string
+	ExamsVersion                 string
 }
 
 func groupLocation(id int64, key, message string) string {
@@ -151,6 +154,31 @@ func (a *App) Groups(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		rows.Close()
+		byPerson := make(map[int64]int, len(d.People))
+		for i := range d.People {
+			byPerson[d.People[i].ID] = i
+		}
+		rows, err = tx.QueryContext(ctx, `SELECT m.participant_id,g.id,g.name FROM participant_group_members m JOIN participant_groups g ON g.id=m.group_id AND g.tenant_id=m.tenant_id WHERE m.tenant_id=$1 AND m.participant_id IN (SELECT participant_id FROM participant_group_members WHERE tenant_id=$1 AND group_id=$2) ORDER BY g.id`, u.TenantID, d.Selected)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var id, groupID int64
+			var name string
+			if err = rows.Scan(&id, &groupID, &name); err != nil {
+				rows.Close()
+				return err
+			}
+			if i, ok := byPerson[id]; ok {
+				d.People[i].GroupNames = append(d.People[i].GroupNames, name)
+				d.People[i].GroupsVersion += fmt.Sprintf("%d,", groupID)
+			}
+		}
+		if err = rows.Err(); err != nil {
+			rows.Close()
+			return err
+		}
+		rows.Close()
 		// Show the old identifiers and names, never password hashes. This lets
 		// the organizer investigate ambiguous profiles before choosing a new
 		// shared login without modifying any of the historical logins.
@@ -190,7 +218,13 @@ func (a *App) Groups(w http.ResponseWriter, r *http.Request) {
 			}
 			d.Exams = append(d.Exams, e)
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		rows.Close()
+		var errVersion error
+		d.ExamsVersion, errVersion = relatedIDs(ctx, tx, `SELECT eg.exam_id FROM exam_participant_groups eg JOIN exams e ON e.id=eg.exam_id AND e.tenant_id=eg.tenant_id WHERE eg.tenant_id=$1 AND eg.group_id=$2 AND e.deleted_at IS NULL ORDER BY eg.exam_id`, u.TenantID, d.Selected)
+		return errVersion
 	})
 	if err != nil {
 		a.Log.Error("خواندن گروه‌ها ناموفق", "err", err)
@@ -214,6 +248,197 @@ func (a *App) CreateGroup(w http.ResponseWriter, r *http.Request) {
 		return tx.QueryRowContext(ctx, `INSERT INTO participant_groups(tenant_id,name) VALUES($1,$2) RETURNING id`, u.TenantID, name).Scan(&id)
 	})
 	a.groupRedirect(w, r, id, err)
+}
+
+func relatedIDs(ctx context.Context, tx *sql.Tx, query string, tenant, id int64) (string, error) {
+	rows, err := tx.QueryContext(ctx, query, tenant, id)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	var result string
+	for rows.Next() {
+		var n int64
+		if err := rows.Scan(&n); err != nil {
+			return "", err
+		}
+		result += fmt.Sprintf("%d,", n)
+	}
+	return result, rows.Err()
+}
+
+// RenameGroup and DeleteGroup use the tenant lock and never delete profiles or attempts.
+func (a *App) RenameGroup(w http.ResponseWriter, r *http.Request) {
+	u := a.participantPageAccess(w, r)
+	if u == nil {
+		return
+	}
+	gid, err := groupID(r)
+	name := strings.TrimSpace(r.FormValue("name"))
+	if err != nil || len([]rune(name)) < 2 || len([]rune(name)) > 120 {
+		a.groupRedirect(w, r, gid, groupError("نام گروه باید بین ۲ تا ۱۲۰ نویسه باشد"))
+		return
+	}
+	err = a.groupTx(r.Context(), u, func(ctx context.Context, tx *sql.Tx) error {
+		res, e := tx.ExecContext(ctx, `UPDATE participant_groups SET name=$3 WHERE tenant_id=$1 AND id=$2`, u.TenantID, gid, name)
+		if e != nil {
+			return e
+		}
+		n, e := res.RowsAffected()
+		if e != nil {
+			return e
+		}
+		if n != 1 {
+			return sql.ErrNoRows
+		}
+		return nil
+	})
+	a.groupRedirect(w, r, gid, err)
+}
+func deleteGroup(ctx context.Context, tx *sql.Tx, tenant, gid int64) error {
+	if err := validGroup(ctx, tx, tenant, gid); err != nil {
+		return err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT e.id FROM exam_participant_groups eg JOIN exams e ON e.id=eg.exam_id AND e.tenant_id=eg.tenant_id WHERE eg.tenant_id=$1 AND eg.group_id=$2 AND e.deleted_at IS NULL AND e.starts_at>clock_timestamp() ORDER BY e.id`, tenant, gid)
+	if err != nil {
+		return err
+	}
+	var exams []int64
+	for rows.Next() {
+		var id int64
+		if err = rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		exams = append(exams, id)
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	if _, err = tx.ExecContext(ctx, `DELETE FROM participant_groups WHERE tenant_id=$1 AND id=$2`, tenant, gid); err != nil {
+		return err
+	}
+	for _, id := range exams {
+		if err = syncGroupExam(ctx, tx, tenant, id, false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+func (a *App) DeleteGroup(w http.ResponseWriter, r *http.Request) {
+	u := a.participantPageAccess(w, r)
+	if u == nil {
+		return
+	}
+	gid, err := groupID(r)
+	if err != nil || r.FormValue("confirm") != "on" {
+		a.groupRedirect(w, r, gid, groupError("برای حذف گروه تأیید پیامدهای آن لازم است"))
+		return
+	}
+	err = a.groupTx(r.Context(), u, func(ctx context.Context, tx *sql.Tx) error {
+		version, e := relatedIDs(ctx, tx, `SELECT eg.exam_id FROM exam_participant_groups eg JOIN exams e ON e.id=eg.exam_id AND e.tenant_id=eg.tenant_id WHERE eg.tenant_id=$1 AND eg.group_id=$2 AND e.deleted_at IS NULL ORDER BY eg.exam_id`, u.TenantID, gid)
+		if e != nil {
+			return e
+		}
+		if version != r.FormValue("exams_version") {
+			return groupError("آزمون‌های متصل تغییر کرده‌اند؛ صفحه را دوباره بررسی کنید")
+		}
+		return deleteGroup(ctx, tx, u.TenantID, gid)
+	})
+	if err != nil {
+		a.groupRedirect(w, r, gid, err)
+		return
+	}
+	a.groupRedirect(w, r, 0, nil)
+}
+
+// EditGroupPerson changes a shared profile, preserving its credentials. A
+// duplicate mobile is not silently merged, and all future exams sync atomically.
+func editGroupPerson(ctx context.Context, tx *sql.Tx, tenant, gid, pid int64, name, mobile string) error {
+	var exists bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM participant_profiles WHERE tenant_id=$1 AND mobile=$2 AND id<>$3)`, tenant, mobile, pid).Scan(&exists); err != nil {
+		return err
+	}
+	if exists {
+		return groupError("این موبایل متعلق به حساب دیگری است؛ ادغام خودکار انجام نشد")
+	}
+	var hasAttempt bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM exam_roster r JOIN exams e ON e.id=r.exam_id AND e.tenant_id=r.tenant_id JOIN attempts a ON a.exam_id=r.exam_id AND a.tenant_id=r.tenant_id AND a.participant_identifier=r.identifier WHERE r.tenant_id=$1 AND r.group_participant_id=$2 AND NOT r.legacy_credential AND e.deleted_at IS NULL AND e.starts_at>clock_timestamp())`, tenant, pid).Scan(&hasAttempt); err != nil {
+		return err
+	}
+	if hasAttempt {
+		return errGroupAttempt
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE participant_profiles p SET full_name=$3,mobile=$4 WHERE tenant_id=$1 AND id=$2 AND EXISTS(SELECT 1 FROM participant_group_members m WHERE m.tenant_id=p.tenant_id AND m.participant_id=p.id AND m.group_id=$5)`, tenant, pid, name, mobile, gid)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return sql.ErrNoRows
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT group_id FROM participant_group_members WHERE tenant_id=$1 AND participant_id=$2 ORDER BY group_id`, tenant, pid)
+	if err != nil {
+		return err
+	}
+	var groups []int64
+	for rows.Next() {
+		var id int64
+		if err = rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		groups = append(groups, id)
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	for _, id := range groups {
+		if err = syncGroupUpcoming(ctx, tx, tenant, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+func (a *App) EditGroupPerson(w http.ResponseWriter, r *http.Request) {
+	u := a.participantPageAccess(w, r)
+	if u == nil {
+		return
+	}
+	gid, err := groupID(r)
+	pid, _ := strconv.ParseInt(r.FormValue("person"), 10, 64)
+	name := strings.TrimSpace(r.FormValue("name"))
+	mobile := auth.NormalizeMobile(r.FormValue("mobile"))
+	if err != nil || pid <= 0 || len([]rune(name)) < 2 || len([]rune(name)) > 100 || !auth.ValidMobile(mobile) || r.FormValue("confirm") != "on" {
+		a.groupRedirect(w, r, gid, groupError("نام و موبایل معتبر و تأیید تغییر حساب مشترک لازم است"))
+		return
+	}
+	err = a.groupTx(r.Context(), u, func(ctx context.Context, tx *sql.Tx) error {
+		version, e := relatedIDs(ctx, tx, `SELECT group_id FROM participant_group_members WHERE tenant_id=$1 AND participant_id=$2 ORDER BY group_id`, u.TenantID, pid)
+		if e != nil {
+			return e
+		}
+		if version != r.FormValue("groups_version") {
+			return groupError("گروه‌های این فرد تغییر کرده‌اند؛ صفحه را دوباره بررسی کنید")
+		}
+		var oldName, oldMobile string
+		e = tx.QueryRowContext(ctx, `SELECT full_name,mobile FROM participant_profiles WHERE tenant_id=$1 AND id=$2`, u.TenantID, pid).Scan(&oldName, &oldMobile)
+		if e != nil {
+			return e
+		}
+		if oldName != r.FormValue("old_name") || oldMobile != r.FormValue("old_mobile") {
+			return groupError("اطلاعات این فرد تغییر کرده است؛ صفحه را دوباره بررسی کنید")
+		}
+		return editGroupPerson(ctx, tx, u.TenantID, gid, pid, name, mobile)
+	})
+	a.groupRedirect(w, r, gid, err)
 }
 func groupID(r *http.Request) (int64, error) {
 	id, e := strconv.ParseInt(r.FormValue("group"), 10, 64)
@@ -401,13 +626,15 @@ func (a *App) GroupExam(w http.ResponseWriter, r *http.Request) {
 	eid, _ := strconv.ParseInt(r.FormValue("exam"), 10, 64)
 	action := r.FormValue("action")
 	force := r.FormValue("force") == "on"
-	if err != nil || eid <= 0 || (action != "attach" && action != "detach" && action != "sync") {
+	if (err != nil && action != "sync") || eid <= 0 || (action != "attach" && action != "detach" && action != "sync") {
 		a.groupRedirect(w, r, gid, groupError("درخواست نامعتبر است"))
 		return
 	}
 	err = a.groupTx(r.Context(), u, func(ctx context.Context, tx *sql.Tx) error {
-		if err := validGroup(ctx, tx, u.TenantID, gid); err != nil {
-			return err
+		if action != "sync" {
+			if err := validGroup(ctx, tx, u.TenantID, gid); err != nil {
+				return err
+			}
 		}
 		var started bool
 		if err := tx.QueryRowContext(ctx, `SELECT starts_at<=clock_timestamp() FROM exams WHERE id=$1 AND tenant_id=$2 AND deleted_at IS NULL FOR UPDATE`, eid, u.TenantID).Scan(&started); err != nil {
@@ -432,6 +659,16 @@ func (a *App) GroupExam(w http.ResponseWriter, r *http.Request) {
 		}
 		return syncGroupExam(ctx, tx, u.TenantID, eid, force)
 	})
+	if r.FormValue("return_to") == "exam" {
+		v := url.Values{"exam": {strconv.FormatInt(eid, 10)}}
+		if err != nil {
+			v.Set("err", groupPublicError(err))
+		} else {
+			v.Set("ok", "تغییرات ذخیره شد.")
+		}
+		http.Redirect(w, r, "/app/participants/exams?"+v.Encode(), http.StatusSeeOther)
+		return
+	}
 	a.groupRedirect(w, r, gid, err)
 }
 func writeGroupCredentials(w http.ResponseWriter, records [][]string) {

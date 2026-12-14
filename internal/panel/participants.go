@@ -20,10 +20,11 @@ var errParticipantLimit = errors.New("participant roster limit reached")
 var errPlanParticipantLimit = errors.New("plan participant limit reached")
 
 type participantExamOption struct {
-	ID     int64
-	Title  string
-	Status string
-	Count  int
+	ID      int64
+	Title   string
+	Status  string
+	Count   int
+	Started bool
 }
 type participantEntry struct {
 	Name     string
@@ -38,6 +39,9 @@ type participantsPageData struct {
 	ActiveTab    string
 	Entries      []participantEntry
 	Error        string
+	Message      string
+	Groups       []examGroupOption
+	ExamStarted  bool
 	Values       map[string]string
 }
 
@@ -54,6 +58,13 @@ func (a *App) participantPageAccess(w http.ResponseWriter, r *http.Request) *aut
 	return u
 }
 
+type examGroupOption struct {
+	ID       int64
+	Name     string
+	Count    int
+	Attached bool
+}
+
 // Participants is the sidebar destination for viewing and managing exam rosters.
 func (a *App) Participants(w http.ResponseWriter, r *http.Request) {
 	u := a.participantPageAccess(w, r)
@@ -61,16 +72,16 @@ func (a *App) Participants(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	selected, _ := strconv.ParseInt(r.URL.Query().Get("exam"), 10, 64)
-	d := participantsPageData{SelectedExam: selected, FormExam: selected, ActiveTab: "excel", Values: map[string]string{}}
-	err := a.DB.InScope(r.Context(), db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT e.id,e.title,e.status,(SELECT count(*) FROM exam_roster p WHERE p.exam_id=e.id AND p.tenant_id=e.tenant_id) FROM exams e WHERE e.tenant_id=$1 AND e.deleted_at IS NULL ORDER BY e.created_at DESC`, u.TenantID)
+	d := participantsPageData{SelectedExam: selected, FormExam: selected, ActiveTab: "excel", Values: map[string]string{}, Error: r.URL.Query().Get("err"), Message: r.URL.Query().Get("ok")}
+	err := a.groupTx(r.Context(), u, func(ctx context.Context, tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT e.id,e.title,e.status,(SELECT count(*) FROM exam_roster p WHERE p.exam_id=e.id AND p.tenant_id=e.tenant_id), e.starts_at<=clock_timestamp() FROM exams e WHERE e.tenant_id=$1 AND e.deleted_at IS NULL ORDER BY e.created_at DESC`, u.TenantID)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var e participantExamOption
-			if err := rows.Scan(&e.ID, &e.Title, &e.Status, &e.Count); err != nil {
+			if err := rows.Scan(&e.ID, &e.Title, &e.Status, &e.Count, &e.Started); err != nil {
 				return err
 			}
 			d.Exams = append(d.Exams, e)
@@ -85,6 +96,7 @@ func (a *App) Participants(w http.ResponseWriter, r *http.Request) {
 		for _, e := range d.Exams {
 			if e.ID == d.SelectedExam {
 				allowed = true
+				d.ExamStarted = e.Started
 				break
 			}
 		}
@@ -92,6 +104,23 @@ func (a *App) Participants(w http.ResponseWriter, r *http.Request) {
 			d.SelectedExam = 0
 			return nil
 		}
+		groupRows, err := tx.QueryContext(ctx, `SELECT g.id,g.name,(SELECT count(*) FROM participant_group_members m WHERE m.tenant_id=g.tenant_id AND m.group_id=g.id),EXISTS(SELECT 1 FROM exam_participant_groups eg WHERE eg.tenant_id=g.tenant_id AND eg.group_id=g.id AND eg.exam_id=$2) FROM participant_groups g WHERE g.tenant_id=$1 ORDER BY g.name,g.id`, u.TenantID, d.SelectedExam)
+		if err != nil {
+			return err
+		}
+		for groupRows.Next() {
+			var g examGroupOption
+			if err = groupRows.Scan(&g.ID, &g.Name, &g.Count, &g.Attached); err != nil {
+				groupRows.Close()
+				return err
+			}
+			d.Groups = append(d.Groups, g)
+		}
+		if err = groupRows.Err(); err != nil {
+			groupRows.Close()
+			return err
+		}
+		groupRows.Close()
 		entries, err := tx.QueryContext(ctx, `SELECT full_name,mobile,identifier,created_at FROM exam_roster WHERE exam_id=$1 AND tenant_id=$2 ORDER BY full_name,identifier LIMIT 500`, d.SelectedExam, u.TenantID)
 		if err != nil {
 			return err
