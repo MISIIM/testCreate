@@ -31,16 +31,43 @@
     <div class="participants-context-summary" aria-label="خلاصه آزمون انتخاب‌شده">
       <span><span class="participants-summary-label">آزمون</span><strong>{{.Title}}</strong></span>
       <span><span class="participants-summary-label">وضعیت</span><strong>{{if eq .Status "draft"}}پیش‌نویس{{else if eq .Status "published"}}منتشرشده{{else if eq .Status "closed"}}بسته‌شده{{else}}{{.Status}}{{end}}</strong></span>
-      <span><span class="participants-summary-label">ثبت‌شده</span><strong>{{fa .Count}} نفر</strong></span>
+      <span><span class="participants-summary-label">گروه‌های متصل</span><strong>{{fa $d.ConnectedCount}} گروه</strong></span>
+      <span><span class="participants-summary-label">اعضای یکتای گروه‌ها</span><strong>{{fa $d.GroupMemberCount}} نفر</strong></span>
+      <span><span class="participants-summary-label">فهرست ثبت‌شده آزمون</span><strong>{{fa .Count}} نفر</strong></span>
     </div>
     {{end}}{{end}}
     {{end}}
   </section>
 
   {{if $d.Error}}<div class="p-alert err" role="alert">{{$d.Error}}</div>{{end}}{{if $d.Message}}<div class="p-alert ok" role="status">{{$d.Message}}</div>{{end}}
-  {{if $d.SelectedExam}}<section class="p-card participants-list-card"><h2>گروه‌های آزمون</h2><p class="participants-warning">تغییر اعضا پیش از شروع آزمون خودکار اعمال می‌شود. پس از شروع، اتصال یا قطع اتصال فهرست را تغییر نمی‌دهد تا با تأیید مدیر همگام شود. قطع آخرین گروه آزمون را عمومی نمی‌کند.</p>
-    {{if $d.ExamStarted}}<form method="post" action="/app/participants/groups/exam" class="p-form"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="exam" value="{{$d.SelectedExam}}"><input type="hidden" name="return_to" value="exam"><input type="hidden" name="action" value="sync"><label><input type="checkbox" name="force" required> همگام‌سازی فهرست آزمون شروع‌شده را بر اساس گروه‌های فعلی تأیید می‌کنم.</label><button class="p-btn sm" type="submit">همگام‌سازی دستی آزمون</button></form>{{end}}
-    {{if $d.Groups}}<div class="group-exam-list">{{range $d.Groups}}<div class="group-exam-item"><div><strong>{{.Name}}</strong><p class="p-hint">{{fa .Count}} عضو · {{if .Attached}}متصل{{else}}متصل نیست{{end}}</p></div><form method="post" action="/app/participants/groups/exam"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="group" value="{{.ID}}"><input type="hidden" name="exam" value="{{$d.SelectedExam}}"><input type="hidden" name="return_to" value="exam"><input type="hidden" name="action" value="{{if .Attached}}detach{{else}}attach{{end}}"><button class="p-btn sm" type="submit">{{if .Attached}}قطع اتصال{{else}}اتصال گروه{{end}}</button></form></div>{{end}}</div>{{else}}<p>هنوز گروهی وجود ندارد. ابتدا در بخش گروه‌ها گروه بسازید.</p>{{end}}
+  {{if $d.SelectedExam}}
+  <section class="p-card participants-list-card" aria-labelledby="exam-groups-title">
+    <div class="participants-section-head"><div><h2 id="exam-groups-title">گروه‌های آزمون</h2><p class="p-hint">افراد مشترک بین چند گروه در شمار اعضای یکتا یک بار محاسبه می‌شوند. فهرست آزمون ممکن است افراد مستقلی نیز داشته باشد.</p></div></div>
+    <p class="participants-warning">پیش از شروع، تغییر گروه‌ها در فهرست آزمون اعمال می‌شود. بعد از شروع، فهرست فقط با همگام‌سازی و تأیید مدیر تغییر می‌کند. برای آزمون شروع‌نشده، اتصال گروه دسترسی را به ورود با مشخصات محدود می‌کند؛ قطع آخرین گروه آزمون را عمومی نمی‌کند.</p>
+    {{if $d.ExamStarted}}
+    {{if $d.RosterDiffers}}<p class="participants-warning" role="status" data-roster-differs>فهرست آزمون با اعضای گروه‌های متصل تفاوت دارد؛ برای اعمال تغییرات، همگام‌سازی دستی را بررسی کنید.</p>{{end}}
+    <details class="exam-sync"><summary class="p-btn sm">همگام‌سازی دستی آزمون</summary>
+      <form method="post" action="/app/participants/groups/exam" class="p-form exam-sync-form">
+        <p class="p-hint">فهرست با اعضای فعلی گروه‌ها بررسی و به‌روز می‌شود. در صورت تعارض با شرکت‌کنندگان دارای سابقه، عملیات ممکن است انجام نشود؛ حساب‌ها و نتایج قبلی حذف نمی‌شوند.</p>
+        <input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="exam" value="{{$d.SelectedExam}}"><input type="hidden" name="return_to" value="exam"><input type="hidden" name="action" value="sync">
+        <label class="exam-confirm"><input type="checkbox" name="force" required> همگام‌سازی دستی فهرست آزمون شروع‌شده را تأیید می‌کنم.</label><button class="p-btn sm" type="submit">تأیید و همگام‌سازی</button>
+      </form>
+    </details>{{end}}
+    {{if $d.Groups}}
+    <div class="p-field exam-group-search" data-exam-group-search-wrap hidden><label for="exam-group-search">جست‌وجوی گروه</label><input class="p-input" id="exam-group-search" type="search" maxlength="100" placeholder="نام گروه" autocomplete="off" data-exam-group-search><p class="p-hint" role="status" aria-live="polite" data-exam-group-search-status></p></div>
+    <div class="group-exam-list">{{range $d.Groups}}
+      <div class="group-exam-item" data-exam-group-row>
+        <div><strong data-exam-group-name>{{.Name}}</strong><p class="p-hint">{{fa .Count}} عضو · <span class="exam-group-status {{if .Attached}}is-attached{{end}}">{{if .Attached}}متصل{{else}}متصل نیست{{end}}</span></p></div>
+        {{if .Attached}}<details class="exam-group-detach"><summary class="p-btn sm group-remove-button">قطع اتصال</summary>
+          <form method="post" action="/app/participants/groups/exam" class="p-form exam-group-detach-form">
+            <p class="participants-warning">اتصال «{{.Name}}» قطع می‌شود. {{if $d.ExamStarted}}فهرست آزمون شروع‌شده خودکار تغییر نمی‌کند.{{else}}فهرست آزمون به‌روزرسانی می‌شود؛ اعضای مشترک گروه‌های دیگر باقی می‌مانند.{{end}} حساب‌ها و نتایج قبلی حذف نمی‌شوند. قطع آخرین گروه آزمون را عمومی نمی‌کند.</p>
+            <input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="group" value="{{.ID}}"><input type="hidden" name="exam" value="{{$d.SelectedExam}}"><input type="hidden" name="return_to" value="exam"><input type="hidden" name="action" value="detach">
+            <label class="exam-confirm"><input type="checkbox" name="confirm_detach" required> قطع اتصال این گروه را تأیید می‌کنم.</label><button class="p-btn sm group-remove-button" type="submit">تأیید قطع اتصال</button>
+          </form>
+        </details>{{else}}<form method="post" action="/app/participants/groups/exam"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="group" value="{{.ID}}"><input type="hidden" name="exam" value="{{$d.SelectedExam}}"><input type="hidden" name="return_to" value="exam"><input type="hidden" name="action" value="attach"><button class="p-btn sm" type="submit">اتصال گروه</button></form>{{end}}
+      </div>{{end}}</div>
+      <p class="p-hint" data-exam-group-no-results hidden>گروهی با این نام پیدا نشد.</p>
+    {{else}}<div class="participants-empty"><p>هنوز گروهی وجود ندارد. ابتدا گروه بسازید.</p><a class="p-btn" href="/app/participants">مدیریت گروه‌ها</a></div>{{end}}
   </section>{{end}}
 
   <section class="p-card participants-list-card" aria-labelledby="participants-list-title">

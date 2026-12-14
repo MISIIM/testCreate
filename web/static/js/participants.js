@@ -101,6 +101,33 @@
     }
   }
 
+  // Search the group rows already present; without JS the complete list and
+  // every connection form remain available.
+  const groupSearch = document.querySelector('[data-exam-group-search]');
+  const groupSearchWrap = document.querySelector('[data-exam-group-search-wrap]');
+  const groupSearchStatus = document.querySelector('[data-exam-group-search-status]');
+  const groupNoResults = document.querySelector('[data-exam-group-no-results]');
+  const groupRows = Array.from(document.querySelectorAll('[data-exam-group-row]'));
+  if (groupSearch && groupSearchWrap && groupSearchStatus && groupNoResults && groupRows.length) {
+    const normalizeGroup = (value) => value.toLowerCase()
+      .replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+      .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+      .replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/\s+/g, ' ').trim();
+    const groupNames = groupRows.map((row) => normalizeGroup(row.querySelector('[data-exam-group-name]').textContent));
+    groupSearchWrap.hidden = false;
+    groupSearch.addEventListener('input', () => {
+      const query = normalizeGroup(groupSearch.value);
+      let count = 0;
+      groupRows.forEach((row, index) => {
+        row.hidden = !groupNames[index].includes(query);
+        if (!row.hidden) count++;
+      });
+      groupNoResults.hidden = count !== 0;
+      const faCount = String(count).replace(/[0-9]/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'[Number(digit)]);
+      groupSearchStatus.textContent = query ? `${faCount} گروه پیدا شد.` : '';
+    });
+  }
+
   // The roster currently contains at most 500 rows, so search the rows already
   // returned for the selected exam; no extra request or hidden personal data.
   const search = document.querySelector('[data-participants-search]');
