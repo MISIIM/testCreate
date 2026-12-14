@@ -241,6 +241,37 @@ func TestGroupImportRequiresReviewAndConfirmation(t *testing.T) {
 		t.Fatal("clearing a conflicting password silently reused account")
 	}
 	conflict.Del("row.3.clear_password")
+	// The reuse button may only approve the account shown on the previous
+	// preview, not a different account typed into the mobile field.
+	conflict.Set("row.3.mobile", "09120005678")
+	conflict.Set("action", "reuse:3")
+	w = request(app.ReviewGroupImport, strings.NewReader(conflict.Encode()), "application/x-www-form-urlencoded")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "ابتدا دوباره بررسی کنید") || countMembers() != 2 || draft.GroupRows[1].Login != "test-person" {
+		t.Fatal("reuse accepted a different mobile than the displayed account")
+	}
+	conflict.Set("row.3.mobile", "09120001234")
+	conflict.Set("action", "review")
+	w = request(app.ReviewGroupImport, strings.NewReader(conflict.Encode()), "application/x-www-form-urlencoded")
+	if !strings.Contains(w.Body.String(), "تأیید استفاده از حساب موجود") {
+		t.Fatal("original account not offered after rechecking")
+	}
+	// A credential change since the displayed preview also invalidates consent.
+	if _, err = d.SQL().Exec(`UPDATE participant_profiles SET password_hash='changed-hash' WHERE tenant_id=$1 AND mobile='09120001234'`, tenant); err != nil {
+		t.Fatal(err)
+	}
+	conflict.Set("action", "reuse:3")
+	w = request(app.ReviewGroupImport, strings.NewReader(conflict.Encode()), "application/x-www-form-urlencoded")
+	if !strings.Contains(w.Body.String(), "ابتدا دوباره بررسی کنید") {
+		t.Fatal("reuse accepted a stale account")
+	}
+	if _, err = d.SQL().Exec(`UPDATE participant_profiles SET password_hash=$2 WHERE tenant_id=$1 AND mobile='09120001234'`, tenant, existingHash); err != nil {
+		t.Fatal(err)
+	}
+	conflict.Set("action", "review")
+	w = request(app.ReviewGroupImport, strings.NewReader(conflict.Encode()), "application/x-www-form-urlencoded")
+	if !strings.Contains(w.Body.String(), "تأیید استفاده از حساب موجود") {
+		t.Fatal("account was not offered after rechecking")
+	}
 	conflict.Set("action", "remove:2")
 	w = request(app.ReviewGroupImport, strings.NewReader(conflict.Encode()), "application/x-www-form-urlencoded")
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "کنار گذاشته شده") {
@@ -250,6 +281,23 @@ func TestGroupImportRequiresReviewAndConfirmation(t *testing.T) {
 	w = request(app.ReviewGroupImport, strings.NewReader(conflict.Encode()), "application/x-www-form-urlencoded")
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "تأیید و افزودن") {
 		t.Fatalf("reuse review: %d %s", w.Code, w.Body.String())
+	}
+	// Consent is not transferable to a modified account between review and commit.
+	if _, err = d.SQL().Exec(`UPDATE participant_profiles SET password_hash='changed-after-approval' WHERE tenant_id=$1 AND mobile='09120001234'`, tenant); err != nil {
+		t.Fatal(err)
+	}
+	conflict.Del("action")
+	w = request(app.CommitGroupImport, strings.NewReader(conflict.Encode()), "application/x-www-form-urlencoded")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "تأیید استفاده از حساب موجود") || countMembers() != 2 {
+		t.Fatal("commit accepted changed account after approval")
+	}
+	if _, err = d.SQL().Exec(`UPDATE participant_profiles SET password_hash=$2 WHERE tenant_id=$1 AND mobile='09120001234'`, tenant, existingHash); err != nil {
+		t.Fatal(err)
+	}
+	conflict.Set("action", "review")
+	w = request(app.ReviewGroupImport, strings.NewReader(conflict.Encode()), "application/x-www-form-urlencoded")
+	if w.Code != 200 {
+		t.Fatal("rechecking restored account failed")
 	}
 	conflict.Del("action")
 	w = request(app.CommitGroupImport, strings.NewReader(conflict.Encode()), "application/x-www-form-urlencoded")

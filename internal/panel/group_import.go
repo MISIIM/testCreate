@@ -30,6 +30,11 @@ type groupDraftRow struct {
 	PasswordConflictMobile                                                   string
 	profileExists, passwordCheckValid, passwordMatches                       bool
 	profileHash, checkedHash                                                 sql.NullString
+	existingMobile                                                           string
+	existingID                                                               int64
+	approvedID                                                               int64
+	approvedMobile, approvedIdentifier, approvedName                         string
+	approvedHash                                                             sql.NullString
 	checkedPassword                                                          [32]byte
 }
 
@@ -339,13 +344,19 @@ func (a *App) validateGroupRows(ctx context.Context, u *auth.User, d *rosterDraf
 			case "restore":
 				row.Removed = false
 			case "reuse":
-				p, ok := existing[auth.NormalizeMobile(row.Mobile)]
-				if !ok || p.identifier == "" || p.review {
-					return groupError("برای استفاده از حساب موجود ابتدا اطلاعات ورود آن را بررسی کنید")
+				mobile := auth.NormalizeMobile(row.Mobile)
+				p, ok := existing[mobile]
+				// Consent is only for the account that was shown on the previous
+				// preview, not a newly edited mobile or a concurrently changed account.
+				if row.Removed || !row.CanReuse || !ok || p.identifier == "" || p.review || mobile != row.existingMobile || p.id != row.existingID || p.identifier != row.ExistingIdentifier || p.name != row.ExistingName || p.hash != row.profileHash {
+					row.CanReuse = false
+					d.Reviewed = false
+					return groupError("اطلاعات حساب یا موبایل تغییر کرده است؛ ابتدا دوباره بررسی کنید")
 				}
 				row.Login = p.identifier
 				row.Password = ""
 				row.PasswordConflictMobile = ""
+				row.approvedID, row.approvedMobile, row.approvedIdentifier, row.approvedName, row.approvedHash = p.id, mobile, p.identifier, p.name, p.hash
 			default:
 				return groupError("عملیات نامعتبر است")
 			}
@@ -371,6 +382,7 @@ func (a *App) validateGroupRows(ctx context.Context, u *auth.User, d *rosterDraf
 		row.CanReuse = false
 		row.NeedsReview = false
 		row.profileExists, row.profileHash = false, sql.NullString{}
+		row.existingMobile, row.existingID = "", 0
 		if row.Removed {
 			continue
 		}
@@ -405,12 +417,19 @@ func (a *App) validateGroupRows(ctx context.Context, u *auth.User, d *rosterDraf
 		if row.PasswordConflictMobile != mobile {
 			row.PasswordConflictMobile = ""
 		}
+		if row.approvedMobile != "" && row.approvedMobile != mobile {
+			row.approvedID, row.approvedMobile, row.approvedIdentifier, row.approvedName, row.approvedHash = 0, "", "", "", sql.NullString{}
+		}
 		if p, ok := existing[mobile]; ok {
 			row.profileExists, row.profileHash = true, p.hash
+			row.existingMobile, row.existingID = mobile, p.id
 			row.ExistingName = p.name
 			row.ExistingIdentifier = p.identifier
 			row.NeedsReview = p.review
 			conflict := p.identifier != "" && row.Login != p.identifier
+			if row.approvedID != 0 && (p.id != row.approvedID || p.identifier != row.approvedIdentifier || p.name != row.approvedName || p.hash != row.approvedHash) {
+				conflict = true
+			}
 			if row.Password != "" {
 				if p.review || !row.matchesPassword(p.hash) {
 					conflict = true
@@ -427,6 +446,8 @@ func (a *App) validateGroupRows(ctx context.Context, u *auth.User, d *rosterDraf
 				mark(&row.AccountError, "اطلاعات این موبایل با حساب موجود متفاوت است")
 				row.CanReuse = true
 			}
+		} else if row.approvedID != 0 {
+			mark(&row.AccountError, "حساب تأییدشده دیگر وجود ندارد؛ موبایل را بررسی کنید")
 		}
 		for _, exam := range exams {
 			if participant, found := exam.participants[mobile]; found {

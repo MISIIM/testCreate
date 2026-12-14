@@ -1550,26 +1550,44 @@ html[data-theme="dark"] .dash-stat { box-shadow:none;border-color:var(--border);
   .participants-upload-head .p-btn-download { align-self: flex-start; }
 }
 
-/* Inline XLSX correction. */
-.group-preview-form { display: grid; gap: 16px; }
-.group-row-error { background: color-mix(in srgb, #d03939 6%, var(--surface)); }
-.group-row-removed { opacity: .65; }
-.group-cell-error { color: var(--danger, #b42318); font-size: 12px; margin: 6px 0; }
-
-/* Responsive import cards: inputs wrap without horizontal scrolling. */
+/* Compact, editable import rows. Fields remain in the form when filtered. */
 .group-preview, .group-preview-form, .group-preview-list, .group-preview-row { min-width: 0; }
-.group-preview-list { display: grid; gap: 12px; }
-.group-preview-row { border: 1px solid var(--border); border-radius: 12px; padding: 16px; display: grid; gap: 12px; overflow-wrap: anywhere; }
-.group-row-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
-.group-row-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; }
+.group-preview { gap: 14px; }
+.group-preview-header { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 8px 20px; }
+.group-preview-header h1 { margin: 6px 0 2px; font-size: clamp(21px, 2.5vw, 28px); }
+.group-preview-header p { margin: 2px 0; }
+.group-preview-back { color: var(--brand-700); font-size: 13px; text-decoration: none; }
+.group-preview-form { display: grid; gap: 12px; max-width: none; }
+.group-preview-settings { border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+.group-preview-settings summary, .group-row-more summary { cursor: pointer; color: var(--brand-700); font-size: 12px; font-weight: 650; }
+.group-preview-settings .p-field { max-width: 360px; margin-top: 10px; }
+.group-preview-settings p { margin: 0; }
+.group-preview-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.group-preview-summary { font-size: 13px; }
+.group-preview-toolbar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.group-filter { font-size: 13px; }
+.group-preview-list { display: grid; gap: 8px; }
+.group-preview-row { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: grid; gap: 7px; overflow-wrap: anywhere; }
+.group-row-error { border-inline-start: 3px solid #d97745; }
+.group-row-removed { opacity: .75; }
+.group-row-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; font-size: 12px; }
+.group-row-status { color: var(--danger, #b42318); }
+.group-row-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 8px; }
 .group-row-fields .p-field, .group-preview-row .p-input { min-width: 0; width: 100%; }
-.group-preview-row details summary { cursor: pointer; }
-.group-preview-row details .p-field { margin-top: 10px; max-width: 360px; }
-.group-row-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-.group-row-actions p { margin: 0; }
-.group-preview-summary { font-weight: 650; }
-@media (max-width: 560px) { .group-preview { padding: 16px; margin: 1rem auto; } }
+.group-row-fields .p-field { gap: 3px; }
+.group-row-fields .p-field > label { font-size: 12px; }
+.group-row-fields .p-input { min-height: 40px; padding: 7px 10px; }
+.group-cell-error { color: var(--danger, #b42318); font-size: 12px; margin: 2px 0 0; }
+.group-row-fields [aria-invalid="true"] { border-color: #b42318; }
+.group-account-conflict { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, #c98019 8%, var(--surface)); }
+.group-account-conflict p { margin: 0; }
+.group-account-conflict .p-btn { white-space: normal; }
+.group-row-more-content { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 16px; padding-top: 8px; }
+.group-row-more-content .p-field { flex: 1 1 220px; max-width: 360px; }
+.group-row-more-content p { margin: 0; }
+.group-preview-actions { padding-top: 6px; }
 .group-preview [hidden] { display: none !important; }
+@media (max-width: 560px) { .group-preview { padding: 16px; margin: 1rem auto; } }
 .group-management-actions { display: flex; flex-wrap: wrap; gap: 12px 24px; }
 .group-management-actions details { min-width: 0; max-width: 100%; }
 .group-management-actions summary { color: var(--brand-700); cursor: pointer; font-weight: 650; }
