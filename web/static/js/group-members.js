@@ -1,4 +1,7 @@
-(() => {
+(function (mount) {
+  if (typeof window !== "undefined" && window.OmegaParticipantsTabs) window.OmegaParticipantsTabs.register(mount);
+  else mount();
+})(function () {
   'use strict';
   const filters = document.querySelector('[data-group-filters]');
   const results = document.querySelector('[data-group-results]');
@@ -43,6 +46,8 @@
       !window.history || typeof window.history.pushState !== 'function') return;
   if (apply) apply.hidden = true;
   let timer, controller, sequence = 0, busy = false, discardApproved = false, committing = false;
+  let reviewRequest;
+  const pageRoot = filters.closest('.participants-page');
   let applied = { search: search.value, sort: sort.value, url: window.location.href };
 
   function listURL(page = 1) {
@@ -140,6 +145,7 @@
       applied = { search: search.value, sort: sort.value, url: url.toString() };
       if (mode === 'push') window.history.pushState(null, '', url);
       else if (mode === 'replace') window.history.replaceState(null, '', url);
+      if (window.OmegaParticipantsTabs) window.OmegaParticipantsTabs.urlChanged();
       clear.hidden = !search.value;
       const clearURL = listURL();
       clearURL.searchParams.delete('q');
@@ -184,7 +190,7 @@
   // Also block keyboard submission in older browsers without inert support.
   results.addEventListener('submit', (event) => { if (busy) event.preventDefault(); }, true);
   results.addEventListener('click', (event) => { if (busy) { event.preventDefault(); event.stopImmediatePropagation(); } }, true);
-  window.addEventListener('popstate', () => {
+  const onPopState = () => {
     if (dialog && dialog.open) {
       if (committing) { window.history.pushState(null, '', applied.url); return; }
       dialog.close();
@@ -195,6 +201,12 @@
     search.value = url.searchParams.get('q') || '';
     sort.value = ['newest', 'oldest'].includes(url.searchParams.get('sort')) ? url.searchParams.get('sort') : 'name';
     if (beginChange()) load(url, 'none', false);
+  };
+  window.addEventListener('popstate', onPopState);
+  if (window.OmegaParticipantsTabs) window.OmegaParticipantsTabs.addCleanup(() => {
+    invalidate();
+    if (reviewRequest) reviewRequest.abort();
+    window.removeEventListener('popstate', onPopState);
   });
 
   // Review on the server first, then commit exactly those reviewed IDs and
@@ -206,7 +218,7 @@
   const cancel = dialog.querySelector('[data-group-dialog-cancel]');
   const dialogReload = dialog.querySelector('[data-group-dialog-reload]');
   if (!dialogStatus || !names || !confirm || !cancel || !dialogReload) return;
-  let reviewRequest, reviewed, opener;
+  let reviewed, opener;
   results.addEventListener('submit', async (event) => {
     const form = event.target;
     if (busy || form.id !== 'group-bulk-select' || !event.submitter || event.submitter.value !== 'remove') return;
@@ -257,6 +269,8 @@
   confirm.addEventListener('click', async () => {
     if (!reviewed || committing) return;
     committing = true;
+    if (pageRoot) pageRoot.dataset.navMutation = 'pending';
+    let unknown = false;
     confirm.disabled = true;
     cancel.disabled = true;
     dialogStatus.textContent = 'در حال حذف…';
@@ -275,12 +289,14 @@
       setBusy(false);
       destination.searchParams.delete('ok');
       window.history.replaceState(null, '', destination);
+      if (window.OmegaParticipantsTabs) window.OmegaParticipantsTabs.urlChanged();
       applied.url = destination.toString();
       discardApproved = false;
       status.textContent = 'اعضای انتخاب‌شده از گروه حذف شدند.';
       dialog.close();
     } catch (_) {
       // The server may have committed before the connection was interrupted.
+      unknown = true;
       dialogStatus.textContent = 'نتیجه حذف مشخص نیست. پیش از تلاش دوباره صفحه را بارگذاری کنید.';
       dialogReload.href = applied.url;
       dialogReload.hidden = false;
@@ -290,6 +306,6 @@
       cancel.disabled = false;
       reviewed = null;
       setBusy(true);
-    } finally { committing = false; }
+    } finally { committing = false; if (pageRoot) pageRoot.dataset.navMutation = unknown ? 'uncertain' : ''; }
   });
-})();
+});

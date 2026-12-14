@@ -1,4 +1,7 @@
-(() => {
+(function (mount) {
+  if (typeof window !== "undefined" && window.OmegaParticipantsTabs) window.OmegaParticipantsTabs.register(mount);
+  else mount();
+})(function () {
   'use strict';
   const root = document.querySelector('[data-group-management]');
   if (!root) return;
@@ -33,6 +36,7 @@
   }
   nav.hidden = false;
   let active = '', pending = false, uncertain = false;
+  const pageRoot = root.closest('.participants-page');
   for (const [key, item] of panels) {
     item.button.addEventListener('click', () => {
       if (pending) return;
@@ -66,6 +70,7 @@
     }
     const wasSelectDisabled = select && select.disabled;
     pending = true;
+    if (pageRoot) pageRoot.dataset.navMutation = 'pending';
     submit.disabled = true;
     name.readOnly = true;
     buttons.forEach((button) => { button.disabled = true; });
@@ -107,10 +112,11 @@
       reload.hidden = false;
     } finally {
       pending = false;
+      if (pageRoot) pageRoot.dataset.navMutation = uncertain ? 'uncertain' : '';
       submit.disabled = uncertain;
       name.readOnly = false;
       buttons.forEach((button) => { button.disabled = false; });
       if (select) select.disabled = wasSelectDisabled;
     }
   });
-})();
+});

@@ -122,7 +122,7 @@
     }
     document.addEventListener("click", function (e) {
       var a = e.target.closest("a[href]");
-      if (!a || a.target || a.hasAttribute("download") || e.button !== 0) return;
+      if (e.defaultPrevented || !a || a.target || a.hasAttribute("download") || e.button !== 0) return;
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       var url;
       try { url = new URL(a.href, location.href); } catch (err) { return; }
@@ -136,7 +136,7 @@
     var seen = {};
     document.addEventListener("mouseover", function (e) {
       var a = e.target.closest("a[href]");
-      if (!a) return;
+      if (!a || a.closest(".participants-page")) return;
       var url;
       try { url = new URL(a.href, location.href); } catch (err) { return; }
       if (url.origin !== location.origin || seen[url.href]) return;

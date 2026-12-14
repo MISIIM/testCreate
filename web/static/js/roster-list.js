@@ -1,4 +1,7 @@
-(() => {
+(function (mount) {
+  if (typeof window !== "undefined" && window.OmegaParticipantsTabs) window.OmegaParticipantsTabs.register(mount);
+  else mount();
+})(function () {
   'use strict';
   const filters = document.querySelector('[data-roster-filters]');
   const results = document.querySelector('[data-roster-results]');
@@ -87,6 +90,7 @@
       reload.hidden = true;
       if (mode === 'push') window.history.pushState(null, '', canonical);
       else if (mode === 'replace' || (mode === 'none' && window.location.href !== canonical.toString())) window.history.replaceState(null, '', canonical);
+      if (window.OmegaParticipantsTabs) window.OmegaParticipantsTabs.urlChanged();
       const summary = results.querySelector('[data-roster-summary]');
       status.textContent = summary ? summary.textContent.trim() : 'فهرست به‌روزرسانی شد.';
       if (focus) results.focus();
@@ -118,7 +122,7 @@
     event.preventDefault(); begin(); load(new URL(link.href, window.location.href), 'push', true);
   });
   results.addEventListener('click', (event) => { if (busy) { event.preventDefault(); event.stopImmediatePropagation(); } }, true);
-  window.addEventListener('popstate', () => {
+  const onPopState = () => {
     const url = new URL(window.location.href);
     if (url.pathname !== '/app/participants/exams' || (url.searchParams.get('exam') && url.searchParams.get('exam') !== exam.value) ||
         ['group_q', 'group_page', 'exam_q', 'exam_page'].some((key) => {
@@ -129,6 +133,12 @@
     search.value = url.searchParams.get('q') || '';
     sort.value = ['newest', 'oldest'].includes(url.searchParams.get('sort')) ? url.searchParams.get('sort') : 'name';
     begin(); load(urlFor(Number(url.searchParams.get('page')) || 1), 'none', false);
-  });
+  };
+  window.addEventListener('popstate', onPopState);
   window.addEventListener('pagehide', invalidate);
-})();
+  if (window.OmegaParticipantsTabs) window.OmegaParticipantsTabs.addCleanup(() => {
+    invalidate();
+    window.removeEventListener('popstate', onPopState);
+    window.removeEventListener('pagehide', invalidate);
+  });
+});

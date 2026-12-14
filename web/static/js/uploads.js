@@ -126,7 +126,11 @@
     return faNumber(value) + "٪";
   }
 
-  document.querySelectorAll('form[enctype="multipart/form-data"]').forEach(function (form) {
+  var mountedForms = new WeakSet();
+  function mountUploads(root) {
+    root.querySelectorAll('form[enctype="multipart/form-data"]').forEach(function (form) {
+    if (mountedForms.has(form)) return;
+    mountedForms.add(form);
     var progress = addProgressUI(form);
     var submitters = Array.prototype.slice.call(form.querySelectorAll('button[type="submit"], input[type="submit"]'));
     if (!submitters.length) return;
@@ -248,5 +252,10 @@
         progress.message.textContent = err && err.message ? err.message : "فشرده‌سازی تصویر ناموفق بود.";
       }
     });
-  });
+    });
+  }
+  // Allows progressively loaded participant pages to initialize new forms
+  // without registering duplicate submit handlers on existing forms.
+  window.OmegaMountUploads = mountUploads;
+  mountUploads(document);
 })();
