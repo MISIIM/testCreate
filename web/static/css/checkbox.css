@@ -1,6 +1,7 @@
-/* Shared checkbox treatment across public, admin, panel and exam screens.
+/* Shared choice control treatment across public, admin, panel and exam screens.
    Keep the native input in place for keyboard, labels and form validation. */
-input[type="checkbox"] {
+input[type="checkbox"],
+input[type="radio"] {
   appearance: none;
   -webkit-appearance: none;
   display: inline-block;
@@ -12,13 +13,15 @@ input[type="checkbox"] {
   vertical-align: middle;
   border: 2px solid var(--muted);
   border-color: color-mix(in srgb, var(--muted) 80%, var(--surface));
-  border-radius: 6px;
   background: var(--surface);
   cursor: pointer;
   transition: background .15s, border-color .15s, box-shadow .15s;
 }
+input[type="checkbox"] { border-radius: 6px; }
+input[type="radio"] { border-radius: 50%; }
 input[type="checkbox"]:checked,
-input[type="checkbox"]:indeterminate {
+input[type="checkbox"]:indeterminate,
+input[type="radio"]:checked {
   border-color: var(--brand-600);
   background-color: var(--brand-600);
   background-repeat: no-repeat;
@@ -32,9 +35,16 @@ input[type="checkbox"]:indeterminate {
   background-image: linear-gradient(#fff, #fff);
   background-size: 10px 2px;
 }
-input[type="checkbox"]:not(:disabled):hover { border-color: var(--brand-600); }
-input[type="checkbox"]:focus-visible { outline: 3px solid var(--brand-500); outline-offset: 3px; }
-input[type="checkbox"]:disabled { opacity: .55; cursor: not-allowed; }
+/* A white dot distinguishes selected radio buttons from checked boxes. */
+input[type="radio"]:checked {
+  background-image: radial-gradient(circle, #fff 0 4px, transparent 4.5px);
+}
+input[type="checkbox"]:not(:disabled):hover,
+input[type="radio"]:not(:disabled):hover { border-color: var(--brand-600); }
+input[type="checkbox"]:focus-visible,
+input[type="radio"]:focus-visible { outline: 3px solid var(--brand-500); outline-offset: 3px; }
+input[type="checkbox"]:disabled,
+input[type="radio"]:disabled { opacity: .55; cursor: not-allowed; }
 .p-check input[type="checkbox"] { margin-top: 3px; }
 
 /* Use the platform control, including its check mark and disabled colors, in
@@ -48,6 +58,17 @@ input[type="checkbox"]:disabled { opacity: .55; cursor: not-allowed; }
   input[type="checkbox"]:disabled:indeterminate {
     appearance: auto;
     -webkit-appearance: checkbox;
+    background: revert;
+    border: revert;
+    opacity: 1;
+    forced-color-adjust: auto;
+  }
+  input[type="radio"],
+  input[type="radio"]:checked,
+  input[type="radio"]:disabled,
+  input[type="radio"]:disabled:checked {
+    appearance: auto;
+    -webkit-appearance: radio;
     background: revert;
     border: revert;
     opacity: 1;
