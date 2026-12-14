@@ -1686,3 +1686,8 @@ html[data-theme="dark"] .dash-stat { box-shadow:none;border-color:var(--border);
 .exam-confirm { display: flex; align-items: flex-start; gap: 8px; line-height: 1.8; }
 .exam-confirm input { flex: none; margin-top: 2px; }
 .exam-sync summary, .exam-group-detach summary { cursor: pointer; }
+
+.roster-filters { margin-top: 0; }
+[data-roster-summary] { margin: 0 0 12px; }
+.roster-pagination .roster-page-current { color: var(--brand-600); border-color: var(--brand-600); font-weight: 700; }
+[data-roster-results][aria-busy="true"] { opacity: .6; }

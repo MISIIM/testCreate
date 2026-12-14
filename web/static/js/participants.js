@@ -128,31 +128,4 @@
     });
   }
 
-  // The roster currently contains at most 500 rows, so search the rows already
-  // returned for the selected exam; no extra request or hidden personal data.
-  const search = document.querySelector('[data-participants-search]');
-  const searchWrap = document.querySelector('[data-participants-search-wrap]');
-  const searchStatus = document.querySelector('[data-participants-search-status]');
-  const noResults = document.querySelector('[data-participants-no-results]');
-  const rows = Array.from(document.querySelectorAll('[data-participant-row]'));
-  if (search && searchWrap && searchStatus && noResults && rows.length) {
-    const normalize = (value) => value.toLowerCase()
-      .replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
-      .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
-      .replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/\s+/g, ' ').trim();
-    const fa = (value) => String(value).replace(/[0-9]/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'[Number(digit)]);
-    const searchable = rows.map((row) => normalize(Array.from(row.cells).slice(0, 3).map((cell) => cell.textContent).join(' ')));
-    searchWrap.hidden = false;
-    search.addEventListener('input', () => {
-      const query = normalize(search.value);
-      let count = 0;
-      rows.forEach((row, index) => {
-        const visible = searchable[index].includes(query);
-        row.hidden = !visible;
-        if (visible) count++;
-      });
-      noResults.hidden = count !== 0;
-      searchStatus.textContent = query ? `${fa(count)} نفر پیدا شد.` : '';
-    });
-  }
 })();

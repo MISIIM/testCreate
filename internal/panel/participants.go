@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -32,20 +33,61 @@ type participantEntry struct {
 	Username string
 	Created  string
 }
+type rosterPageLink struct {
+	Number  int
+	URL     string
+	Current bool
+}
+
+type rosterFilter struct {
+	Search, Sort string
+	Page         int
+}
+
+func parseRosterFilter(values url.Values) rosterFilter {
+	f := rosterFilter{Search: strings.TrimSpace(values.Get("q")), Sort: values.Get("sort")}
+	if len([]rune(f.Search)) > 100 {
+		f.Search = string([]rune(f.Search)[:100])
+	}
+	if f.Sort != "newest" && f.Sort != "oldest" {
+		f.Sort = "name"
+	}
+	f.Page, _ = strconv.Atoi(values.Get("page"))
+	if f.Page < 1 {
+		f.Page = 1
+	}
+	return f
+}
+
+func rosterListURL(exam int64, f rosterFilter) string {
+	v := url.Values{"exam": {strconv.FormatInt(exam, 10)}, "sort": {f.Sort}}
+	if f.Search != "" {
+		v.Set("q", f.Search)
+	}
+	if f.Page > 1 {
+		v.Set("page", strconv.Itoa(f.Page))
+	}
+	return "/app/participants/exams?" + v.Encode()
+}
+
 type participantsPageData struct {
-	Exams            []participantExamOption
-	SelectedExam     int64
-	FormExam         int64
-	ActiveTab        string
-	Entries          []participantEntry
-	Error            string
-	Message          string
-	Groups           []examGroupOption
-	ExamStarted      bool
-	RosterDiffers    bool
-	ConnectedCount   int
-	GroupMemberCount int
-	Values           map[string]string
+	Exams                                                         []participantExamOption
+	SelectedExam                                                  int64
+	FormExam                                                      int64
+	ActiveTab                                                     string
+	Entries                                                       []participantEntry
+	Error                                                         string
+	Message                                                       string
+	Groups                                                        []examGroupOption
+	ExamStarted                                                   bool
+	RosterDiffers                                                 bool
+	ConnectedCount                                                int
+	GroupMemberCount                                              int
+	RosterSearch, RosterSort                                      string
+	RosterTotal, RosterPage, RosterPages, RosterFirst, RosterLast int
+	RosterURL, RosterPrev, RosterNext, RosterClear                string
+	RosterLinks                                                   []rosterPageLink
+	Values                                                        map[string]string
 }
 
 func (a *App) participantPageAccess(w http.ResponseWriter, r *http.Request) *auth.User {
@@ -76,6 +118,8 @@ func (a *App) Participants(w http.ResponseWriter, r *http.Request) {
 	}
 	selected, _ := strconv.ParseInt(r.URL.Query().Get("exam"), 10, 64)
 	d := participantsPageData{SelectedExam: selected, FormExam: selected, ActiveTab: "excel", Values: map[string]string{}, Error: r.URL.Query().Get("err"), Message: r.URL.Query().Get("ok")}
+	filter := parseRosterFilter(r.URL.Query())
+	d.RosterSearch, d.RosterSort, d.RosterPage = filter.Search, filter.Sort, filter.Page
 	err := a.groupTx(r.Context(), u, func(ctx context.Context, tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT e.id,e.title,e.status,(SELECT count(*) FROM exam_roster p WHERE p.exam_id=e.id AND p.tenant_id=e.tenant_id), e.starts_at<=clock_timestamp() FROM exams e WHERE e.tenant_id=$1 AND e.deleted_at IS NULL ORDER BY e.created_at DESC`, u.TenantID)
 		if err != nil {
@@ -156,21 +200,7 @@ func (a *App) Participants(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		entries, err := tx.QueryContext(ctx, `SELECT full_name,mobile,identifier,created_at FROM exam_roster WHERE exam_id=$1 AND tenant_id=$2 ORDER BY full_name,identifier LIMIT 500`, d.SelectedExam, u.TenantID)
-		if err != nil {
-			return err
-		}
-		defer entries.Close()
-		for entries.Next() {
-			var p participantEntry
-			var created time.Time
-			if err := entries.Scan(&p.Name, &p.Mobile, &p.Username, &created); err != nil {
-				return err
-			}
-			p.Created = fmtLocal(created)
-			d.Entries = append(d.Entries, p)
-		}
-		return entries.Err()
+		return loadExamRoster(ctx, tx, u.TenantID, &d, filter)
 	})
 	if err != nil {
 		a.Log.Error("Failed to read participant roster", "err", err)
@@ -179,6 +209,76 @@ func (a *App) Participants(w http.ResponseWriter, r *http.Request) {
 	}
 	d.FormExam = d.SelectedExam
 	a.render(w, r, "panel", "participants", "شرکت‌کنندگان آزمون — OmegaForm", "مدیریت فهرست و ورود شرکت‌کنندگان", d)
+}
+
+// loadExamRoster limits both the normal view and error fallback to one page.
+func loadExamRoster(ctx context.Context, tx *sql.Tx, tenantID int64, d *participantsPageData, filter rosterFilter) error {
+	d.RosterSearch, d.RosterSort, d.RosterPage = filter.Search, filter.Sort, filter.Page
+	search := normalizeGroupSearch(filter.Search)
+	search = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(search)
+	where := ` FROM exam_roster r WHERE r.tenant_id=$1 AND r.exam_id=$2 AND ($3='' OR lower(translate(r.full_name || ' ' || r.mobile || ' ' || r.identifier,'۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩يك','01234567890123456789یک')) LIKE '%' || $3 || '%' ESCAPE '\')`
+	if err := tx.QueryRowContext(ctx, `SELECT count(*)`+where, tenantID, d.SelectedExam, search).Scan(&d.RosterTotal); err != nil {
+		return err
+	}
+	d.RosterPages = (d.RosterTotal + 14) / 15
+	if d.RosterPages < 1 {
+		d.RosterPages = 1
+	}
+	if d.RosterPage > d.RosterPages {
+		d.RosterPage = d.RosterPages
+	}
+	if d.RosterTotal > 0 {
+		d.RosterFirst = (d.RosterPage-1)*15 + 1
+		d.RosterLast = d.RosterPage * 15
+		if d.RosterLast > d.RosterTotal {
+			d.RosterLast = d.RosterTotal
+		}
+	}
+	filter.Page = d.RosterPage
+	d.RosterURL = rosterListURL(d.SelectedExam, filter)
+	clear := filter
+	clear.Search = ""
+	clear.Page = 1
+	d.RosterClear = rosterListURL(d.SelectedExam, clear)
+	pageLink := func(page int) string { f := filter; f.Page = page; return rosterListURL(d.SelectedExam, f) }
+	if d.RosterPage > 1 {
+		d.RosterPrev = pageLink(d.RosterPage - 1)
+	}
+	if d.RosterPage < d.RosterPages {
+		d.RosterNext = pageLink(d.RosterPage + 1)
+	}
+	start, end := d.RosterPage-2, d.RosterPage+2
+	if start < 1 {
+		start = 1
+	}
+	if end > d.RosterPages {
+		end = d.RosterPages
+	}
+	for page := start; page <= end; page++ {
+		d.RosterLinks = append(d.RosterLinks, rosterPageLink{Number: page, URL: pageLink(page), Current: page == d.RosterPage})
+	}
+	order := `r.full_name,r.identifier,r.id`
+	if filter.Sort == "newest" {
+		order = `r.created_at DESC,r.id DESC`
+	}
+	if filter.Sort == "oldest" {
+		order = `r.created_at,r.id`
+	}
+	entries, err := tx.QueryContext(ctx, `SELECT r.full_name,r.mobile,r.identifier,r.created_at`+where+` ORDER BY `+order+` LIMIT 15 OFFSET $4`, tenantID, d.SelectedExam, search, (d.RosterPage-1)*15)
+	if err != nil {
+		return err
+	}
+	defer entries.Close()
+	for entries.Next() {
+		var p participantEntry
+		var created time.Time
+		if err := entries.Scan(&p.Name, &p.Mobile, &p.Username, &created); err != nil {
+			return err
+		}
+		p.Created = fmtLocal(created)
+		d.Entries = append(d.Entries, p)
+	}
+	return entries.Err()
 }
 
 // AddParticipant manually adds one participant; any generated password is returned only in this response.
@@ -327,21 +427,7 @@ func (a *App) renderParticipantsError(w http.ResponseWriter, r *http.Request, u 
 		if d.FormExam == 0 {
 			d.FormExam = d.SelectedExam
 		}
-		entries, err := tx.QueryContext(ctx, `SELECT full_name,mobile,identifier,created_at FROM exam_roster WHERE exam_id=$1 AND tenant_id=$2 ORDER BY full_name,identifier LIMIT 500`, d.SelectedExam, u.TenantID)
-		if err != nil {
-			return err
-		}
-		defer entries.Close()
-		for entries.Next() {
-			var e participantEntry
-			var created time.Time
-			if err := entries.Scan(&e.Name, &e.Mobile, &e.Username, &created); err != nil {
-				return err
-			}
-			e.Created = fmtLocal(created)
-			d.Entries = append(d.Entries, e)
-		}
-		return entries.Err()
+		return loadExamRoster(ctx, tx, u.TenantID, &d, rosterFilter{Sort: "name", Page: 1})
 	})
 	a.render(w, r, "panel", "participants", "شرکت‌کنندگان آزمون — OmegaForm", "مدیریت فهرست و ورود شرکت‌کنندگان", d)
 }
