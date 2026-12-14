@@ -50,7 +50,7 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, layout, page, title
 		Data:       data,
 	})
 	if err != nil {
-		a.Log.Error("رندر ناموفق", "page", page, "err", err)
+		a.Log.Error("Failed to render page", "page", page, "err", err)
 		http.Error(w, "خطای داخلی سرور", http.StatusInternalServerError)
 		return
 	}
@@ -247,7 +247,7 @@ func (a *App) fail(w http.ResponseWriter, r *http.Request, code int, msg string)
 	}); err != nil || b.Len() == 0 {
 		// اگر خود قالب خطا هم نشکست، حداقل پاسخ درست HTTP را بده.
 		if err != nil {
-			a.Log.Error("رندر صفحه خطا ناموفق", "err", err, "code", code)
+			a.Log.Error("Failed to render error page", "err", err, "code", code)
 		}
 		http.Error(w, msg, code)
 		return

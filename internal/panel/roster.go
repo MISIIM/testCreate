@@ -510,7 +510,7 @@ func (a *App) CommitRoster(w http.ResponseWriter, r *http.Request) {
 			a.showRosterPreview(w, r, d, "تعداد افراد فایل از ظرفیت پلن این آزمون بیشتر است؛ فهرست قبلی حفظ شد.")
 			return
 		}
-		a.Log.Error("ذخیره فهرست آزمون ناموفق", "err", err, "exam", id)
+		a.Log.Error("Failed to save exam roster", "err", err, "exam", id)
 		a.showRosterPreview(w, r, d, "ثبت فهرست ناموفق بود؛ فهرست قبلی حفظ شده است")
 		return
 	}

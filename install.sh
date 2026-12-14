@@ -49,9 +49,9 @@ C_GRN=$'\033[32m'; C_YEL=$'\033[33m'; C_BLU=$'\033[34m'; C_BLD=$'\033[1m'
 
 on_error() {
   local code=$?
-  printf "\n%s✗ خطا در خط %s%s\n  دستور: %s\n  کد خروج: %s\n" \
+  printf "\n%s✗ Error on line %s%s\n  Command: %s\n  Exit code: %s\n" \
     "$C_RED" "$1" "$C_RESET" "$2" "$code" >&2
-  printf "  %sاین خروجی را برای پشتیبانی بفرست.%s\n\n" "$C_DIM" "$C_RESET" >&2
+  printf "  %sSend this output to support.%s\n\n" "$C_DIM" "$C_RESET" >&2
   exit "$code"
 }
 
@@ -98,22 +98,22 @@ go_ok() {
 # Go ≥ GO_MIN را تضمین می‌کند: apt را امتحان می‌کند، بعد باینری رسمی.
 ensure_go_toolchain() {
   if go_ok; then
-    ok "Go $(go_version_now) موجود است"
+    ok "Go $(go_version_now) is available"
     return 0
   fi
 
   local have; have="$(go_version_now)"
   if [ -n "$have" ]; then
-    warn "Go $have قدیمی است (حداقل ${GO_MIN} لازم است)؛ نسخهٔ رسمی نصب می‌شود"
+    warn "Go $have is outdated (minimum ${GO_MIN}); installing the official release"
   else
-    warn "Go نصب نیست؛ نصب می‌شود"
+    warn "Go is not installed; installing it"
   fi
 
   # ۱) اگر توزیع نسخهٔ کافی دارد، همان ارجح است (مدیریت‌شده با apt).
   if [ "$DRY_RUN" = "0" ]; then
     apt-get install -y -qq golang-go >/dev/null 2>&1 || true
     if go_ok; then
-      ok "Go $(go_version_now) از apt نصب شد"
+      ok "Go $(go_version_now) installed with apt"
       return 0
     fi
   fi
@@ -124,12 +124,12 @@ ensure_go_toolchain() {
     x86_64|amd64)  arch="amd64" ;;
     aarch64|arm64) arch="arm64" ;;
     armv7l)        arch="armv6l" ;;
-    *) die "معماری پشتیبانی‌نشده برای Go: $(uname -m)" ;;
+    *) die "Unsupported Go architecture: $(uname -m)" ;;
   esac
   tarball="go${GO_INSTALL_VERSION}.linux-${arch}.tar.gz"
   url="https://go.dev/dl/${tarball}"
 
-  step "نصب Go ${GO_INSTALL_VERSION} از go.dev"
+  step "Installing Go ${GO_INSTALL_VERSION} from go.dev"
   if [ "$DRY_RUN" = "1" ]; then
     printf '  %s·%s curl -fsSL %s | tar -xz -C /usr/local\n' "$C_DIM" "$C_RESET" "$url"
     return 0
@@ -138,23 +138,23 @@ ensure_go_toolchain() {
   local tmp; tmp="$(mktemp -d)"
   if ! curl -fsSL --max-time 300 -o "$tmp/$tarball" "$url"; then
     rm -rf "$tmp"
-    die "دانلود Go ناموفق بود (${url}).
-   اگر سرور به go.dev دسترسی ندارد، یکی از این دو را انجام بده:
-     الف) باینری را از جای دیگر روی سرور بگذار و بگو: --binary /path/to/omegaform
-     ب)  sudo bash install.sh --binary ...  (بدون نیاز به Go)"
+    die "Go download failed (${url}).
+   If the server cannot access go.dev, use one of these options:
+     a) Copy a prebuilt binary to the server and pass --binary /path/to/omegaform
+     b) Run sudo bash install.sh --binary ... (Go is not required)"
   fi
 
   # اگر /usr/local/go از قبل هست، کنارش نگه می‌داریم تا اگر کپی شکست بخورد.
   local backup=""
   if [ -d "$GO_DIR" ]; then
     backup="${GO_DIR}.old.$$"
-    mv "$GO_DIR" "$backup" || die "جابه‌جایی /usr/local/go ناموفق بود"
+    mv "$GO_DIR" "$backup" || die "Could not move /usr/local/go"
   fi
   rm -rf "$GO_DIR"
   if ! tar -xzf "$tmp/$tarball" -C /usr/local; then
     rm -rf "$tmp"
     [ -n "$backup" ] && mv "$backup" "$GO_DIR"
-    die "باز کردن آرشیو Go ناموفق بود"
+    die "Could not extract the Go archive"
   fi
   rm -rf "$tmp" "$backup"
 
@@ -163,9 +163,9 @@ ensure_go_toolchain() {
   hash -r 2>/dev/null || true
 
   if ! go_ok; then
-    die "Go نصب شد ولی نسخهٔ درست دیده نمی‌شود (PATH؟). مقدار فعلی: $(go_version_now)"
+    die "Go was installed but the required version was not detected. Check PATH. Current version: $(go_version_now)"
   fi
-  ok "Go $(go_version_now) نصب شد"
+  ok "Go $(go_version_now) installed"
 }
 
 build_version() {
@@ -228,7 +228,7 @@ cleanup_broken_repos() {
     removed=1
   fi
   if [ "$removed" = "1" ]; then
-    ok "مخزن خراب Caddy پاک شد"
+    ok "Removed the broken Caddy repository"
   fi
   return 0
 }
@@ -247,7 +247,7 @@ switch_ubuntu_mirror() {
 
 # تعمیر خودکار apt: از https و میرورهای ایران استفاده می‌کند تا کار کند
 preflight_apt() {
-  step "بررسی مخازن بسته‌ها"
+  step "Checking package repositories"
   if [ "$DRY_RUN" = "1" ]; then
     run apt-get update -qq
     return 0
@@ -256,16 +256,16 @@ preflight_apt() {
   cleanup_broken_repos
 
   if apt-get update -qq >/dev/null 2>&1; then
-    ok "مخازن بسته‌ها سالم هستند"
+    ok "Package repositories are healthy"
     return 0
   fi
 
-  warn "apt update ناموفق بود — تلاش برای تعمیر خودکار"
+  warn "apt update failed; attempting automatic repair"
 
   # ۱) همان آدرس‌ها با HTTPS (پورت ۸۰ اغلب بسته است)
   switch_ubuntu_mirror "https://archive.ubuntu.com/ubuntu"
   if apt-get update -qq >/dev/null 2>&1; then
-    ok "با HTTPS درست شد"
+    ok "Package repositories work over HTTPS"
     return 0
   fi
 
@@ -275,11 +275,11 @@ preflight_apt() {
            https://mirror.iranserver.com/ubuntu \
            https://ubuntu.pardisco.co/ubuntu; do
     switch_ubuntu_mirror "$m"
-    apt-get update -qq >/dev/null 2>&1 && { ok "میرور ${m} جواب داد"; return 0; }
-    warn "میرور ${m} جواب نداد"
+    apt-get update -qq >/dev/null 2>&1 && { ok "Mirror ${m} is working"; return 0; }
+    warn "Mirror ${m} failed"
   done
 
-  warn "مخازن بسته‌ها تعمیر نشدند؛ نصب ادامه می‌یابد ولی ممکن است بسته‌ای نصب نشود."
+  warn "Could not repair package repositories; installation will continue, but packages may fail to install."
   APT_BROKEN=1
   return 0
 }
@@ -287,17 +287,17 @@ preflight_apt() {
 # تنظیم فایروال بدون خطر قطع SSH (پورت واقعی نشست فعلی را باز می‌کند)
 configure_firewall() {
   if [ "$NO_FIREWALL" = "1" ]; then
-    warn "تنظیم فایروال رد شد (--no-firewall)"
+    warn "Firewall configuration skipped (--no-firewall)"
     return 0
   fi
 
-  step "تنظیم فایروال"
+  step "Configuring firewall"
 
   if [ "$DRY_RUN" = "0" ] && ! command -v ufw >/dev/null 2>&1; then
     if apt-get install -y -qq ufw >/dev/null 2>&1; then
-      ok "ufw نصب شد"
+      ok "ufw installed"
     else
-      warn "ufw نصب نشد؛ فایروال را از پنل ارائه‌دهنده تنظیم کن."
+      warn "ufw installation failed; configure the firewall in your provider panel."
       return 0
     fi
   fi
@@ -320,18 +320,18 @@ configure_firewall() {
   run ufw allow "${ssh_port}/tcp" >/dev/null 2>&1 || true
   run ufw allow 80/tcp >/dev/null 2>&1 || true
   run ufw allow 443/tcp >/dev/null 2>&1 || true
-  ok "پورت‌های ${ssh_port}، 80، 443 مجاز شدند"
+  ok "Allowed ports ${ssh_port}, 80, and 443"
 
   if [ "$DRY_RUN" = "0" ]; then
     if [ -n "${SSH_CONNECTION:-}" ]; then
       if ufw --force enable >/dev/null 2>&1; then
-        ok "فایروال فعال شد"
+        ok "Firewall enabled"
       else
-        warn "فعال‌سازی فایروال ناموفق بود"
+        warn "Could not enable the firewall"
       fi
     else
-      warn "نشست SSH شناسایی نشد؛ قوانین اضافه شدند ولی فایروال فعال نشد."
-      warn "برای فعال‌سازی دستی: ufw --force enable"
+      warn "No SSH session detected; rules were added but the firewall was not enabled."
+      warn "To enable manually: ufw --force enable"
     fi
   fi
   return 0
@@ -342,7 +342,7 @@ check_dns() {
   if [ -z "$DOMAIN" ]; then
     return 0
   fi
-  step "بررسی DNS دامنه"
+  step "Checking domain DNS"
 
   local domain_ip server_ip
   domain_ip="$(getent ahostsv4 "$DOMAIN" 2>/dev/null | awk '{print $1; exit}')"
@@ -350,14 +350,14 @@ check_dns() {
                curl -fsS --max-time 8 https://ifconfig.me 2>/dev/null || true)"
 
   if [ -z "$domain_ip" ]; then
-    warn "دامنه ${DOMAIN} به هیچ IP‌ای اشاره نمی‌کند. رکورد A را تنظیم کن."
+    warn "Domain ${DOMAIN} does not resolve to an IP. Configure its A record."
     return 0
   fi
-  ok "دامنه ${DOMAIN} → ${domain_ip}"
+  ok "Domain ${DOMAIN} -> ${domain_ip}"
 
   if [ -n "$server_ip" ] && [ "$domain_ip" != "$server_ip" ]; then
-    warn "این سرور IP ${server_ip} دارد ولی دامنه به ${domain_ip} اشاره می‌کند."
-    warn "تا این مغایرت رفع نشود، SSL صادر نمی‌شود."
+    warn "This server has IP ${server_ip}, but the domain resolves to ${domain_ip}."
+    warn "SSL cannot be issued until this mismatch is fixed."
   fi
   return 0
 }
@@ -366,30 +366,30 @@ usage() {
   cat <<EOF
 ${C_BLD}OmegaForm installer${C_RESET}
 
-  sudo bash install.sh [گزینه‌ها]
+  sudo bash install.sh [options]
 
-گزینه‌ها:
-  --domain <d>       دامنه (برای SSL خودکار با Caddy)، مثلاً exam.example.com
-  --email <e>        ایمیل برای Let's Encrypt (با --domain لازم است)
-  --admin-phone <p>  شماره موبایل مدیر کل (با ورود این شماره، پنل /admin باز می‌شود)
-  --port <n>         پورت داخلی برنامه (پیش‌فرض ۸۰۸۰)
-  --db-name <n>      نام دیتابیس (پیش‌فرض omegaform)
-  --db-user <u>      کاربر دیتابیس (پیش‌فرض omegaform)
-  --db-pass <p>      رمز دیتابیس (پیش‌فرض: تولید تصادفی)
-  --source <dir>     ساخت از سورس در این مسیر (پیش‌فرض: همین پوشه اسکریپت)
-  --binary <path>    استفاده از باینری آماده
-  --no-caddy         بدون نصب/تنظیم Caddy
-  --doctor           عیب‌یابی و تعمیر خودکار نصب موجود
-  --status           نمایش وضعیت سرویس و آخرین خطاها (برای عیب‌یابی) و خروج
-  -u, --update       فقط به‌روزرسانی: pull + build + restart (چند ثانیه، بدون apt)
-  --set-admin-password  تعیین رمز مدیر کل (اگر رمز دارد، دست‌نخورده می‌ماند) و خروج
-  --force            همراه --set-admin-password: رمز را حتی اگر وجود دارد عوض کن
-  --no-firewall      تنظیم فایروال انجام نشود
-  --verbose          نمایش کامل دستورات (برای عیب‌یابی)
-  --dry-run          فقط نمایش دستورات، بدون اجرا
-  -h, --help         همین پیام
+Options:
+  --domain <d>       Domain for automatic Caddy SSL (e.g. exam.example.com)
+  --email <e>        Let's Encrypt email (required with --domain)
+  --admin-phone <p>  Super administrator phone number
+  --port <n>         Internal application port (default: 8080)
+  --db-name <n>      Database name (default: omegaform)
+  --db-user <u>      Database user (default: omegaform)
+  --db-pass <p>      Database password (default: randomly generated)
+  --source <dir>     Build from source (default: this script's directory)
+  --binary <path>    Use a prebuilt binary
+  --no-caddy         Skip Caddy installation and configuration
+  --doctor           Diagnose and repair an existing installation
+  --status           Show service status and recent logs, then exit
+  -u, --update       Pull, build, and restart without apt or prompts
+  --set-admin-password  Set the administrator password if absent, then exit
+  --force            With --set-admin-password, replace an existing password
+  --no-firewall      Skip firewall configuration
+  --verbose          Show full commands for troubleshooting
+  --dry-run          Show commands without executing them
+  -h, --help         Show this help
 
-مثال:
+Example:
   sudo bash install.sh --domain exam.mysite.ir --email me@mysite.ir
 EOF
 }
@@ -415,7 +415,7 @@ while [ $# -gt 0 ]; do
     -u|--update) UPDATE=1; shift ;;
     --status)   STATUS=1; shift ;;
     -h|--help)  usage; exit 0 ;;
-    *) die "گزینه ناشناخته: $1" ;;
+    *) die "Unknown option: $1" ;;
   esac
 done
 
@@ -424,10 +424,10 @@ if [ -n "$ADMIN_PHONE" ]; then
   RAW_PHONE="$ADMIN_PHONE"
   ADMIN_PHONE="$(norm_phone "$RAW_PHONE")"
   if ! valid_phone "$ADMIN_PHONE"; then
-    die "شماره مدیر کل نامعتبر است: «${RAW_PHONE}»
-   باید ۱۱ رقم و به شکل 09xxxxxxxxx باشد (مثال: 09121234567)."
+    die "Invalid super administrator phone: ${RAW_PHONE}
+   It must have 11 digits in the form 09xxxxxxxxx (example: 09121234567)."
   fi
-  [ "$ADMIN_PHONE" != "$RAW_PHONE" ] && warn "شماره یکدست شد: ${RAW_PHONE} → ${ADMIN_PHONE}"
+  [ "$ADMIN_PHONE" != "$RAW_PHONE" ] && warn "Normalized phone: ${RAW_PHONE} -> ${ADMIN_PHONE}"
 fi
 
 # ---------------------------------------------------------------
@@ -435,96 +435,96 @@ fi
 # ---------------------------------------------------------------
 if [ "$STATUS" = "1" ]; then
   line() { printf '%s\n' "-------------------------------------------------------------"; }
-  printf '\n%s  وضعیت OmegaForm%s\n' "$C_BLD" "$C_RESET"; line
+  printf '\n%s  OmegaForm status%s\n' "$C_BLD" "$C_RESET"; line
 
-  printf '%sسرویس‌ها%s\n' "$C_BLD" "$C_RESET"
+  printf '%sServices%s\n' "$C_BLD" "$C_RESET"
   for svc in "$APP" caddy postgresql; do
     st="$(systemctl is-active "$svc" 2>/dev/null || true)"
-    [ -z "$st" ] && st="نصب‌نشده"
+    [ -z "$st" ] && st="not installed"
     printf '  %-12s %s\n' "$svc" "$st"
   done
   line
 
-  printf '%sپورت‌ها%s\n' "$C_BLD" "$C_RESET"
-  ss -ltnp 2>/dev/null | grep -E ':80 |:443 |:'"$PORT"' ' || echo "  هیچ‌کدام از 80/443/${PORT} باز نیست"
+  printf '%sPorts%s\n' "$C_BLD" "$C_RESET"
+  ss -ltnp 2>/dev/null | grep -E ':80 |:443 |:'"$PORT"' ' || echo "  None of ports 80/443/${PORT} are listening"
   line
 
-  printf '%sپاسخ محلی%s\n' "$C_BLD" "$C_RESET"
+  printf '%sLocal response%s\n' "$C_BLD" "$C_RESET"
   CODE="$(curl -s -o /dev/null -m 3 -w '%{http_code}' "http://127.0.0.1:${PORT}/healthz" 2>/dev/null || true)"
-  printf '  http://127.0.0.1:%s/healthz → %s\n' "$PORT" "${CODE:-بی‌پاسخ}"
+  printf '  http://127.0.0.1:%s/healthz → %s\n' "$PORT" "${CODE:-no response}"
   if [ -f "$CONFIG_DIR/env" ]; then
     D="$(grep -m1 '^APP_BASE_URL=' "$CONFIG_DIR/env" 2>/dev/null | cut -d= -f2- | tr -d '"' || true)"
     if [ -n "$D" ]; then
       printf '  %s → %s\n' "$D" \
-        "$(curl -s -o /dev/null -m 8 -w '%{http_code}' "$D" 2>/dev/null || echo بی‌پاسخ)"
+        "$(curl -s -o /dev/null -m 8 -w '%{http_code}' "$D" 2>/dev/null || echo no response)"
     fi
   fi
   line
 
-  printf '%sمدیر کل (دسترسی /admin)%s\n' "$C_BLD" "$C_RESET"
+  printf '%sSuper administrator (/admin access)%s\n' "$C_BLD" "$C_RESET"
   if [ -f "$CONFIG_DIR/env" ]; then
     SP="$(grep -m1 '^SUPER_ADMIN_PHONE=' "$CONFIG_DIR/env" 2>/dev/null | cut -d= -f2- || true)"
     SP="$(norm_phone "$SP")"
     if [ -z "$SP" ]; then
-      echo "  تعیین نشده — بده: sudo bash install.sh --admin-phone 09xxxxxxxxx"
+      echo "  Not configured; run: sudo bash install.sh --admin-phone 09xxxxxxxxx"
     elif valid_phone "$SP"; then
       echo "  ✓ ${SP}"
     else
-      echo "  ✗ «${SP}» شماره موبایل معتبر نیست (۱۱ رقم و به شکل 09xxxxxxxxx لازم است)"
-      echo "    با این مقدار هیچ‌کس نقش مدیر کل نمی‌گیرد و /admin «دسترسی ندارید» می‌دهد."
-      echo "    رفع: sudo bash install.sh --admin-phone 09xxxxxxxxx"
-      echo "    یا:  sudo sed -i 's|^SUPER_ADMIN_PHONE=.*|SUPER_ADMIN_PHONE=09xxxxxxxxx|' /etc/omegaform/env && sudo systemctl restart $APP"
+      echo "  ✗ ${SP} is not a valid phone number (11 digits in the form 09xxxxxxxxx required)"
+      echo "    No user will receive the super administrator role with this value; /admin will deny access."
+      echo "    Fix: sudo bash install.sh --admin-phone 09xxxxxxxxx"
+      echo "    Or:  sudo sed -i 's|^SUPER_ADMIN_PHONE=.*|SUPER_ADMIN_PHONE=09xxxxxxxxx|' /etc/omegaform/env && sudo systemctl restart $APP"
     fi
   else
-    echo "  فایل تنظیمات نیست: $CONFIG_DIR/env"
+    echo "  Configuration file not found: $CONFIG_DIR/env"
   fi
   line
 
-  printf '%sنسخه نصب‌شده%s\n' "$C_BLD" "$C_RESET"
+  printf '%sInstalled version%s\n' "$C_BLD" "$C_RESET"
   if [ -x "$DIRECTORY/$APP" ]; then
-    echo "  $("$DIRECTORY/$APP" -version 2>/dev/null || echo ناشناخته)"
+    echo "  $("$DIRECTORY/$APP" -version 2>/dev/null || echo unknown)"
   else
-    echo "  باینری نیست: $DIRECTORY/$APP"
+    echo "  Binary not found: $DIRECTORY/$APP"
   fi
   line
 
-  printf '%sمنطقه زمانی و فضا%s\n' "$C_BLD" "$C_RESET"
-  printf '  زمان سرور: %s\n' "$(date '+%Y-%m-%d %H:%M:%S %Z')"
-  df -h / | awk 'NR==2{printf "  دیسک ریشه: %s از %s آزاد (%s)\n",$4,$2,$5}'
+  printf '%sTime zone and disk space%s\n' "$C_BLD" "$C_RESET"
+  printf '  Server time: %s\n' "$(date '+%Y-%m-%d %H:%M:%S %Z')"
+  df -h / | awk 'NR==2{printf "  Root disk: %s of %s free (%s used)\n",$4,$2,$5}'
   line
 
-  printf '%sآخرین خطوط لاگ سرویس %s%s\n' "$C_BLD" "$APP" "$C_RESET"
-  journalctl -u "$APP" -n 30 --no-pager -o cat 2>/dev/null || echo "  لاگی نیست"
+  printf '%sRecent %s service logs%s\n' "$C_BLD" "$APP" "$C_RESET"
+  journalctl -u "$APP" -n 30 --no-pager -o cat 2>/dev/null || echo "  No logs available"
   line
 
-  printf '%sپیکربندی Caddy%s\n' "$C_BLD" "$C_RESET"
+  printf '%sCaddy configuration%s\n' "$C_BLD" "$C_RESET"
   if command -v caddy >/dev/null 2>&1 && [ -f /etc/caddy/Caddyfile ]; then
     if ERR="$(caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile 2>&1)"; then
-      echo "  ✓ Caddyfile معتبر است"
+      echo "  ✓ Caddyfile is valid"
     else
-      echo "  ✗ Caddyfile نامعتبر است — Caddy هرگز بالا نمی‌آید (سایت از دسترس خارج می‌شود):"
+      echo "  ✗ Caddyfile is invalid; Caddy cannot start and the site will be unavailable:"
       echo "$ERR" | tail -3 | sed 's/^/    /'
-      echo "  رفع: sudo bash install.sh --domain <دامنه> --email <ایمیل>"
+      echo "  Fix: sudo bash install.sh --domain <domain> --email <email>"
     fi
   else
-    echo "  Caddy نصب نیست یا Caddyfile وجود ندارد"
+    echo "  Caddy is not installed or Caddyfile is missing"
   fi
   line
 
-  printf '%sآخرین خطوط لاگ Caddy%s\n' "$C_BLD" "$C_RESET"
-  journalctl -u caddy -n 15 --no-pager -o cat 2>/dev/null || echo "  لاگی نیست"
+  printf '%sRecent Caddy logs%s\n' "$C_BLD" "$C_RESET"
+  journalctl -u caddy -n 15 --no-pager -o cat 2>/dev/null || echo "  No logs available"
   line
 
-  printf '%sتنظیمات (بدون نمایش رمزها)%s\n' "$C_BLD" "$C_RESET"
+  printf '%sConfiguration (secrets hidden)%s\n' "$C_BLD" "$C_RESET"
   if [ -f "$CONFIG_DIR/env" ]; then
-    grep -vE '^(APP_SECRET|DATABASE_URL)=' "$CONFIG_DIR/env" || true
-    grep -q '^APP_SECRET=' "$CONFIG_DIR/env" && echo "APP_SECRET=<مخفی، $(grep -m1 '^APP_SECRET=' "$CONFIG_DIR/env" | wc -c) بایت>"
+    grep -vE '^([[:space:]]*#|APP_SECRET=|DATABASE_URL=)' "$CONFIG_DIR/env" || true
+    grep -q '^APP_SECRET=' "$CONFIG_DIR/env" && echo "APP_SECRET=<hidden, $(grep -m1 '^APP_SECRET=' "$CONFIG_DIR/env" | wc -c) bytes>"
     grep -m1 '^DATABASE_URL=' "$CONFIG_DIR/env" | sed -E 's#(://[^:]+:)[^@]*@#\1***@#' || true
   else
-    echo "  فایل تنظیمات نیست: $CONFIG_DIR/env"
+    echo "  Configuration file not found: $CONFIG_DIR/env"
   fi
   line
-  printf '\nاین خروجی را برای پشتیبانی بفرست.\n\n'
+  printf '\nSend this output to support.\n\n'
   exit 0
 fi
 
@@ -532,14 +532,14 @@ fi
 #  حالت ویژه: به‌روزرسانی سریع (بدون apt، بدون پرسش، با بازگشت خودکار)
 # ---------------------------------------------------------------
 if [ "$UPDATE" = "1" ]; then
-  [ "$(id -u)" = "0" ] || die "این اسکریپت باید با sudo اجرا شود."
+  [ "$(id -u)" = "0" ] || die "Run this script with sudo."
   SRC="${SOURCE_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)}"
-  [ -f "$SRC/go.mod" ] || die "سورس پیدا نشد: ${SRC} (با --source مسیر مخزن را بده)"
+  [ -f "$SRC/go.mod" ] || die "Source not found: ${SRC} (use --source to specify the repository)"
 
   START_TS="$(date +%s)"
   # نسخه = فایل VERSION + هش کامیت کوتاه + زمان ساخت؛ با هر آپدیت عوض می‌شود.
 
-restart_service() { systemctl restart "$APP" 2>/dev/null || warn "ری‌استارت سرویس ناموفق بود"; }
+restart_service() { systemctl restart "$APP" 2>/dev/null || warn "Service restart failed"; }
   healthy() {
     curl -fsS -m 2 -o /dev/null "http://127.0.0.1:${PORT}/healthz" 2>/dev/null
   }
@@ -547,32 +547,32 @@ restart_service() { systemctl restart "$APP" 2>/dev/null || warn "ری‌است�
   OLD_VER="n/a"
   [ -x "$DIRECTORY/$APP" ] && OLD_VER="$("$DIRECTORY/$APP" -version 2>/dev/null | awk '{print $2"-"$3}' | tr -d '()')"
 
-  printf '\n%s  به‌روزرسانی OmegaForm%s  (نسخه فعلی: %s)\n\n' "$C_BLD" "$C_RESET" "$OLD_VER"
+  printf '\n%s  Updating OmegaForm%s  (current version: %s)\n\n' "$C_BLD" "$C_RESET" "$OLD_VER"
 
-  step "گرفتن آخرین تغییرات"
+  step "Fetching latest changes"
   if [ -d "$SRC/.git" ]; then
     git -C "$SRC" pull --ff-only --quiet \
-      || die "git pull نشد. اگر تغییر محلی داری: git -C $SRC status  ← یا: git stash"
-    ok "سورس به‌روز است"
+      || die "git pull failed. Check local changes: git -C $SRC status (or use git stash)."
+    ok "Source is up to date"
   else
-    warn "مخزن گیت نیست؛ از همین فایل‌ها استفاده می‌شود"
+    warn "Not a Git repository; using existing source files"
   fi
 
   NEW_VER="$(build_version "$SRC")-$(build_commit "$SRC")"
 
   if [ "$NEW_VER" = "$OLD_VER" ] && [ -x "$DIRECTORY/$APP" ] && healthy; then
-    ok "همین حالا روی نسخه ${NEW_VER} است؛ کاری لازم نبود (${SECONDS:-0}s)"
+    ok "Already running version ${NEW_VER}; no update needed (${SECONDS:-0}s)"
     exit 0
   fi
 
-  step "ساخت باینری (${NEW_VER})"
+  step "Building binary (${NEW_VER})"
   ensure_go_toolchain
 
   TMP_BIN="$(mktemp)"
   ( cd "$SRC" && go build -mod=vendor -trimpath \
       -ldflags "$(ldflags_for "$SRC")" -o "$TMP_BIN" ./cmd/server ) \
-    || { rm -f "$TMP_BIN"; die "ساخت باینری ناموفق بود (خروجی خطای بالا)."; }
-  ok "باینری ساخته شد"
+    || { rm -f "$TMP_BIN"; die "Binary build failed (see the error above)."; }
+  ok "Binary built"
 
   # نسخه قبلی نگه داشته می‌شود تا در صورت خرابی برگردیم.
   PREV=""
@@ -583,7 +583,7 @@ restart_service() { systemctl restart "$APP" 2>/dev/null || warn "ری‌است�
   install -m 0755 "$TMP_BIN" "$DIRECTORY/$APP"
   rm -f "$TMP_BIN"
 
-  step "ری‌استارت و بررسی سلامت"
+  step "Restarting and checking health"
   restart_service
   UP=0
   for _ in $(seq 1 40); do
@@ -592,44 +592,44 @@ restart_service() { systemctl restart "$APP" 2>/dev/null || warn "ری‌است�
   done
 
   if [ "$UP" = "1" ]; then
-    ok "سالم است: نسخه ${OLD_VER} → ${NEW_VER} در $(( $(date +%s) - START_TS )) ثانیه"
+    ok "Healthy: version ${OLD_VER} -> ${NEW_VER} in $(( $(date +%s) - START_TS )) seconds"
     BASE_URL="$(grep -m1 '^APP_BASE_URL=' "$CONFIG_DIR/env" 2>/dev/null | cut -d= -f2- | tr -d '"' || true)"
     if [ -n "${BASE_URL:-}" ]; then
-      printf '\n  %s  ←  همین حالا قابل استفاده است\n\n' "$BASE_URL"
+      printf '\n  %s  -  ready to use\n\n' "$BASE_URL"
     fi
     exit 0
   fi
 
   # سلامت برنگشت: بازگشت به نسخه قبلی تا سایت پایین نماند.
   printf '\n'
-  warn "برنامه بالا نیامد؛ بازگشت به نسخه قبلی…"
+  warn "Application failed to start; restoring the previous version..."
   if [ -n "$PREV" ] && [ -f "$PREV" ]; then
     install -m 0755 "$PREV" "$DIRECTORY/$APP"
     restart_service
     sleep 2
     if healthy; then
-      ok "نسخه قبلی (${OLD_VER}) دوباره فعال شد"
+      ok "Previous version (${OLD_VER}) restored"
     else
-      warn "نسخه قبلی هم بالا نیامد"
+      warn "The previous version also failed to start"
     fi
   fi
-  printf '\n%sآخرین ۲۰ خط لاگ سرویس:%s\n' "$C_BLD" "$C_RESET"
-  journalctl -u "$APP" -n 20 --no-pager -o cat 2>/dev/null || echo "  لاگی نیست"
-  die "به‌روزرسانی انجام نشد. لاگ بالا را بفرست."
+  printf '\n%sLast 20 service log lines:%s\n' "$C_BLD" "$C_RESET"
+  journalctl -u "$APP" -n 20 --no-pager -o cat 2>/dev/null || echo "  No logs available"
+  die "Update failed. Send the logs above to support."
 fi
 
 # ---------------------------------------------------------------
 #  حالت ویژه: تعیین رمز عبور مدیر کل
 # ---------------------------------------------------------------
 if [ "$SET_ADMIN_PASSWORD" = "1" ]; then
-  [ "$(id -u)" = "0" ] || die "این اسکریپت باید با sudo اجرا شود."
-  [ -x "$DIRECTORY/$APP" ] || die "برنامه نصب نشده است؛ ابتدا نصب را اجرا کن."
-  [ -f "$CONFIG_DIR/env" ] || die "فایل تنظیمات پیدا نشد: $CONFIG_DIR/env"
+  [ "$(id -u)" = "0" ] || die "Run this script with sudo."
+  [ -x "$DIRECTORY/$APP" ] || die "Application is not installed; run the installer first."
+  [ -f "$CONFIG_DIR/env" ] || die "Configuration file not found: $CONFIG_DIR/env"
 
   ENV_PHONE="$(grep -m1 '^SUPER_ADMIN_PHONE=' "$CONFIG_DIR/env" 2>/dev/null | cut -d= -f2- || true)"
   PHONE="${ADMIN_PHONE:-$ENV_PHONE}"
 
-  printf '\n%s  تعیین رمز مدیر کل%s\n\n' "$C_BLD" "$C_RESET"
+  printf '\n%s  Set super administrator password%s\n\n' "$C_BLD" "$C_RESET"
 
   # --- باینری نصب‌شده باید این پرچم را بشناسد ---
   # اگر از نسخه قدیمی باشد (مثلاً پیش از افزوده‌شدن -set-password)، اول از
@@ -641,18 +641,18 @@ if [ "$SET_ADMIN_PASSWORD" = "1" ]; then
 
   if ! bin_supports_flag '-set-password'; then
     SRC="${SOURCE_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)}"
-    printf '  %s!%s باینری نصب‌شده قدیمی است؛ از سورس بازسازی می‌شود…\n' "$C_YEL" "$C_RESET"
-    [ -n "$SRC" ] && [ -f "$SRC/go.mod" ] || die "سورس پیدا نشد. مخزن را به‌روز کن: git pull"
+    printf '  %s!%s Installed binary is outdated; rebuilding from source...\n' "$C_YEL" "$C_RESET"
+    [ -n "$SRC" ] && [ -f "$SRC/go.mod" ] || die "Source not found. Update the repository with git pull."
 
     ensure_go_toolchain
 
     VER="$(build_version "$SRC")-$(build_commit "$SRC")"
     ( cd "$SRC" && go build -mod=vendor -trimpath \
         -ldflags "$(ldflags_for "$SRC")" -o "${DIRECTORY}/.${APP}.new" ./cmd/server ) \
-      || die "بازسازی باینری ناموفق بود."
+      || die "Binary rebuild failed."
     install -m 0755 "${DIRECTORY}/.${APP}.new" "$DIRECTORY/$APP"
     rm -f "${DIRECTORY}/.${APP}.new"
-    printf '  %s✓%s باینری بازسازی شد (%s)\n' "$C_GRN" "$C_RESET" "$VER"
+    printf '  %s✓%s Binary rebuilt (%s)\n' "$C_GRN" "$C_RESET" "$VER"
   fi
 
   # فایل env را source نمی‌کنیم: اگر مقدارها کوتیشن نداشته باشند و کاراکتر
@@ -680,14 +680,14 @@ if [ "$SET_ADMIN_PASSWORD" = "1" ]; then
     PHONE_TYPED=0
     while :; do
       if [ "$PHONE_TYPED" = "1" ] || [ -z "$PHONE" ]; then
-        read -r -p "  شماره موبایل مدیر کل: " _in || true
+        read -r -p "  Super administrator phone: " _in || true
       else
-        read -r -p "  شماره موبایل مدیر کل [${PHONE}]: " _in || true
+        read -r -p "  Super administrator phone [${PHONE}]: " _in || true
       fi
       if [ -n "${_in:-}" ]; then PHONE="$(norm_phone "$_in")"; fi
-      if [ -z "$PHONE" ]; then die "شماره را وارد کن."; fi
+      if [ -z "$PHONE" ]; then die "Enter a phone number."; fi
       if valid_phone "$PHONE"; then break; fi
-      printf '  %s✗ شماره نامعتبر: «%s» — باید ۱۱ رقم و با 09 شروع شود (مثال: 09121234567)%s\n' \
+      printf '  %s✗ Invalid phone: %s - must have 11 digits and start with 09 (example: 09121234567)%s\n' \
         "$C_RED" "$PHONE" "$C_RESET" >&2
       PHONE_TYPED=1
     done
@@ -705,26 +705,26 @@ if [ "$SET_ADMIN_PASSWORD" = "1" ]; then
   if [ "$FORCE_PASSWORD" != "1" ] && bin_supports_flag '-has-password'; then
     HAS_PW="$(run_admin_cmd -has-password "$PHONE" 2>/dev/null | tr -d '[:space:]' || true)"
     if [ "${HAS_PW:-}" = "yes" ]; then
-      ok "شماره ${PHONE} از قبل رمز عبور دارد؛ همان رمز حفظ می‌شود."
-      run_admin_cmd -ensure-admin "$PHONE" || die "تأیید نقش مدیر کل ناموفق بود."
+      ok "Phone ${PHONE} already has a password; it will be preserved."
+      run_admin_cmd -ensure-admin "$PHONE" || die "Could not confirm the super administrator role."
       systemctl restart "$APP" 2>/dev/null || true
-      printf '\n%s  ✓ آماده است%s\n  ورود: /login با شماره %s و همان رمز قبلی\n' \
+      printf '\n%s  ✓ Ready%s\n  Login: /login with phone %s and the existing password\n' \
         "$C_GRN" "$C_RESET" "$PHONE"
-      printf '  برای تغییر رمز: %ssudo bash install.sh --set-admin-password --force%s\n\n' \
+      printf '  To change the password: %ssudo bash install.sh --set-admin-password --force%s\n\n' \
         "$C_DIM" "$C_RESET"
       exit 0
     fi
   fi
 
-  read -r -s -p "  رمز جدید (حداقل ۸ کاراکتر): " PW || true
+  read -r -s -p "  New password (at least 8 characters): " PW || true
   echo
-  read -r -s -p "  تکرار رمز: " PW2 || true
+  read -r -s -p "  Confirm password: " PW2 || true
   echo
   if [ "${PW:-}" != "${PW2:-}" ]; then
-    die "دو رمز یکسان نیستند."
+    die "Passwords do not match."
   fi
   if [ "${#PW}" -lt 8 ]; then
-    die "رمز باید حداقل ۸ کاراکتر باشد."
+    die "Password must be at least 8 characters."
   fi
 
   # رمز از طریق متغیر محیطی به برنامه داده می‌شود تا در فهرست پردازه‌ها دیده نشود
@@ -733,7 +733,7 @@ if [ "$SET_ADMIN_PASSWORD" = "1" ]; then
   unset OMEGAFORM_NEW_PASSWORD
 
   systemctl restart "$APP" 2>/dev/null || true
-  printf '\n%s  ✓ آماده است%s\n  ورود: https://<دامنه>/login با شماره %s\n\n' \
+  printf '\n%s  ✓ Ready%s\n  Login: https://<domain>/login with phone %s\n\n' \
     "$C_GRN" "$C_RESET" "$PHONE"
   exit 0
 fi
@@ -742,7 +742,7 @@ fi
 # ۰) پیش‌نیازها
 # ---------------------------------------------------------------
 if [ "$DRY_RUN" = "0" ] && [ "$(id -u)" != "0" ]; then
-  die "این اسکریپت باید با sudo اجرا شود."
+  die "Run this script with sudo."
 fi
 
 # در حالت --doctor، اگر دامنه داده نشود از تنظیمات فعلی خوانده می‌شود
@@ -754,8 +754,8 @@ if [ -z "$DOMAIN" ] && [ "$DOCTOR" = "1" ] && [ -f "$CONFIG_DIR/env" ]; then
       if getent ahostsv4 "$_host" >/dev/null 2>&1; then
         DOMAIN="$_host"
       else
-        warn "دامنه ثبت‌شده در تنظیمات («${_host}») به هیچ IP‌ای اشاره نمی‌کند."
-        warn "با --domain دامنه واقعی را مشخص کن."
+        warn "Configured domain ${_host} does not resolve to an IP."
+        warn "Specify a real domain with --domain."
       fi
       ;;
   esac
@@ -775,30 +775,30 @@ fi
 
 echo
 if [ "$DOCTOR" = "1" ]; then
-  printf "%s  OmegaForm — عیب‌یابی و تعمیر%s\n" "$C_BLD" "$C_RESET"
+  printf "%s  OmegaForm - diagnostics and repair%s\n" "$C_BLD" "$C_RESET"
 else
-  printf "%s  OmegaForm — نصب‌کننده%s\n" "$C_BLD" "$C_RESET"
+  printf "%s  OmegaForm - installer%s\n" "$C_BLD" "$C_RESET"
 fi
-printf "%s  سامانه برگزاری آزمون آنلاین%s\n" "$C_DIM" "$C_RESET"
+printf "%s  Online examination platform%s\n" "$C_DIM" "$C_RESET"
 
 if [ -x "$DIRECTORY/$APP" ] && [ "$DRY_RUN" = "0" ] && [ "$DOCTOR" = "0" ]; then
-  warn "این سرور از قبل نصب شده است."
-  warn "اگر فقط می‌خواهی نسخه را عوض کنی، این خیلی سریع‌تر است: sudo bash install.sh --update"
+  warn "OmegaForm is already installed on this server."
+  warn "To update the version, run: sudo bash install.sh --update"
 fi
 
 # ---------------------------------------------------------------
 # ۱) سیستم‌عامل و بسته‌ها
 # ---------------------------------------------------------------
-step "بررسی سیستم‌عامل و نصب پیش‌نیازها"
+step "Checking OS and installing dependencies"
 
 if [ ! -r /etc/os-release ]; then
-  die "سیستم‌عامل شناسایی نشد. Ubuntu 22.04+ یا Debian 12+ لازم است."
+  die "OS not detected. Ubuntu 22.04+ or Debian 12+ is required."
 fi
 # shellcheck disable=SC1091
 . /etc/os-release
 case "${ID:-}" in
-  ubuntu|debian) ok "سیستم‌عامل: ${PRETTY_NAME:-$ID}" ;;
-  *) die "این نصب‌کننده برای Ubuntu/Debian نوشته شده. برای توزیع دیگر، از روش داکر استفاده کنید." ;;
+  ubuntu|debian) ok "OS: ${PRETTY_NAME:-$ID}" ;;
+  *) die "This installer supports Ubuntu/Debian. For other distributions, use Docker." ;;
 esac
 
 check_dns || true
@@ -811,14 +811,14 @@ for _c in curl tar openssl psql; do
 done
 
 if [ "$DRY_RUN" = "0" ] && [ -z "$MISSING" ]; then
-  ok "پیش‌نیازها از قبل نصب‌اند؛ بدون apt ادامه می‌دهیم"
+  ok "Dependencies are installed; continuing without apt"
 elif [ "$DRY_RUN" = "0" ]; then
-  warn "این‌ها نیستند:${MISSING} — نصب از apt"
+  warn "Missing dependencies:${MISSING} - installing with apt"
   export DEBIAN_FRONTEND=noninteractive
   preflight_apt || true
   run apt-get install -y -qq --no-install-recommends \
     ca-certificates curl tar openssl postgresql postgresql-contrib >/dev/null
-  ok "بسته‌ها نصب شدند"
+  ok "Packages installed"
 else
   run apt-get install -y postgresql
 fi
@@ -828,24 +828,24 @@ fi
 # ---------------------------------------------------------------
 configure_firewall || true
 
-step "ساخت کاربر و مسیرها"
+step "Creating user and directories"
 
 if [ "$DRY_RUN" = "0" ] && id "$SERVICE_USER" >/dev/null 2>&1; then
-  ok "کاربر $SERVICE_USER از قبل وجود دارد"
+  ok "User $SERVICE_USER already exists"
 else
   run useradd --system --shell /usr/sbin/nologin --home "$DATA_DIR" --create-home "$SERVICE_USER"
-  ok "کاربر سیستمی $SERVICE_USER ساخته شد"
+  ok "System user $SERVICE_USER created"
 fi
 
 for d in "$DIRECTORY" "$CONFIG_DIR" "$DATA_DIR/media"; do
   run install -d -o "$SERVICE_USER" -g "$SERVICE_USER" -m 0750 "$d"
 done
-ok "مسیرها آماده‌اند"
+ok "Directories ready"
 
 # ---------------------------------------------------------------
 # ۳) PostgreSQL و دیتابیس
 # ---------------------------------------------------------------
-step "راه‌اندازی PostgreSQL"
+step "Starting PostgreSQL"
 
 run systemctl enable --now postgresql >/dev/null 2>&1 || true
 
@@ -854,9 +854,9 @@ if [ "$DRY_RUN" = "0" ]; then
     sudo -u postgres pg_isready -q && break
     sleep 1
   done
-  sudo -u postgres pg_isready -q || die "PostgreSQL بالا نیامد"
+  sudo -u postgres pg_isready -q || die "PostgreSQL did not start"
 fi
-ok "PostgreSQL فعال است"
+ok "PostgreSQL is active"
 
 # ساخت نقش و دیتابیس — idempotent
 if [ "$DRY_RUN" = "0" ]; then
@@ -874,7 +874,7 @@ SQL
   if ! sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname='${DB_NAME}'" | grep -q 1; then
     sudo -u postgres createdb -O "${DB_USER}" "${DB_NAME}"
   fi
-  ok "دیتابیس «${DB_NAME}» و کاربر «${DB_USER}» آماده‌اند"
+  ok "Database ${DB_NAME} and user ${DB_USER} are ready"
 else
   run sudo -u postgres createdb "$DB_NAME"
 fi
@@ -882,12 +882,12 @@ fi
 # ---------------------------------------------------------------
 # ۴) باینری
 # ---------------------------------------------------------------
-step "آماده‌سازی باینری"
+step "Preparing binary"
 
 if [ -n "$BIN_SRC" ]; then
-  [ -f "$BIN_SRC" ] || die "باینری پیدا نشد: $BIN_SRC"
+  [ -f "$BIN_SRC" ] || die "Binary not found: $BIN_SRC"
   run install -m 0755 "$BIN_SRC" "$DIRECTORY/$APP"
-  ok "باینری از $BIN_SRC نصب شد"
+  ok "Binary installed from $BIN_SRC"
   # کار تمام است: نه Go لازم است نه دانلود از GitHub. بدون این پرچم، شرط
   # پایین «سورس نیست → از ریلیز دانلود کن» اجرا می‌شد و نصب بی‌دلیل شکست می‌خورد.
   BIN_INSTALLED=1
@@ -903,7 +903,7 @@ if [ -x "$DIRECTORY/$APP" ] && [ -n "$SOURCE_DIR" ] && [ -d "$SOURCE_DIR/.git" ]
   BIN_VER="$("$DIRECTORY/$APP" -version 2>/dev/null | awk '{print $2}' || echo none)"
   if [ "$HEAD_VER" != "$BIN_VER" ]; then
     REBUILD=1
-    warn "باینری نصب‌شده (${BIN_VER:-؟}) با سورس (${HEAD_VER}) فرق دارد؛ بازسازی می‌شود"
+    warn "Installed binary (${BIN_VER:-unknown}) differs from source (${HEAD_VER}); rebuilding"
   fi
 fi
 
@@ -911,33 +911,33 @@ if [ "$BIN_INSTALLED" = "1" ]; then
   : # باینری دستی نصب شد؛ ساخت/دانلود لازم نیست.
 elif [ ! -x "$DIRECTORY/$APP" ] || [ "$REBUILD" = "1" ]; then
   if [ -z "$SOURCE_DIR" ]; then
-    warn "سورس پیدا نشد؛ تلاش برای دانلود از ریلیز گیت‌هاب"
+    warn "Source not found; attempting to download a GitHub release"
     ARCH="$(uname -m)"; case "$ARCH" in x86_64) ARCH=amd64 ;; aarch64) ARCH=arm64 ;; esac
     URL="https://github.com/${GITHUB_REPO}/releases/latest/download/${APP}-linux-${ARCH}.tar.gz"
     TMP="$(mktemp -d)"
     if run curl -fsSL "$URL" -o "$TMP/app.tgz"; then
       run tar -xzf "$TMP/app.tgz" -C "$TMP"
       run install -m 0755 "$TMP/$APP" "$DIRECTORY/$APP"
-      ok "باینری از ریلیز نصب شد"
+      ok "Binary installed from release"
     else
-      die "دانلود باینری ناموفق بود. مخزن را کلون کنید و با --source اجرا کنید."
+      die "Binary download failed. Clone the repository and use --source."
     fi
   else
-    [ -f "$SOURCE_DIR/go.mod" ] || die "مسیر سورس معتبر نیست: $SOURCE_DIR"
+    [ -f "$SOURCE_DIR/go.mod" ] || die "Invalid source path: $SOURCE_DIR"
     ensure_go_toolchain
     VERSION_STR="$(build_version "$SOURCE_DIR")-$(build_commit "$SOURCE_DIR")"
     ( cd "$SOURCE_DIR" && run go build -mod=vendor -trimpath \
         -ldflags "$(ldflags_for "$SOURCE_DIR")" -o "$DIRECTORY/$APP" ./cmd/server )
-    ok "باینری از سورس ساخته شد ($VERSION_STR)"
+    ok "Binary built from source ($VERSION_STR)"
   fi
 else
-  ok "باینری از قبل نصب است"
+  ok "Binary is already installed"
 fi
 
 # ---------------------------------------------------------------
 # ۵) تنظیمات
 # ---------------------------------------------------------------
-step "نوشتن فایل تنظیمات"
+step "Writing configuration"
 
 ENV_FILE="$CONFIG_DIR/env"
 if [ "$DRY_RUN" = "0" ] && [ -f "$ENV_FILE" ]; then
@@ -968,7 +968,7 @@ if [ "$DRY_RUN" = "0" ] && [ -f "$ENV_FILE" ]; then
     else
       echo "SUPER_ADMIN_PHONE=${ADMIN_PHONE}" >> "$ENV_FILE"
     fi
-    ok "مدیر کل تنظیم شد: ${ADMIN_PHONE}"
+    ok "Super administrator configured: ${ADMIN_PHONE}"
   fi
   # اگر دامنه تغییر کرده، آدرس پایه را هم‌گام کن (وگرنه لینک‌های مطلق غلط می‌شوند)
   if [ -n "$DOMAIN" ]; then
@@ -977,9 +977,9 @@ if [ "$DRY_RUN" = "0" ] && [ -f "$ENV_FILE" ]; then
     else
       echo "APP_BASE_URL=https://${DOMAIN}" >> "$ENV_FILE"
     fi
-    ok "آدرس پایه به https://${DOMAIN} به‌روز شد"
+    ok "Base URL updated to https://${DOMAIN}"
   fi
-  ok "تنظیمات موجود به‌روز شد (کلید امنیتی دست‌نخورده ماند)"
+  ok "Existing configuration updated (secret preserved)"
 else
   APP_SECRET="$(openssl rand -hex 32)"
   BASE_URL="http://localhost:${PORT}"
@@ -1016,7 +1016,7 @@ EXPOSE_OTP=false
 EOF
   run chown root:"$SERVICE_USER" "$ENV_FILE"
   run chmod 0640 "$ENV_FILE"
-  ok "تنظیمات نوشته شد: $ENV_FILE"
+  ok "Configuration written: $ENV_FILE"
 fi
 
 # ---------------------------------------------------------------
@@ -1024,7 +1024,7 @@ fi
 # ---------------------------------------------------------------
 # ۶) مهاجرت و نقش‌های دیتابیس
 # ---------------------------------------------------------------
-step "اجرای مهاجرت‌های دیتابیس و تنظیم نقش‌ها"
+step "Running database migrations and configuring roles"
 
 if [ "$DRY_RUN" = "0" ]; then
   set -a
@@ -1032,9 +1032,9 @@ if [ "$DRY_RUN" = "0" ]; then
   . "$ENV_FILE"
   set +a
   if "$DIRECTORY/$APP" -migrate; then
-    ok "ساختار دیتابیس به‌روز است"
+    ok "Database schema is up to date"
   else
-    die "مهاجرت ناموفق بود. لاگ بالا را ببینید."
+    die "Migration failed. See the logs above."
   fi
 
   # نقش‌ها باید با کاربر مدیر ساخته شوند؛ کاربر اپ مجوز CREATE ROLE ندارد.
@@ -1075,9 +1075,9 @@ END
 \$\$;
 SQL
   then
-    ok "نقش exam_app ساخته شد و دسترسی‌ها تنظیم شدند"
+    ok "exam_app role created and permissions configured"
   else
-    warn "تنظیم نقش‌ها ناموفق بود — برنامه اجرا می‌شود ولی جداسازی داده تضمین نمی‌شود!"
+    warn "Role configuration failed. The application may run, but data isolation is not guaranteed!"
   fi
 else
   run "$DIRECTORY/$APP" -migrate
@@ -1086,12 +1086,12 @@ fi
 # ---------------------------------------------------------------
 # ۷) سرویس systemd
 # ---------------------------------------------------------------
-step "نصب سرویس systemd"
+step "Installing systemd service"
 
 SERVICE_FILE="/etc/systemd/system/${APP}.service"
 run tee "$SERVICE_FILE" >/dev/null <<EOF
 [Unit]
-Description=OmegaForm — آزمون آنلاین
+Description=OmegaForm - Online examinations
 # هرگز به‌خاطر چند شکست پشت‌سرهم تسلیم نشو: اگر دیتابیس دیر بالا بیاید
 # یا مهاجرت لحظه‌ای قفل باشد، سرویس باید خودش دوباره تلاش کند، نه اینکه
 # برای همیشه «failed» بماند و سایت از دسترس خارج شود.
@@ -1131,18 +1131,18 @@ EOF
 run systemctl daemon-reload
 run systemctl enable "$APP" >/dev/null 2>&1 || true
 run systemctl restart "$APP"
-ok "سرویس ${APP} فعال شد"
+ok "Service ${APP} enabled"
 
 # ---------------------------------------------------------------
 # ۸) Caddy و SSL
 # ---------------------------------------------------------------
 if [ "$NO_CADDY" = "0" ] && [ -n "$DOMAIN" ]; then
-  step "تنظیم Caddy و SSL برای $DOMAIN"
+  step "Configuring Caddy and SSL for $DOMAIN"
 
   case "$DOMAIN" in
     *example.com*|*example.ir*|*example.org*|localhost|127.*)
-      warn "دامنه «$DOMAIN» واقعی نیست؛ SSL گرفته نمی‌شود."
-      warn "بعداً با دامنه واقعی دوباره اجرا کن: bash install.sh --domain <دامنه> --email <ایمیل>"
+      warn "Domain $DOMAIN is not valid; SSL will not be issued."
+      warn "Run again with a real domain: bash install.sh --domain <domain> --email <email>"
       NO_CADDY=1
       ;;
   esac
@@ -1157,9 +1157,9 @@ if [ "$NO_CADDY" = "0" ] && [ -n "$DOMAIN" ]; then
             -o /etc/apt/sources.list.d/caddy-stable.list \
        && apt-get update -qq >/dev/null 2>&1 \
        && apt-get install -y -qq caddy >/dev/null 2>&1; then
-      ok "Caddy نصب شد"
+      ok "Caddy installed"
     else
-      warn "نصب Caddy ناموفق بود؛ نصب ادامه می‌یابد (Caddy اختیاری است)."
+      warn "Caddy installation failed; continuing (Caddy is optional)."
       rm -f /etc/apt/sources.list.d/caddy-stable.list /usr/share/keyrings/caddy-stable-archive-keyring.gpg
       apt-get update -qq >/dev/null 2>&1 || true
       NO_CADDY=1
@@ -1167,7 +1167,7 @@ if [ "$NO_CADDY" = "0" ] && [ -n "$DOMAIN" ]; then
   fi
 
   if [ "$NO_CADDY" = "0" ]; then
-    [ -n "$ACME_EMAIL" ] || warn "بهتر است --email هم بدهید (برای Let's Encrypt)"
+    [ -n "$ACME_EMAIL" ] || warn "Consider supplying --email for Let's Encrypt"
 
     # نکته: اگر ایمیل خالی باشد، نوشتن «email» بدون آرگومان کل Caddyfile را
     # نامعتبر می‌کند و Caddy بالا نمی‌آید (سایت از دسترس خارج می‌شود).
@@ -1182,7 +1182,7 @@ if [ "$NO_CADDY" = "0" ] && [ -n "$DOMAIN" ]; then
       } > "$CADDY_NEW"
     fi
     if [ -z "${ACME_EMAIL:-}" ]; then
-      warn "ایمیل Let's Encrypt داده نشده؛ گواهی بدون ایمیل صادر می‌شود (هشدار انقضا نمی‌آید)."
+      warn "No Let's Encrypt email provided; the certificate will be issued without expiry notifications."
     fi
     cat >> "$CADDY_NEW" <<EOF
 ${DOMAIN} {
@@ -1210,7 +1210,7 @@ EOF
     # بالا هست با یک Caddyfile نادرست از کار نیفتد.
     if command -v caddy >/dev/null 2>&1 && \
        ! caddy validate --config "$CADDY_NEW" --adapter caddyfile >/dev/null 2>&1; then
-      warn "پیکربندی Caddy معتبر نیست؛ فایل فعلی دست‌نخورده ماند."
+      warn "Caddy configuration is invalid; the existing file was left unchanged."
       caddy validate --config "$CADDY_NEW" --adapter caddyfile 2>&1 | tail -3 || true
       rm -f "$CADDY_NEW"
     else
@@ -1223,39 +1223,39 @@ EOF
 
     run systemctl enable caddy >/dev/null 2>&1 || true
     systemctl reload caddy 2>/dev/null || systemctl restart caddy 2>/dev/null || true
-    ok "Caddy تنظیم شد — گواهی SSL خودکار گرفته می‌شود"
+    ok "Caddy configured; an SSL certificate will be obtained automatically"
   fi
 fi
 
 # ---------------------------------------------------------------
-step "بررسی نهایی"
+step "Final checks"
 
 if [ "$DRY_RUN" = "0" ]; then
   R_OS=0; R_PG=0; R_DB=0; R_ROLES=0; R_SVC=0; R_LOCAL=0; R_PUBLIC=0
 
-  ok "سیستم‌عامل: ${PRETTY_NAME:-$ID}"; R_OS=1
+  ok "OS: ${PRETTY_NAME:-$ID}"; R_OS=1
 
-  if systemctl is-active --quiet postgresql; then ok "PostgreSQL فعال"; R_PG=1
-  else warn "PostgreSQL فعال نیست"; fi
+  if systemctl is-active --quiet postgresql; then ok "PostgreSQL is active"; R_PG=1
+  else warn "PostgreSQL is not active"; fi
 
   if sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname='${DB_NAME}'" 2>/dev/null | grep -q 1; then
-    ok "دیتابیس ${DB_NAME} موجود است"; R_DB=1
-  else warn "دیتابیس ${DB_NAME} نیست"; fi
+    ok "Database ${DB_NAME} exists"; R_DB=1
+  else warn "Database ${DB_NAME} not found"; fi
 
   if sudo -u postgres psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='exam_app'" -d "${DB_NAME}" 2>/dev/null | grep -q 1; then
-    ok "نقش امنیتی exam_app (RLS) فعال است"; R_ROLES=1
-  else warn "نقش exam_app وجود ندارد — جداسازی داده تضمین نمی‌شود"; fi
+    ok "Security role exam_app (RLS) is active"; R_ROLES=1
+  else warn "Role exam_app is missing; data isolation is not guaranteed"; fi
 
   # پنل مدیر با SET ROLE exam_admin کار می‌کند؛ بدون عضویت، /admin خطا می‌دهد.
   if sudo -u postgres psql -tAc \
       "SELECT pg_has_role('${DB_USER}','exam_admin','MEMBER')" 2>/dev/null | grep -q t; then
-    ok "دسترسی پنل مدیر (exam_admin) برقرار است"
+    ok "Admin panel access (exam_admin) is configured"
   else
-    warn "کاربر ${DB_USER} عضو نقش exam_admin نیست — پنل /admin خطا می‌دهد"
+    warn "User ${DB_USER} is not a member of exam_admin; /admin will fail"
   fi
 
-  if systemctl is-active --quiet "$APP"; then ok "سرویس ${APP} در حال اجرا"; R_SVC=1
-  else warn "سرویس ${APP} اجرا نمی‌شود"; fi
+  if systemctl is-active --quiet "$APP"; then ok "Service ${APP} is running"; R_SVC=1
+  else warn "Service ${APP} is not running"; fi
 
   CODE=""
   for _ in $(seq 1 20); do
@@ -1263,8 +1263,8 @@ if [ "$DRY_RUN" = "0" ]; then
     [ "$CODE" = "200" ] && break
     sleep 1
   done
-  if [ "$CODE" = "200" ]; then ok "پاسخ محلی سالم است"; R_LOCAL=1
-  else warn "پاسخ محلی سالم نیست (کد: ${CODE:-بی‌پاسخ})"; fi
+  if [ "$CODE" = "200" ]; then ok "Local response is healthy"; R_LOCAL=1
+  else warn "Local response is unhealthy (code: ${CODE:-no response})"; fi
 
   if [ -n "$DOMAIN" ] && [ "$NO_CADDY" = "0" ]; then
     PCODE=""
@@ -1273,17 +1273,17 @@ if [ "$DRY_RUN" = "0" ]; then
       [ "$PCODE" = "200" ] && break
       sleep 2
     done
-    if [ "$PCODE" = "200" ]; then ok "دسترسی عمومی با HTTPS سالم است"; R_PUBLIC=1
-    else warn "هنوز در دسترس نیست — صدور SSL ممکن است چند دقیقه طول بکشد"; fi
+    if [ "$PCODE" = "200" ]; then ok "Public HTTPS access is healthy"; R_PUBLIC=1
+    else warn "Not available yet; SSL issuance may take a few minutes"; fi
   fi
 
   echo
   HEALTHY=$((R_OS+R_PG+R_DB+R_ROLES+R_SVC+R_LOCAL))
   if [ "$HEALTHY" -ge 6 ]; then
-    printf "  %sهمه اجزای سرویس سالم هستند%s\n" "${C_GRN}${C_BLD}" "$C_RESET"
+    printf "  %sAll service components are healthy%s\n" "${C_GRN}${C_BLD}" "$C_RESET"
   else
-    printf "  %sبرخی اجزا سالم نیستند (%d از ۶)%s\n" "${C_YEL}${C_BLD}" "$HEALTHY" "$C_RESET"
-    printf "  %sلاگ: journalctl -u %s -n 50 --no-pager%s\n" "$C_DIM" "$APP" "$C_RESET"
+    printf "  %sSome components are unhealthy (%d of 6 healthy)%s\n" "${C_YEL}${C_BLD}" "$HEALTHY" "$C_RESET"
+    printf "  %sLogs: journalctl -u %s -n 50 --no-pager%s\n" "$C_DIM" "$APP" "$C_RESET"
   fi
 fi
 
@@ -1291,21 +1291,21 @@ fi
 # خلاصه
 # ---------------------------------------------------------------
 echo
-printf "%s  نصب کامل شد%s\n" "${C_GRN}${C_BLD}" "$C_RESET"
+printf "%s  Installation complete%s\n" "${C_GRN}${C_BLD}" "$C_RESET"
 echo
 if [ -n "$DOMAIN" ]; then
-  printf "  آدرس:        %shttps://%s%s\n" "$C_BLD" "$DOMAIN" "$C_RESET"
+  printf "  URL:        %shttps://%s%s\n" "$C_BLD" "$DOMAIN" "$C_RESET"
 else
-  printf "  آدرس:        %shttp://<IP-سرور>:%s%s  (پورت روی 127.0.0.1 است؛ برای دسترسی عمومی Caddy لازم است)\n" "$C_BLD" "$PORT" "$C_RESET"
+  printf "  URL:        %shttp://<server-IP>:%s%s  (bound to 127.0.0.1; Caddy is required for public access)\n" "$C_BLD" "$PORT" "$C_RESET"
 fi
-printf "  تنظیمات:     %s\n" "$ENV_FILE"
-printf "  دیتابیس:     %s@127.0.0.1:5432/%s\n" "$DB_USER" "$DB_NAME"
+printf "  Configuration:     %s\n" "$ENV_FILE"
+printf "  Database:     %s@127.0.0.1:5432/%s\n" "$DB_USER" "$DB_NAME"
 echo
-printf "  %sدستورهای روزمره:%s\n" "$C_BLD" "$C_RESET"
-printf "    وضعیت:   systemctl status %s\n" "$APP"
-printf "    لاگ زنده: journalctl -u %s -f\n" "$APP"
-printf "    ری‌استارت: systemctl restart %s\n" "$APP"
-printf "    به‌روزرسانی: sudo bash install.sh --source <مسیر-جدید>%s\n" ""
+printf "  %sCommon commands:%s\n" "$C_BLD" "$C_RESET"
+printf "    Status:   systemctl status %s\n" "$APP"
+printf "    Live logs: journalctl -u %s -f\n" "$APP"
+printf "    Restart: systemctl restart %s\n" "$APP"
+printf "    Update: sudo bash install.sh --source <new-path>%s\n" ""
 echo
-printf "  %sرمز دیتابیس (در فایل تنظیمات ذخیره شده):%s %s\n" "$C_YEL" "$C_RESET" "$DB_PASS"
+printf "  %sDatabase password (stored in the configuration file):%s %s\n" "$C_YEL" "$C_RESET" "$DB_PASS"
 echo

@@ -118,7 +118,7 @@ func (a *App) Media(w http.ResponseWriter, r *http.Request) {
 		return rows.Err()
 	})
 	if err != nil {
-		a.Log.Error("خواندن کتابخانه رسانه ناموفق", "err", err)
+		a.Log.Error("Failed to read media library", "err", err)
 		a.fail(w, r, err)
 		return
 	}
@@ -258,7 +258,7 @@ func (a *App) UploadMedia(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		_ = os.Remove(path)
-		a.Log.Error("ثبت رسانه ناموفق", "err", err)
+		a.Log.Error("Failed to save media", "err", err)
 		a.fail(w, r, err)
 		return
 	}

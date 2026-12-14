@@ -142,7 +142,7 @@ func (a *App) Members(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		a.Log.Error("فهرست اعضا ناموفق", "err", err)
+		a.Log.Error("Failed to list members", "err", err)
 		a.fail(w, r, 500, "خواندن فهرست اعضا ناموفق بود.")
 		return
 	}
@@ -227,7 +227,7 @@ func (a *App) InviteMember(w http.ResponseWriter, r *http.Request) {
 		return e
 	})
 	if err != nil {
-		a.Log.Error("ساخت دعوت ناموفق", "err", err)
+		a.Log.Error("Failed to create invitation", "err", err)
 		http.Redirect(w, r, "/app/members?err=invite", http.StatusSeeOther)
 		return
 	}
@@ -297,7 +297,7 @@ func (a *App) AddMember(w http.ResponseWriter, r *http.Request) {
 		return e
 	})
 	if err != nil {
-		a.Log.Error("ساخت کاربر عضو ناموفق", "err", err)
+		a.Log.Error("Failed to create member user", "err", err)
 		http.Redirect(w, r, "/app/members?err=invite", http.StatusSeeOther)
 		return
 	}
@@ -310,7 +310,7 @@ func (a *App) AddMember(w http.ResponseWriter, r *http.Request) {
 		return e
 	})
 	if err != nil {
-		a.Log.Error("افزودن عضو ناموفق", "err", err)
+		a.Log.Error("Failed to add member", "err", err)
 		http.Redirect(w, r, "/app/members?err=invite", http.StatusSeeOther)
 		return
 	}
@@ -523,7 +523,7 @@ func (a *App) Join(w http.ResponseWriter, r *http.Request) {
 				"این لینک منقضی یا استفاده شده است.", nil)
 			return
 		}
-		a.Log.Error("پذیرش دعوت ناموفق", "err", err)
+		a.Log.Error("Failed to accept invitation", "err", err)
 		a.fail(w, r, 500, "پذیرش دعوت ناموفق بود.")
 		return
 	}

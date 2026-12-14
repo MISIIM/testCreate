@@ -62,7 +62,7 @@ func (a *App) Requests(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		a.Log.Error("فهرست درخواست‌ها ناموفق", "err", err)
+		a.Log.Error("Failed to list requests", "err", err)
 		a.fail(w, r, err)
 		return
 	}
@@ -129,7 +129,7 @@ func (a *App) ResolveRequest(w http.ResponseWriter, r *http.Request) {
 		return e
 	})
 	if err != nil {
-		a.Log.Error("بررسی درخواست ناموفق", "err", err)
+		a.Log.Error("Failed to review request", "err", err)
 		http.Redirect(w, r, "/admin/requests?err=1", http.StatusSeeOther)
 		return
 	}

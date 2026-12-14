@@ -97,7 +97,7 @@ func (a *App) SaveBranding(w http.ResponseWriter, r *http.Request) {
 			val = string([]rune(val)[:120])
 		}
 		if err := a.SaveSetting(r.Context(), key, val); err != nil {
-			a.Log.Error("ذخیره تنظیمات عمومی ناموفق", "key", key, "err", err)
+			a.Log.Error("Failed to save general settings", "key", key, "err", err)
 			a.fail(w, r, err)
 			return
 		}

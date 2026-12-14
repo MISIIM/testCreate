@@ -48,7 +48,7 @@ func (s *Service) SendOTP(ctx context.Context, mobile string) (string, error) {
 	if s.Sender != nil {
 		if err := s.Sender.Send(ctx, mobile, text); err != nil {
 			// ارسال پیامک ناموفق نباید ورود را غیرممکن کند؛ فقط لاگ می‌شود.
-			s.Log.Warn("ارسال پیامک ناموفق", "err", err)
+			s.Log.Warn("Failed to send SMS", "err", err)
 		}
 	}
 	return code, nil
@@ -347,7 +347,7 @@ func (s *Service) LoginSend(render Renderer) http.HandlerFunc {
 		}
 		code, err := s.SendOTP(r.Context(), mobile)
 		if err != nil {
-			s.Log.Error("ارسال کد ناموفق", "err", err)
+			s.Log.Error("Failed to send code", "err", err)
 			render(w, r, "layout", "login", LoginData{Step: "mobile", Tab: "otp", Mobile: mobile,
 				Error: "ارسال کد ناموفق بود. دوباره تلاش کن.", Next: next, OTPAvailable: true},
 				"ورود به OmegaForm")
@@ -371,7 +371,7 @@ func (s *Service) LoginVerify(render Renderer) http.HandlerFunc {
 
 		ok, msg, err := s.VerifyOTP(r.Context(), mobile, code)
 		if err != nil || !ok {
-			s.Log.Warn("ورود ناموفق", "mobile", mobile, "err", err)
+			s.Log.Warn("Login failed", "mobile", mobile, "err", err)
 			render(w, r, "layout", "login", LoginData{
 				Step: "code", Tab: "otp", Mobile: mobile, Next: next, Error: msg, OTPAvailable: true,
 			}, "ورود به OmegaForm")
@@ -380,7 +380,7 @@ func (s *Service) LoginVerify(render Renderer) http.HandlerFunc {
 
 		u, err := s.EnsureAccount(r.Context(), mobile, fullName)
 		if err != nil {
-			s.Log.Error("ساخت حساب ناموفق", "err", err)
+			s.Log.Error("Failed to create account", "err", err)
 			render(w, r, "layout", "login", LoginData{
 				Step: "code", Tab: "otp", Mobile: mobile, Next: next,
 				Error: "ساخت حساب ناموفق بود. دوباره تلاش کن.", OTPAvailable: true,
@@ -388,11 +388,11 @@ func (s *Service) LoginVerify(render Renderer) http.HandlerFunc {
 			return
 		}
 		if err := s.Login(r.Context(), w, u); err != nil {
-			s.Log.Error("ساخت نشست ناموفق", "err", err)
+			s.Log.Error("Failed to create session", "err", err)
 			http.Error(w, "خطای داخلی سرور", http.StatusInternalServerError)
 			return
 		}
-		s.Log.Info("ورود موفق", "user_id", u.ID, "tenant_id", u.TenantID)
+		s.Log.Info("Login successful", "user_id", u.ID, "tenant_id", u.TenantID)
 		if next != "" && strings.HasPrefix(next, "/") && !strings.HasPrefix(next, "//") {
 			http.Redirect(w, r, next, http.StatusSeeOther)
 			return

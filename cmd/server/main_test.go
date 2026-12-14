@@ -2,6 +2,7 @@ package main
 
 import (
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -89,5 +90,22 @@ func TestGroupPreviewLimitBeforeCSRF(t *testing.T) {
 		if w.Code != tc.want {
 			t.Errorf("%s size %d: got %d want %d", tc.path, tc.size, w.Code, tc.want)
 		}
+	}
+}
+
+func TestTerminalAdminErrorsAreEnglish(t *testing.T) {
+	t.Setenv("APP_ENV", "development")
+	t.Setenv("DATABASE_URL", "postgres://unused")
+	t.Setenv("DB_MAX_OPEN", "12")
+	t.Setenv("OMEGAFORM_NEW_PASSWORD", "short")
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	if err := setPassword(log, "09121234567"); err == nil || !strings.Contains(err.Error(), "Password must be between 8 and 128 characters") {
+		t.Fatalf("unexpected password error: %v", err)
+	}
+	if _, err := adminMobile("bad"); err == nil || !strings.Contains(err.Error(), "Invalid phone number") {
+		t.Fatalf("unexpected phone error: %v", err)
+	}
+	if !strings.Contains(auth.ValidatePassword("short"), "رمز") {
+		t.Fatal("website password validation must stay Persian")
 	}
 }
