@@ -45,3 +45,28 @@ func TestExamGroupsViewProvidesConnectionAndManualSync(t *testing.T) {
 		}
 	}
 }
+
+func TestGroupManagementShowsConnectedExamsAndAccessibleFallback(t *testing.T) {
+	render := func(data groupsPageData) string {
+		t.Helper()
+		var b bytes.Buffer
+		if err := web.NewRenderer().RenderLayout(&b, "panel", "groups", web.Page{CSRF: "test-csrf-token", Data: data}); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	data := groupsPageData{Selected: 42, SelectedName: "گروه نمونه", Groups: []groupItem{{ID: 42, Name: "گروه نمونه"}}, Exams: []groupExam{{ID: 7, Title: "آزمون متصل", Attached: true, Started: true}, {ID: 8, Title: "آزمون دیگر", Attached: false}}, ExamsVersion: "7,"}
+	html := render(data)
+	for _, want := range []string{`data-group-management-tabs hidden`, `aria-controls="group-panel-rename"`, `aria-controls="group-panel-delete"`, `name="group-management" data-group-action="rename"`, `name="group-management" data-group-action="delete"`, `name="exams_version" value="7,"`, `name="_csrf" value="test-csrf-token"`, `آزمون متصل (شروع‌شده)`, `name="confirm" required`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	if strings.Contains(html, "آزمون دیگر") || strings.Contains(html, "آزمونی متصل نیست") {
+		t.Fatal("unattached or empty exam indicator rendered")
+	}
+	data.Exams = nil
+	if html = render(data); !strings.Contains(html, "آزمونی متصل نیست") {
+		t.Fatal("empty exam list is not explained")
+	}
+}
