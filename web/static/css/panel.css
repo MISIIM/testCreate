@@ -1719,3 +1719,6 @@ html[data-theme="dark"] .dash-stat { box-shadow:none;border-color:var(--border);
  .p-table-results td { display:flex; align-items:baseline; justify-content:space-between; gap:12px; padding:7px 0; border:0; white-space:normal; }
  .p-table-results td::before { content:attr(data-label); color:var(--muted); font-size:12px; flex:none; }
 }
+
+/* Missing-submission labels may wrap rather than overlap adjacent columns. */
+.p-table-results td[data-label="ارسال"] { white-space: normal; }

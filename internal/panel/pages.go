@@ -1163,12 +1163,13 @@ func (a *App) DeleteExam(w http.ResponseWriter, r *http.Request) {
 // ---------------------------------------------------------------------
 
 type resultRow struct {
-	Name      string
-	Score     string
-	Status    string
-	StartedAt string
-	Submitted string
-	TabSwitch int
+	Name             string
+	Score            string
+	ScoreProvisional bool
+	Status           string
+	StartedAt        string
+	Submitted        string
+	TabSwitch        int
 }
 
 type resultsData struct {
@@ -1210,9 +1211,9 @@ func (a *App) Results(w http.ResponseWriter, r *http.Request) {
 		var avg, maxScore, minScore sql.NullFloat64
 		e := tx.QueryRowContext(ctx, `SELECT count(*),
 			count(*) FILTER (WHERE status='pending_manual'),
-			avg(COALESCE(score,0)) FILTER (WHERE status IN ('graded','auto_graded')),
-			max(COALESCE(score,0)) FILTER (WHERE status IN ('graded','auto_graded')),
-			min(COALESCE(score,0)) FILTER (WHERE status IN ('graded','auto_graded'))
+			avg(score) FILTER (WHERE status IN ('graded','auto_graded')),
+			max(score) FILTER (WHERE status IN ('graded','auto_graded')),
+			min(score) FILTER (WHERE status IN ('graded','auto_graded'))
 			FROM attempts WHERE tenant_id=$1 AND exam_id=$2 AND deleted_at IS NULL`, u.TenantID, id).
 			Scan(&d.Count, &d.Pending, &avg, &maxScore, &minScore)
 		if e != nil {
@@ -1252,8 +1253,8 @@ func (a *App) Results(w http.ResponseWriter, r *http.Request) {
 		if filter.Sort == "name" {
 			order = `lower(translate(a.participant_name,'۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩يك','01234567890123456789یک')) ASC,a.id ASC`
 		}
-		rows, e := tx.QueryContext(ctx, `SELECT a.participant_name,COALESCE(a.score,0),a.status,a.started_at,
-			COALESCE(a.submitted_at,a.started_at),a.tab_switch_count`+where+` ORDER BY `+order+` LIMIT 15 OFFSET $5`,
+		rows, e := tx.QueryContext(ctx, `SELECT a.participant_name,a.score,a.status,a.started_at,
+			a.submitted_at,a.tab_switch_count`+where+` ORDER BY `+order+` LIMIT 15 OFFSET $5`,
 			u.TenantID, id, search, filter.Status, (d.List.Page-1)*15)
 		if e != nil {
 			return e
@@ -1261,13 +1262,14 @@ func (a *App) Results(w http.ResponseWriter, r *http.Request) {
 		defer rows.Close()
 		for rows.Next() {
 			var rr resultRow
-			var sc float64
-			var started, submitted time.Time
+			var sc sql.NullFloat64
+			var started time.Time
+			var submitted sql.NullTime
 			if e := rows.Scan(&rr.Name, &sc, &rr.Status, &started, &submitted, &rr.TabSwitch); e != nil {
 				return e
 			}
-			rr.Score = strconv.FormatFloat(sc, 'f', 2, 64)
-			rr.StartedAt, rr.Submitted = fmtLocal(started), fmtLocal(submitted)
+			rr.Score, rr.ScoreProvisional = resultScoreDisplay(rr.Status, sc)
+			rr.StartedAt, rr.Submitted = fmtLocal(started), resultSubmittedDisplay(rr.Status, submitted)
 			switch rr.Status {
 			case "pending_manual":
 				rr.Status = "در انتظار تصحیح"
@@ -1316,28 +1318,37 @@ func (a *App) ExportResults(w http.ResponseWriter, r *http.Request) {
 	}
 	var rows [][]string
 	rows = append(rows, []string{"name", "score", "status", "started_at", "submitted_at", "tab_switches"})
-	_ = a.DB.InScope(ctx, db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
+	err := a.DB.InScope(ctx, db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
 		rs, e := tx.QueryContext(ctx, `
-			SELECT participant_name, COALESCE(score,0), status, started_at,
-			       COALESCE(submitted_at, started_at), tab_switch_count
-			  FROM attempts WHERE exam_id = $1 AND deleted_at IS NULL ORDER BY created_at`, id)
+			SELECT participant_name, score, status, started_at, submitted_at, tab_switch_count
+			  FROM attempts WHERE exam_id = $1 AND tenant_id = $2 AND deleted_at IS NULL ORDER BY created_at,id`, id, u.TenantID)
 		if e != nil {
 			return e
 		}
 		defer rs.Close()
 		for rs.Next() {
 			var name, status string
-			var sc float64
-			var st, sub time.Time
+			var sc sql.NullFloat64
+			var st time.Time
+			var sub sql.NullTime
 			var tabs int
 			if e := rs.Scan(&name, &sc, &status, &st, &sub, &tabs); e != nil {
 				return e
 			}
-			rows = append(rows, []string{name, strconv.FormatFloat(sc, 'f', 2, 64), status,
-				st.Format(time.RFC3339), sub.Format(time.RFC3339), strconv.Itoa(tabs)})
+			submitted := ""
+			if sub.Valid {
+				submitted = sub.Time.Format(time.RFC3339)
+			}
+			rows = append(rows, []string{name, resultScoreValue(sc), status,
+				st.Format(time.RFC3339), submitted, strconv.Itoa(tabs)})
 		}
-		return nil
+		return rs.Err()
 	})
+	if err != nil {
+		a.Log.Error("Failed to export results", "err", err)
+		a.fail(w, r, http.StatusInternalServerError, "دریافت خروجی نتایج ناموفق بود.")
+		return
+	}
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="exam-%d-results.csv"`, id))
 	_, _ = w.Write([]byte("\xEF\xBB\xBF")) // BOM برای اکسل فارسی
