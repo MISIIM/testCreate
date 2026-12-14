@@ -1,0 +1,23 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="p-question-context"><span>آزمون</span><strong>{{$d.ExamTitle}}</strong></div>
+<p class="p-hint">فقط توضیح دسترس‌پذیری تصویر تغییر می‌کند؛ متن و پاسخ سؤال دست‌نخورده می‌مانند. این توضیح برای همه شرکت‌کنندگان نمایش داده می‌شود.</p>
+{{if $d.Body}}<p>{{$d.Body}}</p>{{end}}
+<img class="p-question-image" src="{{$d.ImageURL}}" alt="تصویر سؤال در حال ویرایش" loading="lazy">
+<form class="p-form" method="post" action="/app/exams/{{$d.ExamID}}/questions/{{$d.QuestionID}}/image-description">
+  <input type="hidden" name="_csrf" value="{{.CSRF}}">
+  <div id="image-accessibility">
+    <fieldset aria-describedby="image-description-hint{{if $d.Error}} image-description-error{{end}}">
+      <legend>دسترسی به محتوای تصویر</legend>
+      <p id="image-description-hint" class="p-hint">اطلاعات لازم برای پاسخ، نوشته‌ها و داده‌های نمودار را شرح دهید. اگر تصویر تزئینی است یا تمام محتوایش در متن سؤال آمده، گزینه دوم را انتخاب کنید.</p>
+      <label><input type="radio" name="image_kind" value="described" {{if eq $d.Kind "described"}}checked{{end}}> تصویر نیاز به توضیح دارد</label>
+      <label><input type="radio" name="image_kind" value="decorative" {{if eq $d.Kind "decorative"}}checked{{end}}> تصویر تزئینی است یا محتوای آن کامل در متن سؤال آمده است</label>
+      <div class="p-field"><label for="image_description">توضیح تصویر برای همه شرکت‌کنندگان</label>
+        <textarea class="p-textarea" id="image_description" name="image_description" maxlength="5000" aria-describedby="image-description-hint{{if $d.Error}} image-description-error{{end}}" {{if $d.Error}}aria-invalid="true"{{end}}>{{$d.Description}}</textarea>
+      </div>
+      {{if $d.Error}}<p class="p-field-err" id="image-description-error" role="alert">{{$d.Error}}</p>{{end}}
+    </fieldset>
+  </div>
+  <div class="p-actions"><button class="p-btn primary" type="submit">ذخیره توضیح تصویر</button><a class="p-btn ghost" href="/app/exams/{{$d.ExamID}}#question-{{$d.QuestionID}}">بازگشت</a></div>
+</form>
+{{end}}

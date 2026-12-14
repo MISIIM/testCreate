@@ -514,12 +514,13 @@ func uniqueCode(ctx context.Context, tx *sql.Tx) (string, error) {
 // ---------------------------------------------------------------------
 
 type questionRow struct {
-	ID       int64
-	Type     string
-	Body     string
-	ImageURL string
-	Score    float64
-	Options  int
+	ID               int64
+	Type             string
+	Body             string
+	ImageURL         string
+	ImageDescription sql.NullString
+	Score            float64
+	Options          int
 }
 
 func (q questionRow) TypeLabel() string {
@@ -599,7 +600,7 @@ func (a *App) ExamDetail(w http.ResponseWriter, r *http.Request) {
 		}
 
 		rows, e := tx.QueryContext(ctx, `
-			SELECT id, type, body_html_clean, COALESCE(image_file_id::text,''), score, COALESCE(jsonb_array_length(options),0)
+			SELECT id, type, body_html_clean, COALESCE(image_file_id::text,''), image_description, score, COALESCE(jsonb_array_length(options),0)
 			  FROM questions WHERE exam_id = $1 AND deleted_at IS NULL
 			 ORDER BY sort_order`, id)
 		if e != nil {
@@ -609,7 +610,7 @@ func (a *App) ExamDetail(w http.ResponseWriter, r *http.Request) {
 		for rows.Next() {
 			var q questionRow
 			var imageID string
-			if e := rows.Scan(&q.ID, &q.Type, &q.Body, &imageID, &q.Score, &q.Options); e != nil {
+			if e := rows.Scan(&q.ID, &q.Type, &q.Body, &imageID, &q.ImageDescription, &q.Score, &q.Options); e != nil {
 				return e
 			}
 			if imageID != "" {
@@ -629,7 +630,7 @@ func (a *App) ExamDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d.PublicURL = a.PublicURL(d.Exam.Code)
-	d.CanEdit = d.Exam.Status != "published" && lim.CanWrite()
+	d.CanEdit = d.Exam.Status != "published" && lim.CanWrite() && u.CanOperate()
 	d.CanManageRoster = u.CanOperate() && lim.CanWrite()
 	d.ScheduleEditable = d.Exam.Status == "draft" && lim.CanWrite()
 	switch r.URL.Query().Get("schedule") {
@@ -726,9 +727,11 @@ func (a *App) CreateQuestion(w http.ResponseWriter, r *http.Request) {
 	}
 	// مقادیر فرم پیش از اعتبارسنجی نگه داشته می‌شوند تا در بازنمایش فرم خالی نشود.
 	vals := map[string]string{
-		"type":  qtype,
-		"body":  body,
-		"score": scoreStr,
+		"type":              qtype,
+		"body":              body,
+		"score":             scoreStr,
+		"image_kind":        r.FormValue("image_kind"),
+		"image_description": r.FormValue("image_description"),
 	}
 	for i := 0; i < 6; i++ {
 		if i < len(r.Form["opt_text"]) {
@@ -833,6 +836,18 @@ func (a *App) CreateQuestion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var imageDescription any
+	if pic != nil {
+		description, validationError := validateImageDescription(r.FormValue("image_kind"), r.FormValue("image_description"), body)
+		if validationError != "" {
+			_ = os.Remove(pic.Path)
+			errs.Add("image_description", validationError)
+			fail(errs)
+			return
+		}
+		imageDescription = description
+	}
+
 	var storageLimitBytes int64
 	if pic != nil {
 		lim, limitErr := a.LimitsOf(ctx, u.TenantID)
@@ -867,9 +882,9 @@ func (a *App) CreateQuestion(w http.ResponseWriter, r *http.Request) {
 		}
 		_, e := tx.ExecContext(ctx, `
 			INSERT INTO questions (exam_id, type, body_html, body_html_clean, options, answer_key,
-			                       score, sort_order, image_file_id)
-			VALUES ($1,$2,$3,$3,$4::jsonb,$5::jsonb,$6,$7,$8)`,
-			id, qtype, body, options, answerKey, score, order, nullableImageID(pic))
+			                       score, sort_order, image_file_id, image_description)
+			VALUES ($1,$2,$3,$3,$4::jsonb,$5::jsonb,$6,$7,$8,$9)`,
+			id, qtype, body, options, answerKey, score, order, nullableImageID(pic), imageDescription)
 		return e
 	})
 	if err != nil {

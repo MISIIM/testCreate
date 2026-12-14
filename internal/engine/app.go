@@ -385,15 +385,16 @@ type optionOut struct {
 }
 
 type questionOut struct {
-	ID       int64       `json:"id"`
-	Index    int         `json:"index"`
-	Type     string      `json:"type"`
-	Body     string      `json:"body"`
-	ImageURL string      `json:"image_url,omitempty"`
-	Score    float64     `json:"score"`
-	Options  []optionOut `json:"options"`
-	Selected []string    `json:"selected"`
-	Text     string      `json:"text"`
+	ID               int64       `json:"id"`
+	Index            int         `json:"index"`
+	Type             string      `json:"type"`
+	Body             string      `json:"body"`
+	ImageURL         string      `json:"image_url,omitempty"`
+	ImageDescription *string     `json:"image_description"`
+	Score            float64     `json:"score"`
+	Options          []optionOut `json:"options"`
+	Selected         []string    `json:"selected"`
+	Text             string      `json:"text"`
 }
 
 // State برگه آزمون را به‌صورت JSON می‌دهد. بدون کلید پاسخ.
@@ -418,7 +419,7 @@ func (a *App) State(w http.ResponseWriter, r *http.Request) {
 	err = a.DB.InScope(ctx, db.Scope{TenantID: e.TenantID}, func(ctx context.Context, tx *sql.Tx) error {
 		// ترتیب سوال‌ها از تلاش خوانده می‌شود
 		rows, e2 := tx.QueryContext(ctx, `
-			SELECT id, type, body_html_clean, COALESCE(image_file_id::text,''), score, options, answer_key IS NOT NULL
+			SELECT id, type, body_html_clean, COALESCE(image_file_id::text,''), image_description, score, options, answer_key IS NOT NULL
 			  FROM questions WHERE exam_id = $1 AND deleted_at IS NULL`, e.ID)
 		if e2 != nil {
 			return e2
@@ -430,7 +431,7 @@ func (a *App) State(w http.ResponseWriter, r *http.Request) {
 			var imageID string
 			var opts []byte
 			var hasKey bool
-			if e3 := rows.Scan(&q.ID, &q.Type, &q.Body, &imageID, &q.Score, &opts, &hasKey); e3 != nil {
+			if e3 := rows.Scan(&q.ID, &q.Type, &q.Body, &imageID, &q.ImageDescription, &q.Score, &opts, &hasKey); e3 != nil {
 				return e3
 			}
 			var list []optionOut

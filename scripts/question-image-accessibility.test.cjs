@@ -1,0 +1,36 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+let JSDOM; try { ({JSDOM} = require('jsdom')); } catch {}
+const domTest = JSDOM ? test : test.skip;
+const root = path.join(__dirname, '..');
+const examScript = fs.readFileSync(path.join(root,'web/static/js/exam.js'),'utf8');
+const questionScript = fs.readFileSync(path.join(root,'web/static/js/question.js'),'utf8');
+const template = fs.readFileSync(path.join(root,'web/templates/question_new.html'),'utf8');
+
+test('the form includes labelled no-JavaScript controls and long description support',()=>{
+  assert.match(template,/<fieldset aria-describedby=/);assert.match(template,/name="image_kind" value="described"/);assert.match(template,/name="image_kind" value="decorative"/);assert.match(template,/<label for="image_description">/);assert.match(template,/name="image_description" maxlength="5000"/);
+  assert.doesNotMatch(template,/<div id="image-accessibility" hidden/);
+});
+
+domTest('exam renders informative, decorative, and legacy images without treating description as HTML',async()=>{
+  const ids=['questions','timer','timer-value','progress','save-status','modal','modal-title','modal-text','modal-ok','modal-cancel','qmap','qmap-grid','qcount','navbar','prev','next','pos','submit','submit2'];
+  const dom=new JSDOM(`<div class="tk" data-exam="EXAM">${ids.map(id=>`<div id="${id}"></div>`).join('')}</div>`,{url:'https://example.test',runScripts:'outside-only'});
+  const w=dom.window,d=w.document;
+  const question=(id,desc)=>({id,index:id,score:1,body:'متن',type:'descriptive',options:[],selected:[],image_url:'/media/x',image_description:desc});
+  const description='نمودار خطی\n<script>alert(1)</script>';
+  const state={status:'in_progress',remaining:1200,questions:[question(1,description),question(2,''),question(3,null)]};
+  w.fetch=async()=>({ok:true,status:200,json:async()=>state});w.eval(examScript);await new Promise(r=>setTimeout(r,30));
+  const informative=d.querySelector('#q-1 img'), para=d.querySelector('#q-1 .p-image-description');
+  assert.equal(informative.getAttribute('aria-describedby'),para.id);assert.equal(para.textContent,description);assert.equal(para.querySelector('script'),null);assert.equal(d.querySelector('#q-2 img').getAttribute('alt'),'');assert.match(d.querySelector('#q-3 img').alt,/ثبت نشده/);w.close();
+});
+
+domTest('image metadata controls appear on selection and remain usable without required JS',()=>{
+  const dom=new JSDOM(`<form id="qform"><select id="type"><option value="descriptive">text</option></select><div id="options-block"><div id="options"></div></div><span id="correct-hint"></span><input type="file" id="question_image"><div id="image-accessibility"><input type="radio" name="image_kind" value="described"><textarea name="image_description"></textarea></div><div id="image-preview"><img id="image-preview-img"></div><button type="button" id="remove-image"></button><button type="button" id="add-opt"></button><textarea id="body"></textarea></form>`,{url:'https://example.test',runScripts:'outside-only'});
+  const w=dom.window,d=w.document;w.URL.createObjectURL=()=> 'blob:test';w.URL.revokeObjectURL=()=>{};w.eval(questionScript);
+  assert.equal(d.querySelector('#image-accessibility').hidden,true);
+  const file=d.querySelector('#question_image');Object.defineProperty(file,'files',{configurable:true,value:[new w.File(['x'],'a.png',{type:'image/png'})]});file.dispatchEvent(new w.Event('change'));
+  assert.equal(d.querySelector('#image-accessibility').hidden,false);Object.defineProperty(file,'files',{configurable:true,value:[]});d.querySelector('#remove-image').click();assert.equal(d.querySelector('#image-accessibility').hidden,true);
+  w.close();
+});

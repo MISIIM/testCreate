@@ -1,7 +1,7 @@
 {{define "content"}}
 {{$d := .Data}}
 
-{{if $d.Errors}}<div class="p-alert err u-mb1" role="alert">فرم کامل نیست؛ موارد مشخص‌شده را اصلاح کنید.</div>{{end}}
+{{if $d.Errors}}<div class="p-alert err u-mb1" role="alert">فرم کامل نیست؛ موارد مشخص‌شده را اصلاح کنید. اگر تصویری انتخاب کرده بودید، برای امنیت فایل را دوباره انتخاب کنید.</div>{{end}}
 
 <div class="p-question-context"><span>آزمون</span><strong>{{$d.Exam.Title}}</strong></div>
 
@@ -34,6 +34,18 @@
       </label>
       <p id="image-upload-note" class="p-hint" role="status" aria-live="polite"></p>
       {{if fieldErr $d.Errors "image"}}<p class="p-field-err" role="alert">{{fieldErr $d.Errors "image"}}</p>{{end}}
+      <div id="image-accessibility">
+        <fieldset aria-describedby="image-description-hint{{if fieldErr $d.Errors "image_description"}} image-description-error{{end}}">
+          <legend>دسترسی به محتوای تصویر</legend>
+          <p class="p-hint" id="image-description-hint">اگر تصویر حاوی اطلاعات سؤال است، اطلاعات لازم برای پاسخ را توضیح دهید؛ متن نمودارها و نوشته‌ها را هم بیاورید. برای تصویر تزئینی یا تصویری که تمام محتوایش در متن سؤال آمده گزینه دوم را انتخاب کنید.</p>
+          <label><input type="radio" name="image_kind" value="described" {{if eq $d.Values.image_kind "described"}}checked{{end}}> تصویر نیاز به توضیح دارد</label>
+          <label><input type="radio" name="image_kind" value="decorative" {{if eq $d.Values.image_kind "decorative"}}checked{{end}}> تصویر تزئینی است یا محتوای آن کامل در متن سؤال آمده است</label>
+          <div class="p-field"><label for="image_description">توضیح تصویر برای همه شرکت‌کنندگان</label>
+            <textarea class="p-textarea" id="image_description" name="image_description" maxlength="5000" aria-describedby="image-description-hint{{if fieldErr $d.Errors "image_description"}} image-description-error{{end}}" {{if fieldErr $d.Errors "image_description"}}aria-invalid="true"{{end}}>{{$d.Values.image_description}}</textarea>
+          </div>
+          {{if fieldErr $d.Errors "image_description"}}<p class="p-field-err" id="image-description-error" role="alert">{{fieldErr $d.Errors "image_description"}} تصویر را دوباره انتخاب کنید.</p>{{end}}
+        </fieldset>
+      </div>
       <div class="p-image-preview" id="image-preview" hidden>
         <img id="image-preview-img" alt="پیش‌نمایش تصویر سؤال">
         <button class="p-btn sm ghost" type="button" id="remove-image">حذف تصویر</button>

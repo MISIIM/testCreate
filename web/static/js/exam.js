@@ -271,15 +271,27 @@
         '<div class="tk-q-body"></div>' +
         '<span class="tk-q-score">' + toFa(q.score) + " نمره</span>";
       head.querySelector(".tk-q-body").textContent = q.body;
+      card.appendChild(head);
       if (q.image_url) {
         var questionImage = document.createElement("img");
         questionImage.className = "tk-q-image";
         questionImage.src = q.image_url;
-        questionImage.alt = "تصویر سؤال " + toFa(q.index);
         questionImage.loading = "lazy";
-        head.appendChild(questionImage);
+        if (typeof q.image_description === "string" && q.image_description !== "") {
+          questionImage.alt = "تصویر سؤال";
+          var description = document.createElement("p");
+          description.className = "p-image-description";
+          description.id = "image-description-" + q.id;
+          description.textContent = q.image_description;
+          questionImage.setAttribute("aria-describedby", description.id);
+          card.appendChild(questionImage);
+          card.appendChild(description);
+        } else {
+          // Empty means intentionally decorative; null means a legacy image.
+          questionImage.alt = q.image_description === "" ? "" : "تصویر سؤال؛ توضیح جایگزین ثبت نشده است";
+          card.appendChild(questionImage);
+        }
       }
-      card.appendChild(head);
 
       if (q.type === "descriptive") {
         var ta = document.createElement("textarea");

@@ -165,11 +165,22 @@
 {{if $d.Questions}}
 <ol class="xd-qlist" aria-label="سوال‌های آزمون">
   {{range $i, $q := $d.Questions}}
-  <li class="p-q">
+  <li class="p-q" id="question-{{$q.ID}}">
     <div class="p-q-num" aria-hidden="true">{{fa (add $i 1)}}</div>
     <div class="p-q-body">
       {{if $q.Body}}<p class="p-q-text">{{$q.Body}}</p>{{end}}
-      {{if $q.ImageURL}}<img class="p-question-image" src="{{$q.ImageURL}}" alt="تصویر سؤال {{fa (add $i 1)}}" loading="lazy">{{end}}
+      {{if $q.ImageURL}}
+        {{if not $q.ImageDescription.Valid}}
+          <img class="p-question-image" src="{{$q.ImageURL}}" alt="تصویر سؤال؛ توضیح جایگزین ثبت نشده است" loading="lazy">
+          <p class="p-hint">توضیح قابل دسترس برای این تصویر ثبت نشده است.{{if not $d.CanEdit}} با دسترسی مناسب و هنگامی که ویرایش آزمون باز باشد می‌توان آن را تکمیل کرد.{{end}}</p>
+        {{else if $q.ImageDescription.String}}
+          <img class="p-question-image" src="{{$q.ImageURL}}" alt="تصویر سؤال" aria-describedby="image-description-{{$q.ID}}" loading="lazy">
+          <p class="p-image-description" id="image-description-{{$q.ID}}">{{$q.ImageDescription.String}}</p>
+        {{else}}
+          <img class="p-question-image" src="{{$q.ImageURL}}" alt="" loading="lazy">
+        {{end}}
+        {{if $d.CanEdit}}<a class="p-btn sm" href="/app/exams/{{$e.ID}}/questions/{{$q.ID}}/image-description">{{if $q.ImageDescription.Valid}}ویرایش{{else}}افزودن{{end}} توضیح تصویر</a>{{end}}
+      {{end}}
       <div class="p-q-meta">
         <span class="b b-blue">{{$q.TypeLabel}}</span>
         <span>بارم {{fa $q.Score}}</span>
