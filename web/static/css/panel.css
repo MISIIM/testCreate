@@ -1588,10 +1588,28 @@ html[data-theme="dark"] .dash-stat { box-shadow:none;border-color:var(--border);
 .group-preview-actions { padding-top: 6px; }
 .group-preview [hidden] { display: none !important; }
 @media (max-width: 560px) { .group-preview { padding: 16px; margin: 1rem auto; } }
-.group-management-actions { display: flex; flex-wrap: wrap; gap: 12px 24px; }
-.group-management-actions details { min-width: 0; max-width: 100%; }
-.group-management-actions summary { color: var(--brand-700); cursor: pointer; font-weight: 650; }
-.group-management-actions form { margin-top: 12px; }
+.group-management-actions { display:grid; gap:10px; min-width:0; }
+.group-management-actions details { min-width:0; max-width:100%; }
+.group-management-actions summary { display:inline-block; padding:8px 12px; border:1px solid var(--border); border-radius:8px; color:var(--brand-700); cursor:pointer; font-weight:650; }
+.group-management-actions details[open] summary { border-color:var(--brand-500); background:var(--surface-2); }
+.group-management-tabs { display:flex; flex-wrap:wrap; gap:8px; }
+.group-management-tabs button[aria-expanded="true"] { border-color:var(--brand-600); color:var(--brand-700); background:color-mix(in srgb,var(--brand-600) 10%,var(--surface)); }
+.group-management-tabs .group-remove-button[aria-expanded="true"] { border-color:var(--danger); color:var(--danger); background:color-mix(in srgb,var(--danger) 10%,var(--surface)); }
+.group-management-panel, .group-management-actions details > [data-group-action-content] { margin-top:2px; padding:14px; border:1px solid var(--border); border-radius:10px; background:var(--surface-2); max-width:760px; }
+.group-management-panel form, .group-management-actions details form { margin-top:12px; }
+.group-rename-form { display:flex; flex-wrap:wrap; align-items:end; gap:10px; max-width:520px; }
+.group-rename-form .p-field { flex:1 1 220px; min-width:0; }
+.group-rename-form .p-input { width:100%; }
+.group-connected-exams { margin-top:12px; font-size:13px; }
+.group-connected-exams ul { max-height:140px; overflow:auto; padding-inline-start:22px; margin:6px 0; }
+.group-connected-exams ul:empty { display:none; }
+.group-connected-exams p { margin:6px 0; }
+.group-delete-form { max-width:none; gap:8px; }
+.group-confirm-label { display:flex; align-items:center; gap:4px; }
+.group-management-status { margin:0; }
+.group-management-status:empty { display:none; }
+.group-management-actions > [data-group-management-reload] { justify-self:start; }
+@media (max-width:560px) { .group-management-tabs > button { flex:1 1 auto; } .group-management-panel { padding:12px; } }
 .group-exam-list { display: grid; gap: 8px; }
 .group-exam-item { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
 .group-exam-item p { margin: 4px 0 0; }

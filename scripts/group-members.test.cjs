@@ -129,3 +129,15 @@ domTest('browser history restores the filters and closes a pending review', asyn
   requests[1].resolve(response(table(['Sara'],'Sara','newest')));await tick();
   assert.equal(d.querySelector('[name="q"]').value,'Sara');assert.equal(d.querySelector('[name="sort"]').value,'newest');assert.match(d.querySelector('[data-group-results]').textContent,/Sara/);close();
 });
+
+domTest('an older search response cannot overwrite a locally renamed group', async () => {
+  const {w,d,requests,close} = setup();
+  const groupSelect=d.createElement('select');groupSelect.setAttribute('data-participants-exam-select','');groupSelect.innerHTML='<option value="42" selected data-group-name="نام قبلی">نام قبلی — ۲ نفر</option>';d.body.append(groupSelect);
+  const option=groupSelect.selectedOptions[0];
+  const sort=d.querySelector('[name="sort"]');sort.value='newest';sort.dispatchEvent(new w.Event('change',{bubbles:true}));
+  option.dataset.groupName='نام جدید';option.dataset.renameVersion='1';option.textContent='نام جدید — ۲ نفر';
+  const oldSelect='<select data-participants-exam-select><option value="42" selected data-group-name="نام قبلی">نام قبلی — ۳ نفر</option></select>';
+  const incoming=table(['Sara'],'','newest').replace('<div class="group-list-summary">','<ul data-group-person-groups><li>نام قبلی</li></ul><div class="group-list-summary">');
+  requests[0].resolve(response(oldSelect+incoming));await tick();
+  assert.equal(option.textContent,'نام جدید — ۳ نفر');assert.equal(d.querySelector('[data-group-person-groups] li').textContent,'نام جدید');close();
+});

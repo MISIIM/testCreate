@@ -98,22 +98,42 @@
     if (!incoming || !incomingGroup || incomingGroup.value !== group.value) throw new Error('invalid group page');
     return { doc, incoming };
   }
-  function replaceList(page) {
+  function groupNameVersion() {
+    const option = document.querySelector('[data-participants-exam-select] option:checked');
+    return option ? (option.dataset.renameVersion || '0') : '0';
+  }
+  function replaceList(page, versionAtRequest) {
     results.replaceChildren(...Array.from(page.incoming.childNodes));
     const oldOption = document.querySelector('[data-participants-exam-select] option:checked');
     const newOption = page.doc.querySelector('[data-participants-exam-select] option:checked');
-    if (oldOption && newOption && oldOption.value === newOption.value) oldOption.textContent = newOption.textContent;
+    if (oldOption && newOption && oldOption.value === newOption.value) {
+      const currentName = oldOption.dataset.groupName;
+      const returnedName = newOption.dataset.groupName;
+      if ((oldOption.dataset.renameVersion || '0') !== versionAtRequest && currentName && returnedName && currentName !== returnedName && newOption.textContent.startsWith(returnedName)) {
+        // A search begun before a rename can finish afterwards. Keep the newer
+        // name while taking fresh counts and updating shared-group labels.
+        oldOption.textContent = currentName + newOption.textContent.slice(returnedName.length);
+        results.querySelectorAll('[data-group-person-groups]').forEach((list) => {
+          const old = Array.from(list.children).find((element) => element.textContent === returnedName);
+          if (old) old.textContent = currentName;
+        });
+      } else {
+        oldOption.textContent = newOption.textContent;
+        if (returnedName) oldOption.dataset.groupName = returnedName;
+      }
+    }
     selection();
   }
   async function load(url, mode, focusResults) {
     const id = ++sequence;
+    const nameVersion = groupNameVersion();
     controller = new AbortController();
     const request = controller;
     try {
       const response = await window.fetch(url.toString(), { credentials: 'same-origin', signal: request.signal, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
       const page = parsedPage(response, await response.text());
       if (id !== sequence) return;
-      replaceList(page);
+      replaceList(page, nameVersion);
       setBusy(false);
       discardApproved = false;
       reload.hidden = true;
@@ -240,6 +260,7 @@
     confirm.disabled = true;
     cancel.disabled = true;
     dialogStatus.textContent = 'در حال حذف…';
+    const nameVersion = groupNameVersion();
     try {
       const response = await window.fetch('/app/participants/groups/people/bulk', { method: 'POST', body: reviewed, credentials: 'same-origin' });
       const destination = new URL(response.url, window.location.href);
@@ -250,7 +271,7 @@
         return;
       }
       const page = parsedPage(response, await response.text());
-      replaceList(page);
+      replaceList(page, nameVersion);
       setBusy(false);
       destination.searchParams.delete('ok');
       window.history.replaceState(null, '', destination);
