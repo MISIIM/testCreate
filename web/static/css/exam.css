@@ -288,3 +288,8 @@
 .tk-question-save-status { font-size: .76rem; line-height: 1.6; color: var(--muted); margin: 8px 0 0; }
 .tk-question-save-status.is-error { color: var(--danger); font-weight: 600; }
 .tk-question-save-status:empty { display: none; }
+
+#clock-status:empty { padding:0; }
+#finished-notice { margin: 0 0 12px; padding: 10px; border: 1px solid var(--danger); border-radius: var(--r-sm); }
+#finished-notice a { text-decoration: underline; }
+#finished-draft { white-space: pre-wrap; overflow-wrap: anywhere; direction: auto; }

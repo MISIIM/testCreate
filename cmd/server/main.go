@@ -393,6 +393,13 @@ func run(log *slog.Logger, migrateOnly bool) error {
 	web.SetBuildInfo(version, commit, buildTime)
 	renderer := web.NewRenderer()
 	srv := newServer(cfg, log, database, renderer, m)
+	workerCtx, stopWorker := context.WithCancel(ctx)
+	workerDone := make(chan struct{})
+	go func() {
+		defer close(workerDone)
+		(&engine.App{DB: database, Log: log}).RunExpiryWorker(workerCtx)
+	}()
+	defer func() { stopWorker(); <-workerDone }()
 
 	errCh := make(chan error, 1)
 	go func() {
@@ -634,6 +641,7 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	mux.HandleFunc("POST /e/{code}/start", eng.Start)
 	mux.HandleFunc("GET /e/{code}/take", eng.Take)
 	mux.HandleFunc("GET /e/{code}/state", eng.State)
+	mux.HandleFunc("GET /e/{code}/clock", eng.Clock)
 	mux.HandleFunc("POST /e/{code}/answer", eng.Answer)
 	mux.HandleFunc("POST /e/{code}/submit", eng.Submit)
 	mux.HandleFunc("POST /e/{code}/event", eng.Event)

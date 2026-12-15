@@ -10,22 +10,28 @@ const domTest = JSDOM ? test : test.skip;
 const tick = () => new Promise(r=>setImmediate(r));
 const q = (id,type='descriptive',extra={}) => ({id,index:id,score:1,body:'Question',type,options:type==='descriptive'?[]:[{id:'a',text:'A'},{id:'b',text:'B'}],selected:[],text:'',...extra});
 
-function setup({questions=[q(1)], remaining=600,lastSeq=0,drafts={}}={}) {
-  const dom=new JSDOM(`<div class="tk" data-exam="EXAM"><div id="timer" role="timer" aria-live="off"><span id="timer-value"></span></div><p id="timer-alert" role="status" aria-live="polite"></p><div id="progress"></div><div id="save-status" aria-live="polite"></div><div id="qmap" hidden><span id="qcount" aria-live="polite"></span><div id="qmap-grid"></div><p id="answer-save-status" role="status" aria-live="polite"></p></div><div id="questions"></div><div id="navbar" hidden><button id="prev"></button><button id="next"></button><span id="pos"></span></div><button id="submit"></button><button id="submit2"></button></div><div id="modal" hidden><div id="modal-title"></div><div id="modal-text"></div><button id="modal-ok"></button><button id="modal-cancel"></button></div>`,{url:'https://example.test/e/EXAM/take',runScripts:'outside-only',pretendToBeVisual:true});
+function setup({questions=[q(1)], remaining=600,lastSeq=0,drafts={}, clockHandler}={}) {
+  const dom=new JSDOM(`<div class="tk" data-exam="EXAM"><div id="timer" role="timer" aria-live="off"><span id="timer-value"></span></div><p id="timer-alert" role="status" aria-live="polite"></p><p id="clock-status"></p><div id="finished-notice" hidden><pre id="finished-draft"></pre></div><div id="progress"></div><div id="save-status" aria-live="polite"></div><div id="qmap" hidden><span id="qcount" aria-live="polite"></span><div id="qmap-grid"></div><p id="answer-save-status" role="status" aria-live="polite"></p></div><div id="questions"></div><div id="navbar" hidden><button id="prev"></button><button id="next"></button><span id="pos"></span></div><button id="submit"></button><button id="submit2"></button></div><div id="modal" hidden><div id="modal-title"></div><div id="modal-text"></div><button id="modal-ok"></button><button id="modal-cancel"></button></div>`,{url:'https://example.test/e/EXAM/take',runScripts:'outside-only',pretendToBeVisual:true});
   const w=dom.window,d=w.document,requests=[];let now=0,id=0;const tasks=new Map();
   w.HTMLElement.prototype.scrollIntoView=function(){};
+  const epoch=Date.parse('2026-01-01T00:00:00Z');
+  Object.defineProperty(w.performance,'now',{value:()=>now});
+  w.Date.now=()=>epoch+now;
+  const clock=(phase='active',at=now)=>({status:phase==='finished'?'graded':'in_progress',phase,server_now:new Date(epoch+at).toISOString(),deadline:new Date(epoch+remaining*1000).toISOString(),accept_until:new Date(epoch+remaining*1000+10000).toISOString()});
   function register(fn,delay,interval){const key=++id;tasks.set(key,{fn,at:now+(Number(delay)||0),interval});return key;}
   w.setTimeout=(fn,delay)=>register(fn,delay,0);w.setInterval=(fn,delay)=>register(fn,delay,Number(delay));
   w.clearTimeout=w.clearInterval=key=>tasks.delete(key);
   const advance=ms=>{const end=now+ms;while(true){let key,task;for(const [k,v] of tasks){if(v.at<=end&&(!task||v.at<task.at)){key=k;task=v}}if(!task)break;now=task.at;if(task.interval)task.at+=task.interval;else tasks.delete(key);task.fn()}now=end};
   w.localStorage.setItem('of-draft-EXAM',JSON.stringify(drafts));
   w.fetch=(url,options)=>{
-    if(url.endsWith('/state'))return Promise.resolve({ok:true,status:200,json:async()=>({status:'in_progress',remaining,last_seq:lastSeq,questions})});
+    if(url.endsWith('/state'))return Promise.resolve({ok:true,status:200,json:async()=>({status:'in_progress',remaining,last_seq:lastSeq,questions,clock:clock()})});
+    if(url.endsWith('/clock') && !clockHandler)return Promise.resolve({ok:true,status:200,json:async()=>clock(now<remaining*1000?'active':now<(remaining+10)*1000?'grace':'finished')});
+    if(url.endsWith('/clock') && clockHandler)return clockHandler({now,clock});
     return new Promise((resolve,reject)=>requests.push({url,options,resolve,reject}));
   };
   w.eval(script);
   const ok=(request,body={ok:true})=>request.resolve({ok:true,status:200,json:async()=>body});
-  return {w,d,requests,advance,ok,close:()=>w.close()};
+  return {w,d,requests,advance,ok,clock,close:()=>w.close()};
 }
 
 test('timer is not a live countdown, with separate live warning and save regions',()=>{
@@ -46,12 +52,11 @@ domTest('restored answers and changes have truthful labels, symbols, counts and 
   advance(350);ok(requests[0]);await tick();assert.match(buttons[1].getAttribute('aria-label'),/بی‌پاسخ، ذخیره تأیید شده/);assert.match(d.querySelector('#answer-save-status').textContent,/تأیید نشده/);close();
 });
 
-domTest('warning milestones are separate from the visual ticking clock and submission failures stay honest',async()=>{
-  const {d,requests,advance,close}=setup({remaining:301});await tick();assert.equal(d.querySelector('#timer-value').textContent,'05:01');assert.equal(d.querySelector('#timer-alert').textContent,'');
+domTest('warning milestones use elapsed time and grace does not submit early',async()=>{
+  const {d,requests,advance,close}=setup({remaining:301});await tick();assert.equal(d.querySelector('#timer-value').textContent,'05:01');
   advance(1000);assert.equal(d.querySelector('#timer-value').textContent,'05:00');assert.match(d.querySelector('#timer-alert').textContent,/۵ دقیقه/);
-  advance(239000);assert.match(d.querySelector('#timer-alert').textContent,/۵ دقیقه/);assert.equal(d.querySelector('#timer-value').textContent,'01:01');
-  advance(1000);assert.match(d.querySelector('#timer-alert').textContent,/۱ دقیقه/);advance(60000);assert.match(d.querySelector('#timer-alert').textContent,/تمام شد/);assert.equal(requests.filter(x=>x.url.endsWith('/submit')).length,1);
-  requests.find(x=>x.url.endsWith('/submit')).reject(new Error('offline'));await tick();assert.match(d.querySelector('#timer-alert').textContent,/ارسال ناموفق/);close();
+  advance(239000);assert.equal(d.querySelector('#timer-value').textContent,'01:01');
+  advance(1000);assert.match(d.querySelector('#timer-alert').textContent,/۱ دقیقه/);advance(60000);await tick();advance(0);await tick();assert.equal(d.querySelector('#timer-value').textContent,'00:00');assert.match(d.querySelector('#clock-status').textContent,/۱۰ ثانیه/);assert.equal(requests.filter(x=>x.url.endsWith('/submit')).length,0);close();
 });
 
 domTest('initial short sessions show one appropriate warning without changing the countdown',async()=>{
@@ -74,4 +79,36 @@ domTest('a conflicting local draft does not overwrite the server answer or claim
 
 domTest('a malformed local draft does not break exam navigation',async()=>{
   const {d,close}=setup({questions:[q(1,'multi_choice')],drafts:{1:{options:'invalid'}}});await tick();assert.equal(d.querySelectorAll('.tk-jump-btn').length,1);assert.match(d.querySelector('.tk-jump-btn').getAttribute('aria-label'),/بی‌پاسخ/);close();
+});
+
+domTest('manual submission flushes debounce and waits for an answer acknowledgement',async()=>{
+  const {w,d,requests,ok,close}=setup();await tick();
+  const input=d.querySelector('textarea');input.value='last response';input.dispatchEvent(new w.Event('input',{bubbles:true}));
+  d.querySelector('#submit').click();d.querySelector('#modal-ok').click();await tick();
+  assert.equal(requests.filter(r=>r.url.endsWith('/answer')).length,1);
+  assert.equal(requests.filter(r=>r.url.endsWith('/submit')).length,0);
+  ok(requests.find(r=>r.url.endsWith('/answer')));await tick();
+  assert.equal(requests.filter(r=>r.url.endsWith('/submit')).length,1);
+  close();
+});
+
+domTest('the grace window keeps inputs usable and preserves a draft if the server finishes without confirmation',async()=>{
+  let clockResolve;
+  const {w,d,requests,advance,ok,clock,close}=setup({remaining:1,clockHandler:()=>new Promise(resolve=>{clockResolve=resolve})});await tick();
+  const input=d.querySelector('textarea');input.value='unsent';input.dispatchEvent(new w.Event('input',{bubbles:true}));
+  advance(1000);await tick();advance(0);await tick();
+  clockResolve({ok:true,json:async()=>clock('grace')});await tick();
+  assert.equal(input.disabled,false);assert.equal(input.readOnly,false);assert.match(d.querySelector('#clock-status').textContent,/۱۰ ثانیه/);
+  assert.equal(requests.filter(r=>r.url.endsWith('/submit')).length,0);
+  advance(2000);await tick();clockResolve({ok:true,json:async()=>clock('finished')});await tick();
+  assert.equal(input.readOnly,true);assert.equal(d.querySelector('#finished-notice').hidden,false);
+  assert.match(d.querySelector('#finished-draft').textContent,/unsent/);assert.match(w.localStorage.getItem('of-draft-EXAM'),/unsent/);
+  ok(requests.find(r=>r.url.endsWith('/answer')));await tick();close();
+});
+
+domTest('offline clock errors warn and reconnect triggers a fresh authoritative check',async()=>{
+  let calls=0;
+  const {w,d,advance,clock,close}=setup({remaining:5,clockHandler:({now})=>{calls++;return calls===1?Promise.reject(new Error('offline')):Promise.resolve({ok:true,json:async()=>clock('grace',now)});}});await tick();
+  advance(5000);await tick();advance(0);await tick();assert.match(d.querySelector('#clock-status').textContent,/ارتباط/);
+  w.dispatchEvent(new w.Event('online'));advance(0);await tick();assert.equal(calls,2);assert.match(d.querySelector('#clock-status').textContent,/۱۰ ثانیه/);close();
 });
