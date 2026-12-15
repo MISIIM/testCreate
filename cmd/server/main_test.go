@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/misiim/omegaform/internal/auth"
+	"github.com/misiim/omegaform/internal/config"
 	"github.com/misiim/omegaform/internal/httpx"
 )
 
@@ -107,5 +108,24 @@ func TestTerminalAdminErrorsAreEnglish(t *testing.T) {
 	}
 	if !strings.Contains(auth.ValidatePassword("short"), "رمز") {
 		t.Fatal("website password validation must stay Persian")
+	}
+}
+
+func TestOTPConfigurationFailsClosedOutsideDevelopment(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	for _, tc := range []struct {
+		env                string
+		exposed, sms, want bool
+	}{
+		{"production", true, true, false}, {"production", true, false, false}, {"production", false, true, false}, {"staging", true, true, false}, {"development", false, false, true},
+	} {
+		svc := auth.New(nil, logger, []byte("test"), false)
+		configureOTP(svc, &config.Config{Env: tc.env, ExposeOTP: tc.exposed, SMSEnabled: tc.sms}, logger)
+		if got := svc.OTPAvailable(); got != tc.want {
+			t.Errorf("env=%s exposed=%t sms=%t got %t", tc.env, tc.exposed, tc.sms, got)
+		}
+		if tc.env != "development" && svc.ExposeOTP {
+			t.Fatal("production OTP exposure")
+		}
 	}
 }

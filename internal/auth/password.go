@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 	"unicode/utf8"
 )
 
@@ -149,7 +148,7 @@ func (s *Service) PasswordLogin(render Renderer) http.HandlerFunc {
 			show("password", "رمز عبور را وارد کن.")
 			return
 		}
-		if !s.allow("pw:ip:"+ClientIP(r), 40, 10*time.Minute) || !s.allow("pw:ph:"+mobile, 12, 10*time.Minute) {
+		if !s.allowPair(r, "password-login", mobile, 40, 12) {
 			show("password", "تلاش‌های زیاد. چند دقیقه بعد دوباره امتحان کن.")
 			return
 		}
@@ -163,7 +162,11 @@ func (s *Service) PasswordLogin(render Renderer) http.HandlerFunc {
 				Scan(&uid, &stored)
 		})
 		if errors.Is(err, sql.ErrNoRows) {
-			show("signup", "این شماره ثبت نشده است؛ نام و رمز را تعیین کن.")
+			if s.SuperPhone != "" && mobile == s.SuperPhone {
+				show("password", "برای این شماره با مدیر سامانه تماس بگیرید.")
+			} else {
+				show("signup", "این شماره ثبت نشده است؛ نام و رمز را تعیین کن.")
+			}
 			return
 		}
 		if err != nil {
@@ -172,7 +175,7 @@ func (s *Service) PasswordLogin(render Renderer) http.HandlerFunc {
 			return
 		}
 		if !stored.Valid || stored.String == "" {
-			show("signup", "برای این شماره رمزی تعیین نشده است؛ همین‌جا یک رمز بساز.")
+			show("password", "برای ورود با پشتیبانی تماس بگیرید یا از روش تأییدشده استفاده کنید.")
 			return
 		}
 		if !VerifyPassword(stored.String, pass) {
@@ -181,11 +184,11 @@ func (s *Service) PasswordLogin(render Renderer) http.HandlerFunc {
 			return
 		}
 
-		s.finishLogin(w, r, mobile, "", next, render)
+		s.finishLogin(w, r, uid, next, render)
 	}
 }
 
-// PasswordCreate ساخت حساب یا تعیین رمز برای شماره‌ای که رمز ندارد.
+// PasswordCreate creates a new account; it never claims an existing account.
 func (s *Service) PasswordCreate(render Renderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		mobile := NormalizeMobile(r.FormValue("mobile"))
@@ -219,58 +222,52 @@ func (s *Service) PasswordCreate(render Renderer) http.HandlerFunc {
 			show("signup", "دو رمز یکسان نیستند.")
 			return
 		}
-		if !s.allow("pwnew:ip:"+ClientIP(r), 20, 10*time.Minute) {
+		if !s.allowPair(r, "password-signup", mobile, 20, 5) {
 			show("password", "درخواست‌های زیاد. کمی بعد دوباره تلاش کن.")
 			return
 		}
 
-		// اگر حساب با رمز موجود است، اجازه بازنویسی نمی‌دهیم (بدون تأیید هویت).
-		var uid int64
-		var stored sql.NullString
-		err := s.DB.InPlainTx(r.Context(), func(ctx context.Context, tx *sql.Tx) error {
-			return tx.QueryRowContext(ctx,
-				`SELECT id, password_hash FROM users WHERE mobile = $1 AND deleted_at IS NULL`,
-				mobile).Scan(&uid, &stored)
-		})
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			s.Log.Error("Failed to read user", "err", err)
-			show("signup", "خطای موقت؛ دوباره تلاش کن.")
+		// Existing accounts, including legacy passwordless accounts, cannot be
+		// claimed by submitting a phone number alone. The configured super-admin
+		// number must be provisioned through the server administration command.
+		if s.SuperPhone != "" && mobile == s.SuperPhone {
+			show("password", "برای این شماره با مدیر سامانه تماس بگیرید.")
 			return
 		}
-		if err == nil && stored.Valid && stored.String != "" {
-			show("password", "این شماره قبلاً رمز دارد. با همان رمز وارد شو.")
-			return
-		}
-
 		hash, err := HashPassword(pass)
 		if err != nil {
 			s.Log.Error("Failed to hash password", "err", err)
 			show("signup", "خطای داخلی؛ دوباره تلاش کن.")
 			return
 		}
-
 		fullName := name
 		if fullName == "" {
 			fullName = "کاربر " + mobile[len(mobile)-4:]
 		}
-
-		// مهم: ابتدا حساب ساخته/یافته می‌شود، بعد رمز روی همان ردیف نوشته می‌شود.
-		// اگر قبل از ساخت بنویسیم، حساب تازه‌ساخته بدون رمز می‌ماند.
-		u, err := s.EnsureAccount(r.Context(), mobile, fullName)
+		var uid int64
+		err = s.DB.InPlainTx(r.Context(), func(ctx context.Context, tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, `INSERT INTO users (full_name, mobile, password_hash, role)
+               VALUES ($1,$2,$3,'customer') ON CONFLICT DO NOTHING RETURNING id`, fullName, mobile, hash).Scan(&uid)
+		})
+		if errors.Is(err, sql.ErrNoRows) {
+			show("password", "این شماره از قبل حساب دارد؛ وارد شوید یا با پشتیبانی تماس بگیرید.")
+			return
+		}
 		if err != nil {
 			s.Log.Error("Failed to create account", "err", err)
 			show("signup", "ساخت حساب ناموفق بود؛ دوباره تلاش کن.")
 			return
 		}
-		if err := s.DB.InPlainTx(r.Context(), func(ctx context.Context, tx *sql.Tx) error {
-			_, e := tx.ExecContext(ctx,
-				`UPDATE users SET password_hash = $2,
-				        mobile_verified_at = COALESCE(mobile_verified_at, now())
-				  WHERE id = $1`, u.ID, hash)
-			return e
-		}); err != nil {
-			s.Log.Error("Failed to save password", "err", err)
-			show("signup", "ذخیره رمز ناموفق بود؛ دوباره تلاش کن.")
+		tid, err := s.ensureTenant(r.Context(), uid, fullName)
+		if err != nil {
+			s.Log.Error("Failed to create workspace", "err", err)
+			show("password", "حساب ساخته شد؛ برای ادامه وارد شوید.")
+			return
+		}
+		u, err := s.loadByIDs(r.Context(), uid, tid)
+		if err != nil {
+			s.Log.Error("Failed to load account", "err", err)
+			show("password", "حساب ساخته شد؛ برای ادامه وارد شوید.")
 			return
 		}
 
@@ -297,20 +294,25 @@ func (s *Service) redirectAfter(w http.ResponseWriter, r *http.Request, u *User,
 	http.Redirect(w, r, "/app", http.StatusSeeOther)
 }
 
-// finishLogin حساب را تضمین، رمز را (اگر تازه ساخته شد) تنظیم و نشست را باز می‌کند.
-func (s *Service) finishLogin(w http.ResponseWriter, r *http.Request, mobile, fullName, next string,
+// finishLogin opens a session for the account whose password was verified.
+func (s *Service) finishLogin(w http.ResponseWriter, r *http.Request, uid int64, next string,
 	render Renderer) {
-	u, err := s.EnsureAccount(r.Context(), mobile, fullName)
+	_ = s.DB.InPlainTx(r.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE users SET last_login_at=now() WHERE id=$1`, uid)
+		return err
+	})
+	tid, err := s.ensureTenant(r.Context(), uid, "")
+	var u *User
+	if err == nil {
+		u, err = s.loadByIDs(r.Context(), uid, tid)
+	}
 	if err != nil {
-		s.Log.Error("Failed to create account", "err", err)
+		s.Log.Error("Failed to load account", "err", err)
 		support, supportLink := s.Support()
-		render(w, r, "layout", "login", LoginData{
-			Step: "password", Tab: "password", Mobile: mobile, Next: next,
-			Error: "ساخت حساب ناموفق بود؛ دوباره تلاش کن.", OTPAvailable: s.OTPAvailable(),
-			Support: support, SupportURL: supportLink,
-		}, "ورود به OmegaForm")
+		render(w, r, "layout", "login", LoginData{Step: "password", Error: "خطای موقت؛ دوباره تلاش کن.", OTPAvailable: s.OTPAvailable(), Support: support, SupportURL: supportLink}, "ورود به OmegaForm")
 		return
 	}
+
 	if err := s.Login(r.Context(), w, u); err != nil {
 		s.Log.Error("Failed to create session", "err", err)
 		http.Error(w, "خطای داخلی سرور", http.StatusInternalServerError)
@@ -322,4 +324,4 @@ func (s *Service) finishLogin(w http.ResponseWriter, r *http.Request, mobile, fu
 
 // OTPAvailable نشان می‌دهد ورود با کد پیامکی در دسترس است یا نه.
 // تا وقتی سرویس پیامک وصل نشده، این تب پنهان می‌ماند.
-func (s *Service) OTPAvailable() bool { return s.OTPEnabled }
+func (s *Service) OTPAvailable() bool { return s.OTPEnabled && (s.ExposeOTP || s.Sender != nil) }

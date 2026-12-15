@@ -449,6 +449,20 @@ func limitGroupPreviewForm(next http.Handler) http.Handler {
 	})
 }
 
+// configureOTP keeps development codes out of deployed environments and fails
+// closed when the configured SMS service has no actual sender.
+func configureOTP(s *auth.Service, cfg *config.Config, log *slog.Logger) {
+	s.ExposeOTP = cfg.Env == "development"
+	if cfg.ExposeOTP && cfg.Env != "development" {
+		log.Error("EXPOSE_OTP ignored outside development")
+	}
+	s.SuperPhone = cfg.SuperAdminPhone
+	s.OTPEnabled = cfg.SMSEnabled || s.ExposeOTP
+	if cfg.SMSEnabled && !s.OTPAvailable() {
+		log.Error("SMS login disabled: no SMS provider is configured")
+	}
+}
+
 func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Renderer, m *httpx.Metrics) *http.Server {
 	brandName, _ := database.Setting(context.Background(), "site_name")
 	brandDesc, _ := database.Setting(context.Background(), "site_description")
@@ -496,10 +510,12 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 
 	// --- احراز هویت ---
 	authSvc := auth.New(database, log, cfg.Secret, secureCookies)
-	authSvc.ExposeOTP = cfg.ExposeOTP || cfg.Env == "development"
-	authSvc.SuperPhone = cfg.SuperAdminPhone
-	// ورود با کد پیامکی فقط وقتی سرویس پیامک وصل باشد (یا در محیط توسعه).
-	authSvc.OTPEnabled = cfg.SMSEnabled || authSvc.ExposeOTP
+	configureOTP(authSvc, cfg, log)
+	if cfg.TrustedProxies {
+		if err := authSvc.SetTrustedProxyCIDRs(cfg.TrustedProxyCIDRs); err != nil {
+			log.Error("Invalid authentication proxy configuration; forwarded headers ignored", "err", err)
+		}
+	}
 
 	// راه تماس پشتیبانی: مقدار ذخیره‌شده در پنل مدیر اولویت دارد؛ وگرنه متغیر محیطی.
 	// اگر هیچ‌کدام نبود، صفحه ورود به‌جای «با پشتیبانی تماس بگیر» یک راه تماس واقعی ندارد.

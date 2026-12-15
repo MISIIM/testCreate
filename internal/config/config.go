@@ -27,7 +27,8 @@ type Config struct {
 	WriteTimeout       time.Duration
 	IdleTimeout        time.Duration
 	ShutdownGrace      time.Duration
-	TrustedProxies     bool   // اگر پشت Caddy است، X-Forwarded-* را باور کن
+	TrustedProxies     bool   // enable explicitly trusted proxy CIDRs
+	TrustedProxyCIDRs  string // comma-separated proxy network ranges
 	AutoRoles          bool   // ساخت خودکار نقش‌های دیتابیس هنگام شروع (فقط توسعه)
 	DBAdminRole        string // نقش BYPASSRLS برای پنل مدیر
 	SuperAdminPhone    string // شماره‌ای که با ورودش نقش مدیر کل می‌گیرد (یکدست‌شده)
@@ -56,6 +57,7 @@ func Load() (*Config, error) {
 		IdleTimeout:        120 * time.Second,
 		ShutdownGrace:      20 * time.Second,
 		TrustedProxies:     envBool("TRUST_PROXY", true),
+		TrustedProxyCIDRs:  env("TRUSTED_PROXY_CIDRS", "127.0.0.1/32,::1/128"),
 		AutoRoles:          envBool("AUTO_ROLES", true),
 		DBAdminRole:        env("DB_ADMIN_ROLE", "exam_admin"),
 		SuperAdminPhoneRaw: strings.TrimSpace(os.Getenv("SUPER_ADMIN_PHONE")),

@@ -1009,9 +1009,9 @@ LOG_FORMAT=json
 # ورود با شماره موبایل و کد یک‌بارمصرف است. این شماره نقش مدیر کل می‌گیرد.
 SUPER_ADMIN_PHONE=${ADMIN_PHONE}
 # ورود پیش‌فرض با «شماره موبایل + رمز عبور» است؛ به پیامک نیازی ندارد.
-# پس از اتصال سرویس پیامک، SMS_ENABLED را true کن تا ورود با کد هم فعال شود.
+# No SMS provider is bundled; SMS login remains disabled until one is implemented.
 SMS_ENABLED=false
-# در production کد پیامکی در صفحه نمایش داده نمی‌شود.
+# Development-only OTP display; ignored outside development.
 EXPOSE_OTP=false
 EOF
   run chown root:"$SERVICE_USER" "$ENV_FILE"
