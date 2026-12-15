@@ -303,7 +303,7 @@ func TestExamGroupAccessConfirmationAndStaleState(t *testing.T) {
 	_, e = d.SQL().Exec(`UPDATE exams SET settings=jsonb_set(settings,'{access_mode}','"open"') WHERE id=$1`, upcoming)
 	must(e)
 	page = get(upcoming)
-	if !strings.Contains(page, "با باقی‌ماندن گروه‌های متصل") {
+	if !strings.Contains(page, "اگر گروه‌های دیگری متصل بمانند") {
 		t.Fatal("detach access warning missing")
 	}
 	if msg := post(owner, upcoming, g1, "detach", url.Values{"seen_started": {"0"}, "confirm_detach": {"on"}}); !strings.Contains(msg, "تأیید") {

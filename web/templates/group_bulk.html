@@ -4,8 +4,8 @@
  <a class="group-preview-back" href="{{$d.ReturnURL}}">← بازگشت به اعضای گروه</a>
  <section class="p-card">
   <p class="participants-eyebrow">{{$d.GroupName}}</p>
-  {{if eq $d.Operation "edit"}}<h1>ویرایش اعضای انتخاب‌شده</h1><p class="participants-warning">حساب هر فرد ممکن است در گروه‌های دیگری نیز استفاده شود. تغییر نام و موبایل در همه گروه‌های او و آزمون‌های آینده قابل همگام‌سازی اعمال می‌شود؛ آزمون‌های شروع‌شده و اطلاعات ورود قبلی حفظ می‌شوند.</p>
-  {{else}}<h1>حذف اعضای انتخاب‌شده از گروه</h1><p class="participants-warning">فقط عضویت افراد در این گروه حذف می‌شود؛ حساب و نتایج قبلی باقی می‌مانند. فهرست آزمون‌های آینده به‌روزرسانی می‌شود.</p>{{end}}
+  {{if eq $d.Operation "edit"}}<h1>ویرایش اعضای انتخاب‌شده</h1><p class="participants-warning">تغییر نام و موبایل در همه گروه‌های فرد و فهرست آزمون‌های آینده اعمال می‌شود؛ اطلاعات آزمون‌های شروع‌شده و ورودهای قبلی حفظ می‌شوند. دسترسی آزاد آزمون‌های آینده ممکن است به فهرست مجاز با رمز محدود شود.</p>
+  {{else}}<h1>حذف اعضای انتخاب‌شده از گروه</h1><p class="participants-warning">فقط عضویت حذف می‌شود؛ حساب‌ها و نتایج حفظ می‌شوند. فهرست آزمون‌های آینده به‌روز و دسترسی آزاد آن‌ها ممکن است به فهرست مجاز با رمز محدود شود.</p>{{end}}
   {{if $d.Error}}<div class="p-alert err" role="alert">{{$d.Error}} هیچ تغییری ذخیره نشد.</div>{{end}}
   <p>تعداد انتخاب‌شده: {{fa (len $d.People)}} نفر</p>
   <form method="post" action="/app/participants/groups/people/bulk" class="p-form group-bulk-form">
