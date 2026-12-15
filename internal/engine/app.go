@@ -411,6 +411,7 @@ func (a *App) State(w http.ResponseWriter, r *http.Request) {
 		Title     string        `json:"title"`
 		Status    string        `json:"status"`
 		Remaining int           `json:"remaining"`
+		LastSeq   int64         `json:"last_seq"`
 		Total     int           `json:"total"`
 		Questions []questionOut `json:"questions"`
 	}
@@ -462,7 +463,7 @@ func (a *App) State(w http.ResponseWriter, r *http.Request) {
 
 		// پاسخ‌های ذخیره‌شده
 		arows, e2 := tx.QueryContext(ctx, `
-			SELECT question_id, selected_options, COALESCE(descriptive_text,'')
+			SELECT question_id, selected_options, COALESCE(descriptive_text,''), client_seq
 			  FROM attempt_answers WHERE attempt_id = $1`, att.ID)
 		if e2 != nil {
 			return e2
@@ -476,8 +477,12 @@ func (a *App) State(w http.ResponseWriter, r *http.Request) {
 			var qid int64
 			var sel []byte
 			var txt string
-			if e3 := arows.Scan(&qid, &sel, &txt); e3 != nil {
+			var lastSeq int64
+			if e3 := arows.Scan(&qid, &sel, &txt, &lastSeq); e3 != nil {
 				return e3
+			}
+			if lastSeq > res.LastSeq {
+				res.LastSeq = lastSeq
 			}
 			var s []string
 			_ = json.Unmarshal(sel, &s)
