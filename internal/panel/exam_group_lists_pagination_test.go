@@ -116,7 +116,7 @@ func TestExamAndGroupListsPaginationIndependentOfRoster(t *testing.T) {
 			t.Errorf("missing preserved context %q", s)
 		}
 	}
-	vals := url.Values{"exam": {fmt.Sprint(exam)}, "group": {fmt.Sprint(attachedGroup)}, "action": {"attach"}, "return_to": {"exam"}, "roster_q": {"Member"}, "roster_sort": {"oldest"}, "roster_page": {"2"}, "group_q": {"Group"}, "group_page": {"2"}, "exam_q": {"Exam"}, "exam_page": {"2"}}
+	vals := url.Values{"exam": {fmt.Sprint(exam)}, "group": {fmt.Sprint(attachedGroup)}, "action": {"attach"}, "confirm_access": {"on"}, "return_to": {"exam"}, "roster_q": {"Member"}, "roster_sort": {"oldest"}, "roster_page": {"2"}, "group_q": {"Group"}, "group_page": {"2"}, "exam_q": {"Exam"}, "exam_page": {"2"}}
 	r := httptest.NewRequest("POST", "/app/participants/groups/exam", strings.NewReader(vals.Encode()))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	r = r.WithContext(auth.WithUser(r.Context(), u))

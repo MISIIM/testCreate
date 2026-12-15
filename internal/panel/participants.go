@@ -21,12 +21,13 @@ var errParticipantLimit = errors.New("participant roster limit reached")
 var errPlanParticipantLimit = errors.New("plan participant limit reached")
 
 type participantExamOption struct {
-	ID      int64
-	Title   string
-	Status  string
-	Count   int
-	Started bool
-	URL     string
+	ID         int64
+	Title      string
+	Status     string
+	AccessMode string
+	Count      int
+	Started    bool
+	URL        string
 }
 type participantEntry struct {
 	Name     string
@@ -221,7 +222,7 @@ func (a *App) Participants(w http.ResponseWriter, r *http.Request) {
 		}
 		if d.SelectedExam > 0 {
 			var selected participantExamOption
-			err := tx.QueryRowContext(ctx, `SELECT e.id,e.title,e.status,(SELECT count(*) FROM exam_roster p WHERE p.exam_id=e.id AND p.tenant_id=e.tenant_id), e.starts_at<=clock_timestamp() FROM exams e WHERE e.id=$1 AND e.tenant_id=$2 AND e.deleted_at IS NULL`, d.SelectedExam, u.TenantID).Scan(&selected.ID, &selected.Title, &selected.Status, &selected.Count, &selected.Started)
+			err := tx.QueryRowContext(ctx, `SELECT e.id,e.title,e.status,(SELECT count(*) FROM exam_roster p WHERE p.exam_id=e.id AND p.tenant_id=e.tenant_id), e.starts_at<=clock_timestamp(), COALESCE(e.settings->>'access_mode','') FROM exams e WHERE e.id=$1 AND e.tenant_id=$2 AND e.deleted_at IS NULL`, d.SelectedExam, u.TenantID).Scan(&selected.ID, &selected.Title, &selected.Status, &selected.Count, &selected.Started, &selected.AccessMode)
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}
