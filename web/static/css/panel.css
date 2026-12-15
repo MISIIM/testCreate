@@ -1035,6 +1035,9 @@ html[data-theme="dark"] .p-list-item { box-shadow: none; }
 .p-invite-row { display: flex; gap: 6px; align-items: center; }
 .p-invite-row .p-input { flex: 1 1 auto; min-width: 0; }
 .p-invite-row .p-btn { flex: 0 0 auto; }
+.p-invite-row .p-btn[hidden] { display: none; }
+.p-invite-row .p-btn[aria-disabled="true"] { opacity: .55; cursor: wait; }
+.p-invite-copy-status { margin: 0; }
 .p-invite form { margin: 0; justify-self: end; }
 
 /* ردیف عضو */

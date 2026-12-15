@@ -110,6 +110,7 @@
     {{end}}
 
     {{if $d.Invites}}
+    <p class="p-hint" id="invite-copy-help">برای کپی دستی، لینک دعوت را انتخاب و کپی کنید.</p>
     <div class="p-invites">
       {{range $d.Invites}}
       <div class="p-invite">
@@ -119,9 +120,10 @@
           <span class="p-invite-date">تا {{.Expires}}</span>
         </div>
         <div class="p-invite-row">
-          <input class="p-input sm mono p-invite-link" readonly value="{{.Link}}" aria-label="لینک دعوت">
-          <button class="p-btn sm" type="button" data-copy="{{.Link}}">کپی</button>
+          <input class="p-input sm mono p-invite-link" readonly value="{{.Link}}" aria-label="لینک دعوت برای {{.Mobile}}" aria-describedby="invite-copy-help" data-invite-copy-source>
+          <button class="p-btn sm" type="button" aria-label="کپی لینک دعوت برای {{.Mobile}}" data-invite-copy hidden>کپی</button>
         </div>
+        <p class="p-hint p-invite-copy-status" role="status" aria-live="polite" aria-atomic="true" data-invite-copy-status></p>
         {{if $d.CanManage}}
         <form method="post" action="/app/members/invites/{{.ID}}/revoke">
           <input type="hidden" name="_csrf" value="{{$.CSRF}}">
