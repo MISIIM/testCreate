@@ -71,7 +71,7 @@ func parseWhen(dateStr, clockStr, legacy string) (time.Time, error) {
 	if dateStr == "" && clockStr == "" && legacy != "" {
 		return parseLocal(legacy)
 	}
-	if dateStr == "" {
+	if dateStr == "" || clockStr == "" {
 		return time.Time{}, jalali.ErrInvalid
 	}
 	jy, jm, jd, err := jalali.Parse(dateStr)
@@ -372,10 +372,11 @@ func (a *App) NewExamForm(w http.ResponseWriter, r *http.Request) {
 		"ساخت آزمون آنلاین جدید.", newExamData{
 			Limits: lim,
 			Defaults: map[string]string{
-				"starts_date": fmtJalaliDate(startAt),
-				"starts_time": fmtJalaliClock(startAt),
-				"ends_date":   fmtJalaliDate(endAt),
-				"ends_time":   fmtJalaliClock(endAt),
+				"starts_date":      fmtJalaliDate(startAt),
+				"starts_time":      fmtJalaliClock(startAt),
+				"ends_date":        fmtJalaliDate(endAt),
+				"ends_time":        fmtJalaliClock(endAt),
+				"duration_minutes": "60", "show_result": "on", "shuffle": "on",
 			},
 		})
 }
@@ -407,6 +408,19 @@ func (a *App) CreateExam(w http.ResponseWriter, r *http.Request) {
 	endsTime := r.FormValue("ends_time")
 	startsLegacy := r.FormValue("starts_at")
 	endsLegacy := r.FormValue("ends_at")
+	// Older integrations omitted these fields to select the historical defaults.
+	// The browser form includes a marker so an unchecked box is distinguishable.
+	showResult, shuffle := r.FormValue("show_result") != "off", r.FormValue("shuffle") != "off"
+	if r.FormValue("exam_options_present") == "1" {
+		showResult, shuffle = r.FormValue("show_result") == "on", r.FormValue("shuffle") == "on"
+	}
+	oneAttempt := r.FormValue("one_attempt_only") == "on"
+	checkedValue := func(value bool) string {
+		if value {
+			return "on"
+		}
+		return ""
+	}
 
 	fail := func(errs Errors) {
 		a.render(w, r, "panel", "exam_new", "آزمون جدید — OmegaForm", "", newExamData{
@@ -418,6 +432,7 @@ func (a *App) CreateExam(w http.ResponseWriter, r *http.Request) {
 				"duration_minutes": r.FormValue("duration_minutes"),
 				"negative_ratio":   negStr,
 				"access_mode":      r.FormValue("access_mode"),
+				"show_result":      checkedValue(showResult), "shuffle": checkedValue(shuffle), "one_attempt_only": checkedValue(oneAttempt),
 			},
 		})
 	}
@@ -430,16 +445,9 @@ func (a *App) CreateExam(w http.ResponseWriter, r *http.Request) {
 	if duration < 1 || duration > 600 {
 		errs.Add("duration_minutes", "مدت آزمون باید بین ۱ تا ۶۰۰ دقیقه باشد.")
 	}
-	starts, err := parseWhen(startsDate, startsTime, startsLegacy)
-	if err != nil {
-		errs.Add("starts", "تاریخ/ساعت شروع معتبر نیست (نمونه: ۱۴۰۴/۰۹/۱۲ و ۰۹:۳۰).")
-	}
-	ends, err := parseWhen(endsDate, endsTime, endsLegacy)
-	if err != nil {
-		errs.Add("ends", "تاریخ/ساعت پایان معتبر نیست (نمونه: ۱۴۰۴/۰۹/۱۲ و ۰۹:۳۰).")
-	}
-	if err == nil && !ends.After(starts) {
-		errs.Add("ends", "زمان پایان باید بعد از زمان شروع باشد.")
+	starts, ends, scheduleErrors := validateSchedule(startsDate, startsTime, startsLegacy, endsDate, endsTime, endsLegacy)
+	for _, field := range scheduleErrors {
+		errs.Add(field.Field, field.Msg)
 	}
 	if !errs.Empty() {
 		fail(errs)
@@ -451,10 +459,6 @@ func (a *App) CreateExam(w http.ResponseWriter, r *http.Request) {
 			neg = v
 		}
 	}
-	oneAttempt := r.FormValue("one_attempt_only") == "on"
-	showResult := r.FormValue("show_result") != "off"
-	shuffle := r.FormValue("shuffle") != "off"
-
 	accessMode := r.FormValue("access_mode")
 	if accessMode != "open" && accessMode != "password" {
 		accessMode = "open"
@@ -463,7 +467,7 @@ func (a *App) CreateExam(w http.ResponseWriter, r *http.Request) {
 		oneAttempt, showResult, shuffle, accessMode)
 
 	var id int64
-	err = a.DB.InScope(ctx, db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
+	err := a.DB.InScope(ctx, db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
 		code, e := uniqueCode(ctx, tx)
 		if e != nil {
 			return e
@@ -544,6 +548,7 @@ type examDetailData struct {
 	EndsTime         string
 	ScheduleEditable bool
 	ScheduleNotice   string
+	ScheduleErrors   Errors
 	Negative         float64
 	OneAttempt       bool
 	Questions        []questionRow
@@ -558,6 +563,12 @@ type examDetailData struct {
 
 // ExamDetail صفحه یک آزمون.
 func (a *App) ExamDetail(w http.ResponseWriter, r *http.Request) {
+	a.renderExamDetail(w, r, nil, nil)
+}
+
+// Validation failures re-render the same authenticated detail page, without
+// placing submitted form values in a URL or losing the user's corrections.
+func (a *App) renderExamDetail(w http.ResponseWriter, r *http.Request, scheduleErrors Errors, values map[string]string) {
 	u := a.need(w, r)
 	if u == nil {
 		return
@@ -632,7 +643,7 @@ func (a *App) ExamDetail(w http.ResponseWriter, r *http.Request) {
 	d.PublicURL = a.PublicURL(d.Exam.Code)
 	d.CanEdit = d.Exam.Status != "published" && lim.CanWrite() && u.CanOperate()
 	d.CanManageRoster = u.CanOperate() && lim.CanWrite()
-	d.ScheduleEditable = d.Exam.Status == "draft" && lim.CanWrite()
+	d.ScheduleEditable = d.Exam.Status == "draft" && lim.CanWrite() && u.CanOperate()
 	switch r.URL.Query().Get("schedule") {
 	case "saved":
 		d.ScheduleNotice = "زمان‌بندی آزمون به‌روزرسانی شد."
@@ -642,6 +653,16 @@ func (a *App) ExamDetail(w http.ResponseWriter, r *http.Request) {
 		d.ScheduleNotice = "زمان پایان باید بعد از زمان شروع باشد."
 	case "locked":
 		d.ScheduleNotice = "زمان‌بندی فقط تا پیش از انتشار آزمون قابل تغییر است."
+	}
+	if len(scheduleErrors) > 0 {
+		if d.ScheduleEditable {
+			d.ScheduleErrors = scheduleErrors
+			d.ScheduleNotice = "لطفاً تاریخ و ساعت‌های مشخص‌شده را اصلاح کنید."
+			d.StartsDate, d.StartsTime = values["starts_date"], values["starts_time"]
+			d.EndsDate, d.EndsTime = values["ends_date"], values["ends_time"]
+		} else {
+			d.ScheduleNotice = "زمان‌بندی فقط تا پیش از انتشار آزمون قابل تغییر است."
+		}
 	}
 	a.render(w, r, "panel", "exam_detail", d.Exam.Title+" — OmegaForm",
 		"جزئیات آزمون، سوال‌ها و انتشار.", d)
