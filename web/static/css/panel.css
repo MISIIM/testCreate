@@ -1742,3 +1742,6 @@ html[data-theme="dark"] .dash-stat { box-shadow:none;border-color:var(--border);
 .exam-group-attach summary { cursor: pointer; }
 .exam-group-attach-form { margin-top: 10px; max-width: 620px; }
 .exam-group-attach-form .exam-confirm, .exam-sync-form .exam-confirm { display: flex; gap: 8px; align-items: flex-start; margin-block: 10px; }
+
+/* Keep one-time recovery codes readable at narrow widths. */
+.account-recovery-codes code { overflow-wrap: anywhere; }

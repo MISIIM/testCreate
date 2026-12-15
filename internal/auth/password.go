@@ -153,13 +153,13 @@ func (s *Service) PasswordLogin(render Renderer) http.HandlerFunc {
 			return
 		}
 
-		var uid int64
+		var uid, epoch int64
 		var stored sql.NullString
 		err := s.DB.InPlainTx(r.Context(), func(ctx context.Context, tx *sql.Tx) error {
 			return tx.QueryRowContext(ctx,
-				`SELECT id, password_hash FROM users
+				`SELECT id, password_hash, auth_epoch FROM users
 				  WHERE mobile = $1 AND deleted_at IS NULL AND is_active`, mobile).
-				Scan(&uid, &stored)
+				Scan(&uid, &stored, &epoch)
 		})
 		if errors.Is(err, sql.ErrNoRows) {
 			if s.SuperPhone != "" && mobile == s.SuperPhone {
@@ -184,7 +184,7 @@ func (s *Service) PasswordLogin(render Renderer) http.HandlerFunc {
 			return
 		}
 
-		s.finishLogin(w, r, uid, next, render)
+		s.finishLogin(w, r, uid, epoch, next, render)
 	}
 }
 
@@ -295,7 +295,7 @@ func (s *Service) redirectAfter(w http.ResponseWriter, r *http.Request, u *User,
 }
 
 // finishLogin opens a session for the account whose password was verified.
-func (s *Service) finishLogin(w http.ResponseWriter, r *http.Request, uid int64, next string,
+func (s *Service) finishLogin(w http.ResponseWriter, r *http.Request, uid, epoch int64, next string,
 	render Renderer) {
 	_ = s.DB.InPlainTx(r.Context(), func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `UPDATE users SET last_login_at=now() WHERE id=$1`, uid)
@@ -313,6 +313,7 @@ func (s *Service) finishLogin(w http.ResponseWriter, r *http.Request, uid int64,
 		return
 	}
 
+	u.AuthEpoch = epoch
 	if err := s.Login(r.Context(), w, u); err != nil {
 		s.Log.Error("Failed to create session", "err", err)
 		http.Error(w, "خطای داخلی سرور", http.StatusInternalServerError)
