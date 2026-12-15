@@ -52,7 +52,7 @@
 .p-btn.danger:hover { background: rgba(220, 38, 38, .08); }
 .p-btn.ghost { border-color: transparent; background: transparent; }
 .p-btn.ghost:hover { background: var(--surface-2); }
-.p-btn.sm { min-height: 40px; padding: 6px 13px; font-size: 12.5px; }
+.p-btn.sm { min-height: 40px; padding: 6px 13px; font-size: .875rem; }
 
 /* ---------- کمکی‌های کوچک — جایگزین style اینلاین پرتکرار ---------- */
 .u-mt0 { margin-top: 0 !important; }
@@ -64,14 +64,14 @@
 .u-card-pad { padding: 1.1rem 1.2rem 0; }
 .u-border-0 { border: 0; }
 .u-flat { border: 0; border-radius: 0; }
-.u-note-xs { color: var(--muted); font-size: 12px; }
+.u-note-xs { color: var(--muted); font-size: .875rem; line-height: 1.7; }
 .u-inline { display: inline; }
 .u-w200 { max-width: 200px; }
 .u-ta-md { min-height: 110px; }
 .u-block-label { font-size: .84rem; font-weight: 600; color: var(--text-2); display: block; margin-bottom: .5rem; }
 .u-opt-list { display: grid; gap: .55rem; }
-.u-dim-nowrap { color: var(--muted); font-size: .78rem; white-space: nowrap; }
-.u-kicker { font-size: .75rem; color: var(--muted); margin-bottom: .2rem; }
+.u-dim-nowrap { color: var(--muted); font-size: .875rem; white-space: nowrap; }
+.u-kicker { font-size: .875rem; color: var(--muted); margin-bottom: .2rem; }
 .u-logo-admin { background: transparent; }
 .u-chip-dark { background: #0f172a; color: #fff; }
 .u-mb1 { margin-bottom: 1rem !important; }
@@ -85,11 +85,11 @@
 .p-form { display: grid; gap: clamp(14px, 2.4vw, 18px); max-width: 720px; }
 .p-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .p-field > label {
-  font-size: 13px;
+  font-size: .875rem;
   font-weight: 600;
   color: var(--text-2);
 }
-.p-hint { font-size: 12px; color: var(--muted); line-height: 1.7; }
+.p-hint { font-size: .875rem; color: var(--text-2); line-height: 1.7; overflow-wrap: anywhere; }
 
 .p-input,
 .p-select,
@@ -154,7 +154,7 @@
 }
 .p-check span { min-width: 0; line-height: 1.7; }
 .p-check span strong { display: block; font-weight: 600; }
-.p-check span small { color: var(--muted); font-size: 12px; }
+.p-check span small { color: var(--text-2); font-size: .875rem; }
 
 .p-actions {
   display: flex;
@@ -178,19 +178,19 @@
 .p-alert.err {
   background: rgba(220, 38, 38, .07);
   border-color: rgba(220, 38, 38, .22);
-  color: var(--danger);
+  color: var(--error-text);
 }
 .p-alert.ok {
   background: rgba(15, 157, 88, .08);
   border-color: rgba(15, 157, 88, .22);
-  color: var(--success);
+  color: var(--success-text);
 }
 .p-alert.info {
   background: var(--brand-50);
   border-color: var(--brand-100);
-  color: var(--brand-700);
+  color: var(--accent-text);
 }
-html[data-theme="dark"] .p-alert.info { color: var(--brand-300); }
+html[data-theme="dark"] .p-alert.info { color: var(--accent-text); }
 
 /* ---------- برند (مشترک) ---------- */
 .p-logo {
@@ -228,24 +228,24 @@ html[data-theme="dark"] .p-alert.info { color: var(--brand-300); }
   color: var(--text-2);
 }
 .upload-progress[hidden] { display: none; }
-.upload-progress-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 12.5px; font-weight: 600; }
-.upload-progress-percent { flex: none; color: var(--brand-600); font-variant-numeric: tabular-nums; }
+.upload-progress-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; font-size: .875rem; font-weight: 600; }
+.upload-progress-percent { flex: none; color: var(--accent-text); font-variant-numeric: tabular-nums; }
 .upload-progress-track { height: 7px; margin-top: 9px; overflow: hidden; border-radius: 99px; background: var(--border); }
 .upload-progress-fill { display: block; width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--brand-600), var(--teal-500)); transition: width .16s linear; }
-.upload-progress-caption { margin-top: 5px; color: var(--muted); font-size: 11px; line-height: 1.6; }
-.upload-progress-message { margin-top: 7px; color: var(--muted); font-size: 12px; line-height: 1.65; }
+.upload-progress-caption { margin-top: 5px; color: var(--text-2); font-size: .875rem; line-height: 1.6; }
+.upload-progress-message { margin-top: 7px; color: var(--text-2); font-size: .875rem; line-height: 1.65; }
 .upload-progress-message:empty { display: none; }
 .upload-progress.is-done { border-color: color-mix(in srgb, var(--success) 38%, var(--border)); }
 .upload-progress.is-done .upload-progress-fill { background: var(--success); }
 .upload-progress.is-error { border-color: color-mix(in srgb, var(--danger) 38%, var(--border)); background: color-mix(in srgb, var(--danger) 5%, var(--surface)); }
 .upload-progress.is-error .upload-progress-label,
-.upload-progress.is-error .upload-progress-message { color: var(--danger); }
+.upload-progress.is-error .upload-progress-message { color: var(--error-text); }
 
 /* Make the sample-workbook download unmistakably actionable. */
 .p-btn-download {
   min-height: 46px;
   padding-inline: 18px;
-  color: var(--brand-700);
+  color: var(--accent-text);
   background: color-mix(in srgb, var(--brand-600) 9%, var(--surface));
   border: 1px solid color-mix(in srgb, var(--brand-600) 42%, var(--border));
   box-shadow: 0 2px 7px rgba(29, 78, 216, .12);

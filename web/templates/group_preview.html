@@ -6,7 +6,7 @@
     <p class="p-hint group-preview-timer" role="status" aria-live="polite" data-group-draft-seconds="{{$d.RemainingSeconds}}">این پیش‌نمایش پس از ۱۵ دقیقه منقضی می‌شود.</p>
   </header>
   {{if $d.Error}}<div class="p-alert err" role="alert">{{$d.Error}}</div>{{end}}
-  <p class="p-hint">ثبت اعضا فهرست آزمون‌های آینده را به‌روز می‌کند و ممکن است دسترسی آزاد آن‌ها را به فهرست مجاز با رمز محدود کند.</p>
+  <p class="participants-warning">ثبت اعضا فهرست آزمون‌های آینده را به‌روز می‌کند و ممکن است دسترسی آزاد آن‌ها را به فهرست مجاز با رمز محدود کند.</p>
   <form method="post" action="/app/participants/groups/import/review" class="p-form group-preview-form" data-group-preview-form>
     <input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="group" value="{{$d.GroupID}}"><input type="hidden" name="draft" value="{{$d.Token}}">
     <details class="group-preview-settings" {{if lt $d.SelectedCol 0}}open{{end}}><summary>تنظیمات فایل</summary><div class="p-field"><label for="group-login-column">ستون نام کاربری</label><select class="p-select" id="group-login-column" name="login_column" required>{{range $d.Headers}}<option value="{{.Index}}" {{if eq .Index $d.SelectedCol}}selected{{end}}>{{.Label}}</option>{{end}}</select><p class="p-hint">با تغییر ستون، نام‌های کاربری از ستون جدید خوانده می‌شوند.</p><p class="p-hint">رمز فایل نمایش داده نمی‌شود و اطلاعات ورود حساب موجود بازنویسی نمی‌شود.</p></div></details>
