@@ -30,7 +30,7 @@
 .xd-spec-val { margin: 0; font-size: .86rem; }
 .xd-date-range { display: grid; gap: .4rem; }
 .xd-date-range span { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem; }
-.xd-date-range small { color: var(--muted); font-size: .72rem; }
+.xd-date-range small { color: var(--text-2); font-size: .875rem; }
 .xd-spec-val.xd-pre { line-height: 1.8; white-space: pre-wrap; }
 .xd-description { margin-top: .25rem; padding: .75rem 1rem; border-radius: var(--r-sm); background: var(--surface-2); }
 .xd-description .u-kicker { margin-bottom: .3rem; }

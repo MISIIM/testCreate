@@ -52,6 +52,11 @@
   --success: #0f9d58;
   --warn:    #d97706;
   --danger:  #dc2626;
+  /* Text colors are separate from customizable brand and solid-fill colors. */
+  --accent-text: #1e40af;
+  --error-text: #b42318;
+  --success-text: #006d3a;
+  --warning-text: #8c4b00;
 
   /* فاصله‌ها — مقیاس ۴ پیکسلی */
   --sp-1: 4px;   --sp-2: 8px;   --sp-3: 12px;  --sp-4: 16px;
@@ -92,6 +97,10 @@ html[data-theme="dark"] {
   --text:      #eaf2fc;
   --text-2:    #c2d2e5;
   --muted:     #91a4bb;
+  --accent-text: #93c5fd;
+  --error-text: #ffb4ab;
+  --success-text: #6ee7b0;
+  --warning-text: #ffd08a;
   --border:    #20344a;
   --border-2:  #17283b;
 
@@ -528,8 +537,8 @@ main:focus { outline: none; }
 }
 .p-field-err {
   margin: 6px 0 0;
-  color: var(--danger);
-  font-size: 12.5px;
+  color: var(--error-text);
+  font-size: .875rem;
   line-height: 1.7;
   display: flex;
   align-items: flex-start;
