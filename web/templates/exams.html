@@ -50,8 +50,8 @@
           {{fa .StartsAt}}<br>{{fa .EndsAt}}
         </td>
         <td class="u-nowrap">
-          <a class="p-btn sm" href="/app/exams/{{.ID}}">مدیریت</a>
-          <a class="p-btn sm" href="/app/exams/{{.ID}}/results" aria-label="نمایش نتایج آزمون {{.Title}}">نتایج</a>
+          <a class="p-btn sm" href="/app/exams/{{.ID}}" aria-label="مدیریت آزمون {{.Title}}، کد {{.Code}}">مدیریت</a>
+          <a class="p-btn sm" href="/app/exams/{{.ID}}/results" aria-label="نتایج آزمون {{.Title}}، کد {{.Code}}">نتایج</a>
         </td>
       </tr>
       {{end}}
