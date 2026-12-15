@@ -125,7 +125,7 @@
       <thead role="rowgroup">
         <tr role="row">
           <th scope="col" role="columnheader">عنوان</th><th scope="col" role="columnheader">کد</th><th scope="col" role="columnheader">وضعیت</th>
-          <th scope="col" role="columnheader">سوال</th><th scope="col" role="columnheader">شرکت‌کننده</th><th scope="col" role="columnheader">شروع</th><th scope="col" role="columnheader"></th>
+          <th scope="col" role="columnheader">سوال</th><th scope="col" role="columnheader">شرکت‌کننده</th><th scope="col" role="columnheader">شروع</th><th scope="col" role="columnheader"><span class="sr-only">عملیات</span></th>
         </tr>
       </thead>
       <tbody role="rowgroup">
@@ -137,7 +137,7 @@
           <td role="cell" data-label="سؤال" class="p-num dash-count">{{fa .Questions}}</td>
           <td role="cell" data-label="شرکت‌کننده" class="p-num dash-count">{{fa .Attempts}}</td>
           <td role="cell" data-label="شروع" class="dash-date">{{fa .StartsAt}}</td>
-          <td role="cell" data-label="اقدام"><a class="p-btn sm" href="/app/exams/{{.ID}}">مدیریت</a></td>
+          <td role="cell" data-label="اقدام"><a class="p-btn sm" href="/app/exams/{{.ID}}" aria-label="مدیریت آزمون {{.Title}}، کد {{.Code}}">مدیریت</a></td>
         </tr>
         {{end}}
       </tbody>
