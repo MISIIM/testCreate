@@ -22,6 +22,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/misiim/omegaform/internal/db"
@@ -96,16 +97,9 @@ const (
 	sessionTTL    = 30 * 24 * time.Hour
 )
 
-// Sender پیامک می‌فرستد. پیاده‌سازی پیش‌فرض فقط در لاگ می‌نویسد.
+// Sender sends SMS; no production provider is bundled.
 type Sender interface {
 	Send(ctx context.Context, mobile, text string) error
-}
-
-type logSender struct{ log *slog.Logger }
-
-func (s logSender) Send(_ context.Context, mobile, text string) error {
-	s.log.Info("SMS (test sender)", "mobile", mobile, "text", text)
-	return nil
 }
 
 // Service وابستگی‌های احراز هویت را نگه می‌دارد.
@@ -128,8 +122,8 @@ type Service struct {
 	supportURL     string
 	supportMu      sync.RWMutex
 
-	limMu   sync.Mutex
-	limiter map[string]*window
+	trustedProxies []*net.IPNet
+	throttleCalls  atomic.Uint64
 }
 
 // SetSupportContact راه تماس پشتیبانی را در زمان اجرا عوض می‌کند (امن برای
@@ -152,20 +146,13 @@ func (s *Service) Support() (contact, link string) {
 	return s.supportContact, s.supportURL
 }
 
-type window struct {
-	count int
-	until time.Time
-}
-
 // New یک سرویس احراز هویت می‌سازد.
 func New(database *db.DB, log *slog.Logger, secret []byte, secure bool) *Service {
 	return &Service{
-		DB:      database,
-		Log:     log,
-		Secret:  secret,
-		Secure:  secure,
-		Sender:  logSender{log: log},
-		limiter: map[string]*window{},
+		DB:     database,
+		Log:    log,
+		Secret: secret,
+		Secure: secure,
 	}
 }
 
@@ -431,23 +418,6 @@ func ValidMobile(m string) bool {
 		return false
 	}
 	return validMobileRe.MatchString(m)
-}
-
-// allow محدودکننده نرخ ساده و درون‌حافظه‌ای است.
-func (s *Service) allow(key string, limit int, per time.Duration) bool {
-	s.limMu.Lock()
-	defer s.limMu.Unlock()
-	now := time.Now()
-	w, ok := s.limiter[key]
-	if !ok || now.After(w.until) {
-		s.limiter[key] = &window{count: 1, until: now.Add(per)}
-		return true
-	}
-	if w.count >= limit {
-		return false
-	}
-	w.count++
-	return true
 }
 
 // ClientIP آدرس واقعی کلاینت را برمی‌گرداند (پشت پروکسی معتمد).

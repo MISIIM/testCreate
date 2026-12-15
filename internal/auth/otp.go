@@ -22,79 +22,137 @@ const (
 
 // SendOTP کد یک‌بارمصرف می‌سازد، ذخیره می‌کند و می‌فرستد.
 func (s *Service) SendOTP(ctx context.Context, mobile string) (string, error) {
+	if !s.OTPAvailable() {
+		return "", errors.New("OTP unavailable")
+	}
+	if !ValidMobile(mobile) {
+		return "", errors.New("invalid mobile")
+	}
 	code, err := numericCode(6)
 	if err != nil {
 		return "", err
 	}
 	phoneHash := hash32(s.Secret, "phone", mobile)
 	codeHash := hash32(s.Secret, "otp", mobile, code)
+	deliveryID := make([]byte, 16)
+	if _, err = rand.Read(deliveryID); err != nil {
+		return "", err
+	}
 
 	err = s.DB.InPlainTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `
-			INSERT INTO otp_codes (phone_hash, code_hash, purpose, attempts, expires_at, created_at)
-			VALUES ($1, $2, $3, 0, now() + $4::interval, now())
+			INSERT INTO otp_codes (phone_hash, code_hash, purpose, attempts, expires_at, created_at, delivery_id)
+			VALUES ($1, $2, $3, 0, now() + $4::interval, now(), $5)
 			ON CONFLICT (phone_hash, purpose) DO UPDATE
 			   SET code_hash  = EXCLUDED.code_hash,
 			       attempts   = 0,
 			       expires_at = EXCLUDED.expires_at,
-			       created_at = now()`, phoneHash, codeHash, otpPurpose, otpTTL.String())
+			       created_at = now(),
+                   delivery_pending = true,
+                   delivery_id = EXCLUDED.delivery_id`, phoneHash, codeHash, otpPurpose, otpTTL.String(), deliveryID)
 		return err
 	})
 	if err != nil {
 		return "", fmt.Errorf("auth: ذخیره کد: %w", err)
 	}
 
-	text := fmt.Sprintf("OmegaForm\nکد ورود شما: %s\nاعتبار: ۳ دقیقه", code)
 	if s.Sender != nil {
+		text := fmt.Sprintf("OmegaForm\nکد ورود شما: %s\nاعتبار: ۳ دقیقه", code)
 		if err := s.Sender.Send(ctx, mobile, text); err != nil {
-			// ارسال پیامک ناموفق نباید ورود را غیرممکن کند؛ فقط لاگ می‌شود.
-			s.Log.Warn("Failed to send SMS", "err", err)
+			// Never remove a newer request's code, and never log provider errors
+			// which may contain the message or destination.
+			_ = s.DB.InPlainTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+				_, e := tx.ExecContext(ctx, `DELETE FROM otp_codes WHERE phone_hash=$1 AND purpose=$2 AND delivery_id=$3`, phoneHash, otpPurpose, deliveryID)
+				return e
+			})
+			return "", errors.New("OTP delivery failed")
 		}
+	}
+
+	err = s.DB.InPlainTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		result, e := tx.ExecContext(ctx, `UPDATE otp_codes SET delivery_pending=false WHERE phone_hash=$1 AND purpose=$2 AND delivery_id=$3`, phoneHash, otpPurpose, deliveryID)
+		if e != nil {
+			return e
+		}
+		n, e := result.RowsAffected()
+		if e != nil {
+			return e
+		}
+		if n != 1 {
+			return errors.New("OTP request superseded")
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
 	}
 	return code, nil
 }
 
 // VerifyOTP کد را می‌سنجد. در صورت موفقیت کد مصرف می‌شود.
 func (s *Service) VerifyOTP(ctx context.Context, mobile, code string) (bool, string, error) {
+	if !s.OTPAvailable() {
+		return false, "", errors.New("OTP unavailable")
+	}
+	if !ValidMobile(mobile) || len(code) != 6 {
+		return false, "کد واردشده درست نیست.", nil
+	}
+	for _, digit := range code {
+		if digit < '0' || digit > '9' {
+			return false, "کد واردشده درست نیست.", nil
+		}
+	}
 	phoneHash := hash32(s.Secret, "phone", mobile)
 	codeHash := hash32(s.Secret, "otp", mobile, code)
-
-	var stored []byte
-	var attempts int
-	var expired bool
+	var ok bool
+	var msg string
 	err := s.DB.InPlainTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `
-			SELECT code_hash, attempts, expires_at <= now()
-			  FROM otp_codes WHERE phone_hash = $1 AND purpose = $2`,
-			phoneHash, otpPurpose).Scan(&stored, &attempts, &expired)
+		var stored []byte
+		var attempts int
+		var expired, pending bool
+		err := tx.QueryRowContext(ctx, `SELECT code_hash, attempts, expires_at <= now(), delivery_pending FROM otp_codes WHERE phone_hash=$1 AND purpose=$2 FOR UPDATE`, phoneHash, otpPurpose).Scan(&stored, &attempts, &expired, &pending)
+		if errors.Is(err, sql.ErrNoRows) {
+			msg = "کدی برای این شماره صادر نشده است."
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if pending {
+			msg = "کدی برای این شماره صادر نشده است."
+			return nil
+		}
+		if expired {
+			msg = "کد منقضی شده است؛ دوباره درخواست کن."
+			return nil
+		}
+		if attempts >= otpMaxTries {
+			msg = "تعداد تلاش بیش از حد مجاز است؛ کد جدید بگیر."
+			return nil
+		}
+		if !equalBytes(stored, codeHash) {
+			_, err = tx.ExecContext(ctx, `UPDATE otp_codes SET attempts=attempts+1 WHERE phone_hash=$1 AND purpose=$2`, phoneHash, otpPurpose)
+			msg = "کد واردشده درست نیست."
+			return err
+		}
+		result, err := tx.ExecContext(ctx, `DELETE FROM otp_codes WHERE phone_hash=$1 AND purpose=$2`, phoneHash, otpPurpose)
+		if err != nil {
+			return err
+		}
+		n, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return errors.New("OTP consumption failed")
+		}
+		ok = true
+		return nil
 	})
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, "کدی برای این شماره صادر نشده است.", nil
-	}
 	if err != nil {
 		return false, "", err
 	}
-	if expired {
-		return false, "کد منقضی شده است؛ دوباره درخواست کن.", nil
-	}
-	if attempts >= otpMaxTries {
-		return false, "تعداد تلاش بیش از حد مجاز است؛ کد جدید بگیر.", nil
-	}
-	if len(stored) != len(codeHash) || !equalBytes(stored, codeHash) {
-		_ = s.DB.InPlainTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
-			_, e := tx.ExecContext(ctx,
-				`UPDATE otp_codes SET attempts = attempts + 1 WHERE phone_hash = $1 AND purpose = $2`,
-				phoneHash, otpPurpose)
-			return e
-		})
-		return false, "کد واردشده درست نیست.", nil
-	}
-	_ = s.DB.InPlainTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
-		_, e := tx.ExecContext(ctx,
-			`DELETE FROM otp_codes WHERE phone_hash = $1 AND purpose = $2`, phoneHash, otpPurpose)
-		return e
-	})
-	return true, "", nil
+	return ok, msg, nil
 }
 
 // EnsureAccount کاربر و (در صورت نیاز) فضای کار او را می‌سازد و برمی‌گرداند.
@@ -331,6 +389,10 @@ func supportURLFrom(contact string) string {
 // LoginSend کد را می‌فرستد.
 func (s *Service) LoginSend(render Renderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if !s.OTPAvailable() {
+			http.Error(w, "ورود پیامکی در دسترس نیست.", http.StatusForbidden)
+			return
+		}
 		mobile := NormalizeMobile(r.FormValue("mobile"))
 		next := r.FormValue("next")
 		if !ValidMobile(mobile) {
@@ -339,7 +401,7 @@ func (s *Service) LoginSend(render Renderer) http.HandlerFunc {
 				"ورود به OmegaForm")
 			return
 		}
-		if !s.allow("otp:ip:"+ClientIP(r), 20, 10*time.Minute) || !s.allow("otp:ph:"+mobile, 5, 10*time.Minute) {
+		if !s.allowPair(r, "otp-send", mobile, 20, 5) {
 			render(w, r, "layout", "login", LoginData{Step: "code", Tab: "otp", Mobile: mobile,
 				Error: "درخواست‌های زیاد. چند دقیقه بعد دوباره تلاش کن.", Next: next, OTPAvailable: true},
 				"ورود به OmegaForm")
@@ -364,14 +426,25 @@ func (s *Service) LoginSend(render Renderer) http.HandlerFunc {
 // LoginVerify کد را می‌سنجد و نشست می‌سازد.
 func (s *Service) LoginVerify(render Renderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if !s.OTPAvailable() {
+			http.Error(w, "ورود پیامکی در دسترس نیست.", http.StatusForbidden)
+			return
+		}
 		mobile := NormalizeMobile(r.FormValue("mobile"))
 		code := strings.TrimSpace(r.FormValue("code"))
 		next := r.FormValue("next")
 		fullName := r.FormValue("full_name")
+		if !ValidMobile(mobile) || !s.allowPair(r, "otp-verify", mobile, 60, 15) {
+			render(w, r, "layout", "login", LoginData{Step: "code", Tab: "otp", Mobile: mobile, Next: next, Error: "درخواست نامعتبر یا بیش از حد مجاز است.", OTPAvailable: true}, "ورود به OmegaForm")
+			return
+		}
 
 		ok, msg, err := s.VerifyOTP(r.Context(), mobile, code)
 		if err != nil || !ok {
-			s.Log.Warn("Login failed", "mobile", mobile, "err", err)
+			s.Log.Warn("OTP verification failed")
+			if err != nil {
+				msg = "خطای موقت؛ دوباره تلاش کن."
+			}
 			render(w, r, "layout", "login", LoginData{
 				Step: "code", Tab: "otp", Mobile: mobile, Next: next, Error: msg, OTPAvailable: true,
 			}, "ورود به OmegaForm")
