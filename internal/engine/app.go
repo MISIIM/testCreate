@@ -48,6 +48,7 @@ type Exam struct {
 	Status      string
 	OneAttempt  bool
 	ShowResult  bool
+	Shuffle     bool
 	AccessMode  string
 	Questions   int
 	Joined      int
@@ -178,12 +179,19 @@ var errRosterChanged = errors.New("roster changed during exam entry")
 func lockAndValidateExamStart(ctx context.Context, tx *sql.Tx, e *Exam, ident, name, verifiedHash string) error {
 	var mode, status string
 	var active bool
-	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(settings->>'access_mode',''),status,starts_at<=clock_timestamp() AND ends_at>=clock_timestamp() FROM exams WHERE id=$1 AND tenant_id=$2 AND deleted_at IS NULL FOR UPDATE`, e.ID, e.TenantID).Scan(&mode, &status, &active); err != nil {
+	var settings []byte
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(settings->>'access_mode',''),status,starts_at<=clock_timestamp() AND ends_at>=clock_timestamp(),settings FROM exams WHERE id=$1 AND tenant_id=$2 AND deleted_at IS NULL FOR UPDATE`, e.ID, e.TenantID).Scan(&mode, &status, &active, &settings); err != nil {
 		return err
 	}
 	if !active || status != "published" || mode != e.AccessMode {
 		return errRosterChanged
 	}
+	// Missing shuffle settings retain the historical randomized behavior.
+	var st struct {
+		Shuffle *bool `json:"shuffle"`
+	}
+	_ = json.Unmarshal(settings, &st)
+	e.Shuffle = st.Shuffle == nil || *st.Shuffle
 	if mode == "password" {
 		var currentName, currentHash string
 		if err := tx.QueryRowContext(ctx, `SELECT full_name,COALESCE(password_hash,'') FROM exam_roster WHERE exam_id=$1 AND tenant_id=$2 AND identifier=$3`, e.ID, e.TenantID, ident).Scan(&currentName, &currentHash); err != nil {
@@ -279,10 +287,10 @@ func (a *App) Start(w http.ResponseWriter, r *http.Request) {
 		if err := lockAndValidateExamStart(ctx, tx, e, ident, name, verifiedPasswordHash); err != nil {
 			return err
 		}
-		// ترتیب سوال‌ها و گزینه‌ها برای هر شرکت‌کننده متفاوت است.
+		// ترتیب اولیه ثابت است؛ در صورت فعال بودن تنظیم، تصادفی می‌شود.
 		qrows, err := tx.QueryContext(ctx, `
 			SELECT id, options FROM questions
-			 WHERE exam_id = $1 AND deleted_at IS NULL ORDER BY sort_order`, e.ID)
+			 WHERE exam_id = $1 AND deleted_at IS NULL ORDER BY sort_order, id`, e.ID)
 		if err != nil {
 			return err
 		}
@@ -304,13 +312,20 @@ func (a *App) Start(w http.ResponseWriter, r *http.Request) {
 			for _, o := range list {
 				ids = append(ids, o.ID)
 			}
-			shuffleStrings(ids)
+			if e.Shuffle {
+				shuffleStrings(ids)
+			}
 			optOrder[strconv.FormatInt(qid, 10)] = ids
+		}
+		if err := qrows.Err(); err != nil {
+			return err
 		}
 		if len(order) == 0 {
 			return errors.New("no questions")
 		}
-		shuffleInt64(order)
+		if e.Shuffle {
+			shuffleInt64(order)
+		}
 
 		orderJSON, _ := json.Marshal(order)
 		optJSON, _ := json.Marshal(optOrder)

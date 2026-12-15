@@ -6,6 +6,7 @@
 
 <form class="p-form p-exam-form" method="post" action="/app/exams">
   <input type="hidden" name="_csrf" value="{{.CSRF}}">
+  <input type="hidden" name="exam_options_present" value="1">
 
   <section class="p-exam-section" aria-labelledby="exam-info-title">
     <div class="p-exam-section-head">
@@ -30,37 +31,37 @@
   <fieldset class="p-dt-group p-exam-section">
     <legend class="p-dt-legend"><span class="p-exam-step" aria-hidden="true">۲</span> زمان‌بندی آزمون</legend>
     <p class="p-exam-section-desc">تاریخ و ساعت شروع و پایان را مشخص کنید.</p>
-    {{if fieldErr $d.Errors "starts"}}<p class="p-field-err" id="starts-err" role="alert">{{fieldErr $d.Errors "starts"}}</p>{{end}}
-    {{if fieldErr $d.Errors "ends"}}<p class="p-field-err" id="ends-err" role="alert">{{fieldErr $d.Errors "ends"}}</p>{{end}}
+    {{if fieldErr $d.Errors "starts"}}<p class="p-field-err" id="starts-err">{{fieldErr $d.Errors "starts"}}</p>{{end}}
+    {{if fieldErr $d.Errors "ends"}}<p class="p-field-err" id="ends-err">{{fieldErr $d.Errors "ends"}}</p>{{end}}
 
     <div class="p-dt-field">
-      <label class="p-dt-label" for="starts_date">شروع آزمون</label>
+      <span class="p-dt-label">شروع آزمون</span>
       <div class="p-dt-row">
-        <div class="p-dt-control"><span>تاریخ شمسی</span><div class="p-dt-input-wrap">
-          <input class="p-input p-dt-date" id="starts_date" name="starts_date" data-jdate required inputmode="numeric" maxlength="10" placeholder="۱۴۰۴/۰۹/۱۲" value="{{$f.starts_date}}">
+        <div class="p-dt-control"><label for="starts_date">تاریخ شروع (شمسی)</label><div class="p-dt-input-wrap">
+          <input class="p-input p-dt-date{{if fieldBad $d.Errors "starts"}} is-bad{{end}}" id="starts_date" name="starts_date" data-jdate required inputmode="numeric" maxlength="10" placeholder="۱۴۰۴/۰۹/۱۲" value="{{$f.starts_date}}" aria-describedby="exam-schedule-hint{{if fieldErr $d.Errors "starts"}} starts-err{{end}}" {{if fieldBad $d.Errors "starts"}}aria-invalid="true"{{end}}>
           <button type="button" class="p-dt-btn" data-pick="starts_date" aria-label="انتخاب تاریخ شروع از تقویم"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg></button>
         </div></div>
-        <div class="p-dt-control"><span>ساعت</span><div class="p-dt-input-wrap">
-          <input class="p-input p-dt-time" id="starts_time" name="starts_time" data-jtime required inputmode="numeric" maxlength="5" placeholder="۰۹:۳۰" value="{{$f.starts_time}}">
+        <div class="p-dt-control"><label for="starts_time">ساعت شروع</label><div class="p-dt-input-wrap">
+          <input class="p-input p-dt-time{{if fieldBad $d.Errors "starts"}} is-bad{{end}}" id="starts_time" name="starts_time" data-jtime required inputmode="numeric" maxlength="5" placeholder="۰۹:۳۰" value="{{$f.starts_time}}" aria-describedby="exam-schedule-hint{{if fieldErr $d.Errors "starts"}} starts-err{{end}}" {{if fieldBad $d.Errors "starts"}}aria-invalid="true"{{end}}>
           <button type="button" class="p-dt-btn" data-pick="starts_time" aria-label="انتخاب ساعت شروع"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3.2 2"/></svg></button>
         </div></div>
       </div>
     </div>
 
     <div class="p-dt-field">
-      <label class="p-dt-label" for="ends_date">پایان آزمون</label>
+      <span class="p-dt-label">پایان آزمون</span>
       <div class="p-dt-row">
-        <div class="p-dt-control"><span>تاریخ شمسی</span><div class="p-dt-input-wrap">
-          <input class="p-input p-dt-date" id="ends_date" name="ends_date" data-jdate required inputmode="numeric" maxlength="10" placeholder="۱۴۰۴/۰۹/۱۳" value="{{$f.ends_date}}">
+        <div class="p-dt-control"><label for="ends_date">تاریخ پایان (شمسی)</label><div class="p-dt-input-wrap">
+          <input class="p-input p-dt-date{{if fieldBad $d.Errors "ends"}} is-bad{{end}}" id="ends_date" name="ends_date" data-jdate required inputmode="numeric" maxlength="10" placeholder="۱۴۰۴/۰۹/۱۳" value="{{$f.ends_date}}" aria-describedby="exam-schedule-hint{{if fieldErr $d.Errors "ends"}} ends-err{{end}}" {{if fieldBad $d.Errors "ends"}}aria-invalid="true"{{end}}>
           <button type="button" class="p-dt-btn" data-pick="ends_date" aria-label="انتخاب تاریخ پایان از تقویم"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg></button>
         </div></div>
-        <div class="p-dt-control"><span>ساعت</span><div class="p-dt-input-wrap">
-          <input class="p-input p-dt-time" id="ends_time" name="ends_time" data-jtime required inputmode="numeric" maxlength="5" placeholder="۱۲:۰۰" value="{{$f.ends_time}}">
+        <div class="p-dt-control"><label for="ends_time">ساعت پایان</label><div class="p-dt-input-wrap">
+          <input class="p-input p-dt-time{{if fieldBad $d.Errors "ends"}} is-bad{{end}}" id="ends_time" name="ends_time" data-jtime required inputmode="numeric" maxlength="5" placeholder="۱۲:۰۰" value="{{$f.ends_time}}" aria-describedby="exam-schedule-hint{{if fieldErr $d.Errors "ends"}} ends-err{{end}}" {{if fieldBad $d.Errors "ends"}}aria-invalid="true"{{end}}>
           <button type="button" class="p-dt-btn" data-pick="ends_time" aria-label="انتخاب ساعت پایان"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3.2 2"/></svg></button>
         </div></div>
       </div>
     </div>
-    <p class="p-hint p-dt-hint">همه زمان‌ها به وقت تهران هستند. زمان پایان باید بعد از زمان شروع باشد.</p>
+    <p class="p-hint p-dt-hint" id="exam-schedule-hint">همه زمان‌ها به وقت تهران هستند. زمان پایان باید بعد از زمان شروع باشد.</p>
   </fieldset>
 
   <section class="p-exam-section" aria-labelledby="exam-settings-title">
@@ -71,7 +72,7 @@
     <div class="p-row">
       <div class="p-field">
         <label for="duration_minutes">مدت پاسخ‌گویی <span class="p-hint">(دقیقه)</span></label>
-        <input class="p-input{{if fieldBad $d.Errors "duration_minutes"}} is-bad{{end}}" id="duration_minutes" name="duration_minutes" type="number" min="1" max="600" required value="{{if $f.duration_minutes}}{{$f.duration_minutes}}{{else}}60{{end}}"
+        <input class="p-input{{if fieldBad $d.Errors "duration_minutes"}} is-bad{{end}}" id="duration_minutes" name="duration_minutes" type="number" min="1" max="600" required value="{{$f.duration_minutes}}"
                {{if fieldBad $d.Errors "duration_minutes"}}aria-invalid="true" aria-describedby="duration-err"{{end}}>
         {{if fieldErr $d.Errors "duration_minutes"}}<p class="p-field-err" id="duration-err">{{fieldErr $d.Errors "duration_minutes"}}</p>{{else}}<span class="p-hint">از لحظهٔ ورود هر نفر محاسبه می‌شود.</span>{{end}}
       </div>
@@ -97,19 +98,19 @@
     </div>
 
     <label class="p-check">
-      <input type="checkbox" name="show_result" checked>
+      <input type="checkbox" name="show_result" {{if eq $f.show_result "on"}}checked{{end}}>
       <span><strong>نمایش فوری نتیجه</strong><small>نمره بلافاصله پس از ارسال به شرکت‌کننده نشان داده می‌شود.</small></span>
     </label>
 
-    <details class="p-exam-advanced">
+    <details class="p-exam-advanced" {{if $d.Errors}}open{{end}}>
       <summary>تنظیمات بیشتر <span>ترتیب سؤال‌ها و محدودیت شرکت</span></summary>
       <div class="p-exam-advanced-body">
         <label class="p-check">
-          <input type="checkbox" name="shuffle" checked>
+          <input type="checkbox" name="shuffle" {{if eq $f.shuffle "on"}}checked{{end}}>
           <span><strong>ترتیب سؤال‌ها و گزینه‌ها تصادفی باشد</strong><small>برای هر شرکت‌کننده متفاوت می‌شود.</small></span>
         </label>
         <label class="p-check">
-          <input type="checkbox" name="one_attempt_only">
+          <input type="checkbox" name="one_attempt_only" {{if eq $f.one_attempt_only "on"}}checked{{end}}>
           <span><strong>هر نفر فقط یک بار بتواند شرکت کند</strong><small>بر اساس شناسه‌ای که وارد می‌کند، مثل کد ملی یا شماره دانشجویی.</small></span>
         </label>
       </div>
