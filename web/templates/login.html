@@ -148,11 +148,10 @@
           حساب نداری؟ <a href="/login?signup=1{{if $d.Next}}&next={{$d.Next}}{{end}}">ثبت‌نام کن</a>
         </p>
 
-        {{if $d.OTPAvailable}}
-        <p class="auth-alt">رمزت را فراموش کردی؟ <a href="/login?tab=otp">با کد پیامکی وارد شو</a></p>
-        {{else}}
+        <p class="auth-alt">رمزت را فراموش کردی؟ <a href="/recovery">بازیابی با کد پشتیبان</a></p>
+        {{if $d.OTPAvailable}}<p class="auth-alt"><a href="/login?tab=otp">ورود با کد پیامکی</a></p>{{end}}
         <div class="auth-forgot">
-          <p>رمزت را فراموش کردی؟ بازیابی خودکار رمز فعلاً نداریم؛ یکی از این دو راه را برو:</p>
+          <p>کد پشتیبان نداری؟</p>
           <ul>
             {{if $d.Support}}
             <li>برای راهنمایی با پشتیبانی تماس بگیر:
@@ -163,7 +162,6 @@
             {{end}}
           </ul>
         </div>
-        {{end}}
       {{end}}
     </div>
 

@@ -326,6 +326,10 @@ func TestDevelopmentOTPLoginVerifiesNumberAndConsumesCode(t *testing.T) {
 	if err = s.DB.SQL().QueryRow(`SELECT mobile_verified_at FROM users WHERE mobile=$1`, phone).Scan(&verified); err != nil || !verified.Valid {
 		t.Fatalf("verified mobile missing: %v %v", verified, err)
 	}
+	var recoveryVerified sql.NullString
+	if err = s.DB.SQL().QueryRow(`SELECT recovery_verified_mobile FROM users WHERE mobile=$1`, phone).Scan(&recoveryVerified); err != nil || recoveryVerified.Valid {
+		t.Fatalf("development OTP authorized recovery: %v %v", recoveryVerified, err)
+	}
 	if ok, _, err := s.VerifyOTP(context.Background(), phone, code); ok || err != nil {
 		t.Fatalf("OTP replay accepted: %v %v", ok, err)
 	}

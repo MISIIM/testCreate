@@ -1,0 +1,39 @@
+{{define "content"}}
+<main id="main" tabindex="-1" class="auth"><div class="auth-shell"><div class="auth-card">
+<h1 class="auth-title">بازیابی رمز عبور</h1>
+{{if .Data.Error}}<div class="p-alert err" role="alert">{{.Data.Error}}</div>{{end}}
+{{if .Data.Success}}<div class="p-alert" role="status">{{.Data.Success}}</div>{{end}}
+{{if .Data.SMS}}
+  {{if not .Data.Success}}<p>بازیابی پیامکی فقط برای شماره‌هایی ممکن است که با پیامک واقعی و پس از به‌روزرسانی سامانه تأیید شده‌اند.</p>{{end}}
+  {{if or (not .Data.Success) .Data.SMSSent}}
+  <form method="post" action="/recovery/sms/send" class="auth-form">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <div class="auth-field"><label for="send-mobile">شماره موبایل تأییدشده</label><input class="auth-input is-ltr" id="send-mobile" name="mobile" type="tel" required autocomplete="username"></div>
+    <button class="auth-submit" type="submit">درخواست کد پیامکی</button>
+  </form>
+  <form method="post" action="/recovery/sms/reset" class="auth-form">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <div class="auth-field"><label for="mobile">شماره موبایل</label><input class="auth-input is-ltr" id="mobile" name="mobile" type="tel" required autocomplete="username"></div>
+    <div class="auth-field"><label for="code">کد پیامکی</label><input class="auth-input is-ltr" id="code" name="code" required autocomplete="one-time-code" inputmode="numeric" maxlength="6"></div>
+    <div class="auth-field"><label for="password">رمز جدید</label><input class="auth-input is-ltr" id="password" name="password" type="password" autocomplete="new-password" minlength="8" required></div>
+    <div class="auth-field"><label for="password2">تکرار رمز جدید</label><input class="auth-input is-ltr" id="password2" name="password2" type="password" autocomplete="new-password" minlength="8" required></div>
+    <button class="auth-submit" type="submit">تغییر رمز</button>
+  </form>{{end}}
+  <p class="auth-alt"><a href="/recovery">بازیابی با کد پشتیبان</a></p>
+{{else}}
+  {{if not .Data.Success}}
+  <p>شماره حساب و یکی از کدهای بازیابی ذخیره‌شده را وارد کن. پس از تغییر رمز، تمام کدها و نشست‌های قبلی باطل می‌شوند.</p>
+  <form method="post" action="/recovery" class="auth-form">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <div class="auth-field"><label for="mobile">شماره موبایل</label><input class="auth-input is-ltr" id="mobile" name="mobile" type="tel" autocomplete="username" required></div>
+    <div class="auth-field"><label for="code">کد بازیابی</label><input class="auth-input is-ltr" id="code" name="code" required autocomplete="off" maxlength="40" spellcheck="false"></div>
+    <div class="auth-field"><label for="password">رمز جدید</label><input class="auth-input is-ltr" id="password" name="password" type="password" autocomplete="new-password" minlength="8" required></div>
+    <div class="auth-field"><label for="password2">تکرار رمز جدید</label><input class="auth-input is-ltr" id="password2" name="password2" type="password" autocomplete="new-password" minlength="8" required></div>
+    <button class="auth-submit" type="submit">تغییر رمز</button>
+  </form>
+  {{if .Data.SMSAvailable}}<p class="auth-alt"><a href="/recovery/sms">بازیابی با پیامک</a></p>{{end}}
+  {{end}}
+{{end}}
+<p class="auth-alt"><a href="/login">بازگشت به ورود</a></p>
+</div></div></main>
+{{end}}

@@ -31,6 +31,7 @@ import (
 // User نمای کاربر واردشده در هر درخواست است.
 type User struct {
 	ID         int64
+	AuthEpoch  int64
 	Role       string // customer | super_admin
 	FullName   string
 	Mobile     string
@@ -177,6 +178,7 @@ func (s *Service) Middleware(next http.Handler) http.Handler {
 		// اگر کاربر بین فضاهای کاری سوییچ کرده باشد، نشست را برای همان فضا می‌خوانیم.
 		if ws := workspaceCookie(r); ws != 0 && ws != u.TenantID {
 			if alt, e := s.loadFor(r.Context(), u.ID, ws); e == nil && alt != nil && alt.WorkspaceRole != "" {
+				alt.AuthEpoch = u.AuthEpoch
 				u = alt
 			}
 		}
@@ -272,9 +274,16 @@ func CSRFFor(r *http.Request) string {
 // Login نشست می‌سازد و کوکی را روی پاسخ می‌گذارد.
 func (s *Service) Login(ctx context.Context, w http.ResponseWriter, u *User) error {
 	token := randHex(32)
-	payload, _ := json.Marshal(map[string]int64{"uid": u.ID, "tid": u.TenantID})
+	payload, _ := json.Marshal(map[string]int64{"uid": u.ID, "tid": u.TenantID, "epoch": u.AuthEpoch})
 	expiry := time.Now().Add(sessionTTL)
 	if err := s.DB.InPlainTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		var epoch int64
+		if err := tx.QueryRowContext(ctx, `SELECT auth_epoch FROM users WHERE id=$1 AND is_active AND deleted_at IS NULL FOR UPDATE`, u.ID).Scan(&epoch); err != nil {
+			return err
+		}
+		if epoch != u.AuthEpoch {
+			return errors.New("credentials changed during login")
+		}
 		_, err := tx.ExecContext(ctx,
 			`INSERT INTO sessions (token, data, expiry) VALUES ($1, $2, $3)`, token, payload, expiry)
 		return err
@@ -313,8 +322,9 @@ func (s *Service) load(ctx context.Context, token string) (*User, error) {
 		return nil, err
 	}
 	var p struct {
-		UID int64 `json:"uid"`
-		TID int64 `json:"tid"`
+		UID   int64 `json:"uid"`
+		TID   int64 `json:"tid"`
+		Epoch int64 `json:"epoch"`
 	}
 	if err := json.Unmarshal(data, &p); err != nil {
 		return nil, err
@@ -323,9 +333,9 @@ func (s *Service) load(ctx context.Context, token string) (*User, error) {
 	u := &User{ID: p.UID, TenantID: p.TID}
 	err = s.DB.InScope(ctx, db.Scope{TenantID: p.TID, UserID: p.UID}, func(ctx context.Context, tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, `
-			SELECT id, role, full_name, mobile
-			  FROM users WHERE id = $1 AND is_active AND deleted_at IS NULL`, p.UID).
-			Scan(&u.ID, &u.Role, &u.FullName, &u.Mobile); err != nil {
+			SELECT id, role, full_name, mobile, auth_epoch
+			  FROM users WHERE id = $1 AND is_active AND deleted_at IS NULL AND auth_epoch = $2`, p.UID, p.Epoch).
+			Scan(&u.ID, &u.Role, &u.FullName, &u.Mobile, &u.AuthEpoch); err != nil {
 			return err
 		}
 		if p.TID == 0 {
@@ -459,9 +469,9 @@ func (s *Service) loadFor(ctx context.Context, uid, tid int64) (*User, error) {
 	u := &User{ID: uid, TenantID: tid}
 	err := s.DB.InScope(ctx, db.Scope{TenantID: tid, UserID: uid}, func(ctx context.Context, tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, `
-			SELECT id, role, full_name, mobile FROM users
+			SELECT id, role, full_name, mobile, auth_epoch FROM users
 			 WHERE id = $1 AND is_active AND deleted_at IS NULL`, uid).
-			Scan(&u.ID, &u.Role, &u.FullName, &u.Mobile); err != nil {
+			Scan(&u.ID, &u.Role, &u.FullName, &u.Mobile, &u.AuthEpoch); err != nil {
 			return err
 		}
 		if err := tx.QueryRowContext(ctx,

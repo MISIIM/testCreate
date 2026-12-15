@@ -547,6 +547,22 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	mux.HandleFunc("POST /login/code", authSvc.LoginSend(renderAuth))
 	mux.HandleFunc("POST /login/verify", authSvc.LoginVerify(renderAuth))
 	mux.HandleFunc("POST /logout", authSvc.LogoutHandler)
+	securityRender := func(w http.ResponseWriter, req *http.Request, d auth.RecoveryData) {
+		p := &panel.App{DB: database, Log: log, R: r, Auth: authSvc}
+		p.Render(w, req, "panel", "account_security", "امنیت حساب", "کدهای بازیابی حساب", d)
+	}
+	recoveryRender := func(w http.ResponseWriter, req *http.Request, d auth.RecoveryData) {
+		d.SMSAvailable = authSvc.SMSRecoveryAvailable(req.Context())
+		renderAuth(w, req, "layout", "account_recovery", d, "بازیابی رمز عبور")
+	}
+	mux.HandleFunc("GET /recovery", authSvc.RecoveryForm(recoveryRender))
+	mux.HandleFunc("POST /recovery", authSvc.RecoveryReset(recoveryRender))
+	mux.HandleFunc("GET /recovery/sms", authSvc.SMSRecoveryForm(recoveryRender))
+	mux.HandleFunc("POST /recovery/sms/send", authSvc.SMSRecoverySend(recoveryRender))
+	mux.HandleFunc("POST /recovery/sms/reset", authSvc.SMSRecoveryReset(recoveryRender))
+	mux.Handle("GET /app/security", authSvc.RequireUser(authSvc.RecoverySettings(securityRender)))
+	mux.Handle("POST /app/security/generate", authSvc.RequireUser(authSvc.RecoveryGenerate(securityRender)))
+	mux.Handle("POST /app/security/confirm", authSvc.RequireUser(authSvc.RecoveryConfirm(securityRender)))
 
 	// --- پنل مشتری ---
 	pnl := &panel.App{DB: database, Log: log, R: r, Auth: authSvc, BaseURL: cfg.BaseURL, Secret: cfg.Secret, MediaDir: cfg.MediaDir}
@@ -606,7 +622,8 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 
 	// --- پنل مدیر ---
 	adm := &admin.App{DB: database, Log: log, R: r, Env: cfg.Env, Addr: cfg.Addr, UploadDir: cfg.MediaDir,
-		EnvSupportFn: func() string { return cfg.SupportContact },
+		EnvSupportFn:                 func() string { return cfg.SupportContact },
+		SMSRecoveryProviderAvailable: authSvc.OTPEnabled && !authSvc.ExposeOTP && authSvc.Sender != nil,
 		SaveSetting: func(ctx context.Context, key, value string) error {
 			var uid int64
 			if u := auth.From(ctx); u != nil {
@@ -639,6 +656,7 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	mux.Handle("POST /admin/requests/{id}", super(http.HandlerFunc(adm.ResolveRequest)))
 	mux.Handle("GET /admin/system", super(http.HandlerFunc(adm.System)))
 	mux.Handle("POST /admin/system/support", super(http.HandlerFunc(adm.SaveSupport)))
+	mux.Handle("POST /admin/system/sms-recovery", super(http.HandlerFunc(adm.SaveSMSRecovery)))
 	mux.Handle("POST /admin/system/branding", super(http.HandlerFunc(adm.SaveBranding)))
 	mux.Handle("GET /admin/media", super(http.HandlerFunc(adm.Media)))
 	mux.Handle("POST /admin/media/upload", super(http.HandlerFunc(adm.UploadMedia)))

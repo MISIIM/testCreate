@@ -1,0 +1,26 @@
+{{define "content"}}
+  <div class="p-card">
+    <h2>کدهای بازیابی رمز</h2>
+    {{if .Data.Error}}<div class="p-alert err" role="alert">{{.Data.Error}}</div>{{end}}
+    {{if .Data.Success}}<div class="p-alert" role="status">{{.Data.Success}}</div>{{end}}
+    {{if .Data.Codes}}
+    <p>این کدها فقط همین یک بار نمایش داده می‌شوند. آنها را در جای امن و جدا از این دستگاه ذخیره کن. هر کد یک‌بار مصرف است. اگر این صفحه را ترک کنی، باید مجموعه جدید بسازی.</p>
+    <ul dir="ltr" class="account-recovery-codes">{{range .Data.Codes}}<li><code>{{.}}</code></li>{{end}}</ul>
+    <form method="post" action="/app/security/confirm">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="batch" value="{{.Data.Batch}}">
+      <label><input type="checkbox" name="saved" value="yes" required> کدها را در محل امن ذخیره کردم.</label>
+      <button class="p-btn primary" type="submit">فعال‌کردن کدهای جدید</button>
+    </form>
+    <p>تا زمان تأیید، کدهای قبلی معتبر می‌مانند.</p>
+    {{else}}
+    <p>۱۰ کد یک‌بارمصرف بساز و در جای امن نگه دار. برای جایگزینی، ابتدا رمز فعلی را تأیید کن. تا تأیید ذخیره مجموعه جدید، کدهای قبلی باقی می‌مانند.</p>
+    <form method="post" action="/app/security/generate">
+      <input type="hidden" name="_csrf" value="{{.CSRF}}">
+      <label for="current-password">رمز فعلی</label>
+      <input class="p-input" type="password" id="current-password" name="password" required autocomplete="current-password">
+      <button class="p-btn primary" type="submit">ساخت کدهای بازیابی</button>
+    </form>
+    <p>اگر حساب رمز ندارد، ابتدا باید با یک روش تأییدشده رمز داشته باشد.</p>
+    {{end}}
+  </div>
+{{end}}

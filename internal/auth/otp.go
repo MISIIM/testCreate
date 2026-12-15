@@ -41,15 +41,16 @@ func (s *Service) SendOTP(ctx context.Context, mobile string) (string, error) {
 
 	err = s.DB.InPlainTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `
-			INSERT INTO otp_codes (phone_hash, code_hash, purpose, attempts, expires_at, created_at, delivery_id)
-			VALUES ($1, $2, $3, 0, now() + $4::interval, now(), $5)
+			INSERT INTO otp_codes (phone_hash, code_hash, purpose, attempts, expires_at, created_at, delivery_id, trusted_delivery)
+			VALUES ($1, $2, $3, 0, now() + $4::interval, now(), $5, $6)
 			ON CONFLICT (phone_hash, purpose) DO UPDATE
 			   SET code_hash  = EXCLUDED.code_hash,
 			       attempts   = 0,
 			       expires_at = EXCLUDED.expires_at,
 			       created_at = now(),
                    delivery_pending = true,
-                   delivery_id = EXCLUDED.delivery_id`, phoneHash, codeHash, otpPurpose, otpTTL.String(), deliveryID)
+                   delivery_id = EXCLUDED.delivery_id,
+                   trusted_delivery = EXCLUDED.trusted_delivery`, phoneHash, codeHash, otpPurpose, otpTTL.String(), deliveryID, s.Sender != nil && !s.ExposeOTP)
 		return err
 	})
 	if err != nil {
@@ -91,26 +92,32 @@ func (s *Service) SendOTP(ctx context.Context, mobile string) (string, error) {
 
 // VerifyOTP کد را می‌سنجد. در صورت موفقیت کد مصرف می‌شود.
 func (s *Service) VerifyOTP(ctx context.Context, mobile, code string) (bool, string, error) {
+	ok, _, msg, err := s.verifyOTP(ctx, mobile, code)
+	return ok, msg, err
+}
+
+// verifyOTP returns whether the consumed challenge had a real, non-exposed sender.
+func (s *Service) verifyOTP(ctx context.Context, mobile, code string) (bool, bool, string, error) {
 	if !s.OTPAvailable() {
-		return false, "", errors.New("OTP unavailable")
+		return false, false, "", errors.New("OTP unavailable")
 	}
 	if !ValidMobile(mobile) || len(code) != 6 {
-		return false, "کد واردشده درست نیست.", nil
+		return false, false, "کد واردشده درست نیست.", nil
 	}
 	for _, digit := range code {
 		if digit < '0' || digit > '9' {
-			return false, "کد واردشده درست نیست.", nil
+			return false, false, "کد واردشده درست نیست.", nil
 		}
 	}
 	phoneHash := hash32(s.Secret, "phone", mobile)
 	codeHash := hash32(s.Secret, "otp", mobile, code)
-	var ok bool
+	var ok, trusted bool
 	var msg string
 	err := s.DB.InPlainTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
 		var stored []byte
 		var attempts int
 		var expired, pending bool
-		err := tx.QueryRowContext(ctx, `SELECT code_hash, attempts, expires_at <= now(), delivery_pending FROM otp_codes WHERE phone_hash=$1 AND purpose=$2 FOR UPDATE`, phoneHash, otpPurpose).Scan(&stored, &attempts, &expired, &pending)
+		err := tx.QueryRowContext(ctx, `SELECT code_hash, attempts, expires_at <= now(), delivery_pending, trusted_delivery FROM otp_codes WHERE phone_hash=$1 AND purpose=$2 FOR UPDATE`, phoneHash, otpPurpose).Scan(&stored, &attempts, &expired, &pending, &trusted)
 		if errors.Is(err, sql.ErrNoRows) {
 			msg = "کدی برای این شماره صادر نشده است."
 			return nil
@@ -150,9 +157,9 @@ func (s *Service) VerifyOTP(ctx context.Context, mobile, code string) (bool, str
 		return nil
 	})
 	if err != nil {
-		return false, "", err
+		return false, false, "", err
 	}
-	return ok, msg, nil
+	return ok, ok && trusted, msg, nil
 }
 
 // EnsureAccount کاربر و (در صورت نیاز) فضای کار او را می‌سازد و برمی‌گرداند.
@@ -266,8 +273,8 @@ func (s *Service) loadByIDs(ctx context.Context, uid, tid int64) (*User, error) 
 	u := &User{ID: uid, TenantID: tid}
 	err := s.DB.InScope(ctx, db.Scope{TenantID: tid, UserID: uid}, func(ctx context.Context, tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx,
-			`SELECT id, role, full_name, mobile FROM users WHERE id = $1`, uid).
-			Scan(&u.ID, &u.Role, &u.FullName, &u.Mobile); err != nil {
+			`SELECT id, role, full_name, mobile, auth_epoch FROM users WHERE id = $1`, uid).
+			Scan(&u.ID, &u.Role, &u.FullName, &u.Mobile, &u.AuthEpoch); err != nil {
 			return err
 		}
 		if tid == 0 {
@@ -439,7 +446,17 @@ func (s *Service) LoginVerify(render Renderer) http.HandlerFunc {
 			return
 		}
 
-		ok, msg, err := s.VerifyOTP(r.Context(), mobile, code)
+		// Capture the account generation before consuming an OTP. A reset racing
+		// verification must never permit a session authenticated before the reset.
+		var epoch int64
+		epochErr := s.DB.InPlainTx(r.Context(), func(ctx context.Context, tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, `SELECT auth_epoch FROM users WHERE mobile=$1 AND deleted_at IS NULL`, mobile).Scan(&epoch)
+		})
+		if epochErr != nil && !errors.Is(epochErr, sql.ErrNoRows) {
+			http.Error(w, "خطای موقت", http.StatusServiceUnavailable)
+			return
+		}
+		ok, trusted, msg, err := s.verifyOTP(r.Context(), mobile, code)
 		if err != nil || !ok {
 			s.Log.Warn("OTP verification failed")
 			if err != nil {
@@ -460,6 +477,21 @@ func (s *Service) LoginVerify(render Renderer) http.HandlerFunc {
 			}, "ورود به OmegaForm")
 			return
 		}
+		// Legacy verification flags and development-exposed codes are not
+		// evidence of phone ownership. Only a real delivered OTP can authorize
+		// later SMS recovery, and the proof is bound to this exact number.
+		if trusted {
+			err = s.DB.InPlainTx(r.Context(), func(ctx context.Context, tx *sql.Tx) error {
+				_, e := tx.ExecContext(ctx, `UPDATE users SET recovery_verified_mobile=$1 WHERE id=$2 AND mobile=$1 AND auth_epoch=$3 AND is_active AND deleted_at IS NULL`, mobile, u.ID, epoch)
+				return e
+			})
+			if err != nil {
+				s.Log.Error("Failed to record verified mobile", "err", err)
+				http.Error(w, "خطای موقت", 500)
+				return
+			}
+		}
+		u.AuthEpoch = epoch
 		if err := s.Login(r.Context(), w, u); err != nil {
 			s.Log.Error("Failed to create session", "err", err)
 			http.Error(w, "خطای داخلی سرور", http.StatusInternalServerError)

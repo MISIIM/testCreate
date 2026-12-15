@@ -68,6 +68,17 @@
   </details>
 </div>
 
+<div class="p-card">
+  <div class="p-card-head"><h2>بازیابی رمز با پیامک</h2>{{if .Data.SMSRecoverySaved}}<span class="b b-green">ذخیره شد</span>{{end}}</div>
+  <p>این گزینه فقط پس از تأیید جدید شماره با یک پیامک واقعی قابل استفاده است. تأییدهای قدیمی و کدهای نمایشی محیط توسعه برای بازیابی معتبر نیستند؛ شماره‌های ثبت‌نام‌شده با رمز نیز تأیید نشده‌اند.</p>
+  {{if .Data.SMSRecoveryProviderAvailable}}<p>فرستنده پیامک آماده است.</p>{{else}}<p class="p-alert">در حال حاضر فرستنده پیامک متصل نیست؛ حتی با فعال‌کردن گزینه، بازیابی پیامکی در دسترس کاربران قرار نمی‌گیرد. اتصال و پیکربندی فرستنده واقعی بعداً لازم است.</p>{{end}}
+  <form method="post" action="/admin/system/sms-recovery">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <label><input type="checkbox" name="sms_recovery_enabled" value="true" {{if .Data.SMSRecoveryEnabled}}checked{{end}}> اجازه بازیابی رمز از طریق پیامک پس از اتصال سرویس</label>
+    <button class="p-btn primary" type="submit">ذخیره تنظیم بازیابی</button>
+  </form>
+</div>
+
 <div class="p-grid cols-2">
 
   <div class="p-card">

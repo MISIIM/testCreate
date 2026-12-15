@@ -67,6 +67,7 @@
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/></svg>
           <span>پلن و صورتحساب</span>
         </a>{{end}}{{end}}
+        <a href="/app/security" class="p-nav-item {{if eq .Path "/app/security"}}is-active{{end}}" {{if eq .Path "/app/security"}}aria-current="page"{{end}}><span>امنیت حساب و کد بازیابی</span></a>
         {{if .User}}{{if .User.IsSuper}}
         <a href="/admin" class="p-nav-item">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l8 4v6c0 5-3.5 7.5-8 8-4.5-.5-8-3-8-8V7z"/></svg>

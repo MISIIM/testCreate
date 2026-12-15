@@ -32,7 +32,8 @@ type App struct {
 	SaveSetting func(ctx context.Context, key, value string) error
 	// EnvSupportFn مقدار متغیر محیطی SUPPORT_CONTACT را برمی‌گرداند تا فرم
 	// بداند مقدار نمایش‌داده‌شده از env آمده یا از دیتابیس. تست‌پذیر است.
-	EnvSupportFn func() string
+	EnvSupportFn                 func() string
+	SMSRecoveryProviderAvailable bool
 }
 
 func (a *App) render(w http.ResponseWriter, r *http.Request, page, title, desc string, data any) {
@@ -468,12 +469,15 @@ type sysData struct {
 	SupportSaved bool
 	// SupportFromEnv یعنی هنوز چیزی در پنل ذخیره نشده و مقدار نمایش‌داده‌شده
 	// از متغیر محیطی می‌آید؛ ذخیره‌کردن فرم آن را دائمی می‌کند.
-	SupportFromEnv  bool
-	SiteName        string
-	SiteDescription string
-	SiteColor       string
-	BrandMedia      []MediaItem
-	BrandSaved      bool
+	SupportFromEnv               bool
+	SiteName                     string
+	SiteDescription              string
+	SiteColor                    string
+	BrandMedia                   []MediaItem
+	BrandSaved                   bool
+	SMSRecoveryEnabled           bool
+	SMSRecoveryProviderAvailable bool
+	SMSRecoverySaved             bool
 }
 
 type planSlice struct {
@@ -598,6 +602,10 @@ func (a *App) System(w http.ResponseWriter, r *http.Request) {
 	}
 	d.SupportSaved = r.URL.Query().Get("ok") == "support"
 	d.BrandSaved = r.URL.Query().Get("ok") == "branding"
+	smsSetting, _ := a.DB.Setting(r.Context(), "sms_recovery_enabled")
+	d.SMSRecoveryEnabled = smsSetting == "true"
+	d.SMSRecoveryProviderAvailable = a.SMSRecoveryProviderAvailable
+	d.SMSRecoverySaved = r.URL.Query().Get("ok") == "sms-recovery"
 	d.SiteName, _ = a.DB.Setting(r.Context(), "site_name")
 	if d.SiteName == "" {
 		d.SiteName = "OmegaForm"
@@ -646,4 +654,34 @@ func (a *App) SaveSupport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/admin/system?ok=support", http.StatusSeeOther)
+}
+
+// SaveSMSRecovery stores the administrator's preference. It does not create
+// an SMS provider; the auth service remains fail-closed without a real sender.
+func (a *App) SaveSMSRecovery(w http.ResponseWriter, r *http.Request) {
+	value := "false"
+	if r.FormValue("sms_recovery_enabled") == "true" {
+		value = "true"
+	}
+	tx, err := a.DB.SQL().BeginTx(r.Context(), nil)
+	if err == nil {
+		defer tx.Rollback()
+		var uid any
+		if u := auth.From(r.Context()); u != nil {
+			uid = u.ID
+		}
+		_, err = tx.ExecContext(r.Context(), `INSERT INTO key_value_settings(key,value,updated_by,updated_at) VALUES('sms_recovery_enabled',$1,$2,now()) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value,updated_by=EXCLUDED.updated_by,updated_at=now()`, value, uid)
+		if err == nil && value == "false" {
+			_, err = tx.ExecContext(r.Context(), `DELETE FROM sms_recovery_challenges`)
+		}
+		if err == nil {
+			err = tx.Commit()
+		}
+	}
+	if err != nil {
+		a.Log.Error("Failed to save SMS recovery setting", "err", err)
+		a.fail(w, r, err)
+		return
+	}
+	http.Redirect(w, r, "/admin/system?ok=sms-recovery", http.StatusSeeOther)
 }
