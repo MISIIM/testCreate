@@ -132,7 +132,7 @@ func TestGroupImportRequiresReviewAndConfirmation(t *testing.T) {
 	if err = d.SQL().QueryRow(`INSERT INTO exams(tenant_id,unique_code,title,duration_minutes,starts_at,ends_at) VALUES($1,$2,'future exam',60,now()+interval '1 day',now()+interval '2 days') RETURNING id`, tenant, fmt.Sprintf("%08d", xid%100000000)).Scan(&exam); err != nil {
 		t.Fatal(err)
 	}
-	attach := url.Values{"group": {group}, "exam": {strconv.FormatInt(exam, 10)}, "action": {"attach"}}
+	attach := url.Values{"group": {group}, "exam": {strconv.FormatInt(exam, 10)}, "action": {"attach"}, "confirm_access": {"on"}}
 	w := request(app.GroupExam, strings.NewReader(attach.Encode()), "application/x-www-form-urlencoded")
 	if w.Code != http.StatusSeeOther {
 		t.Fatalf("attach empty group: %d", w.Code)

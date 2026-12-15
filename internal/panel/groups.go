@@ -738,10 +738,39 @@ func (a *App) GroupExam(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		var started bool
-		if err := tx.QueryRowContext(ctx, `SELECT starts_at<=clock_timestamp() FROM exams WHERE id=$1 AND tenant_id=$2 AND deleted_at IS NULL FOR UPDATE`, eid, u.TenantID).Scan(&started); err != nil {
+		var accessMode string
+		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(settings->>'access_mode','') FROM exams WHERE id=$1 AND tenant_id=$2 AND deleted_at IS NULL FOR UPDATE`, eid, u.TenantID).Scan(&accessMode); err != nil {
+			return err
+		}
+		// Read the clock only after acquiring the exam lock: it may have taken
+		// enough time to wait for another operation to cross the start boundary.
+		if err := tx.QueryRowContext(ctx, `SELECT starts_at<=clock_timestamp() FROM exams WHERE id=$1 AND tenant_id=$2`, eid, u.TenantID).Scan(&started); err != nil {
 			return err
 		}
 		examStarted = started
+		// If the page crossed the start boundary, the displayed effects are no
+		// longer accurate. Ask the manager to review the fresh state first.
+		if seen := r.FormValue("seen_started"); seen != "" && ((seen != "0" && seen != "1") || (seen == "1") != started) {
+			return groupError("وضعیت زمان شروع تغییر کرده است؛ صفحه را بررسی و دوباره اقدام کنید")
+		}
+		// Require explicit consent for operations that would change open access
+		// to password access. The decision is made under the tenant and exam locks.
+		if accessMode != "password" {
+			willRestrict := action == "attach" && !started
+			if action == "detach" && !started {
+				if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM exam_participant_groups WHERE tenant_id=$1 AND exam_id=$2 AND group_id<>$3)`, u.TenantID, eid, gid).Scan(&willRestrict); err != nil {
+					return err
+				}
+			}
+			if action == "sync" && force {
+				if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM exam_participant_groups WHERE tenant_id=$1 AND exam_id=$2)`, u.TenantID, eid).Scan(&willRestrict); err != nil {
+					return err
+				}
+			}
+			if willRestrict && r.FormValue("confirm_access") != "on" {
+				return groupError("برای تغییر دسترسی آزاد به ورود با مشخصات، ابتدا پیامدها را بررسی و تأیید کنید")
+			}
+		}
 		switch action {
 		case "attach":
 			if _, err := tx.ExecContext(ctx, `INSERT INTO exam_participant_groups(tenant_id,exam_id,group_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, u.TenantID, eid, gid); err != nil {
@@ -759,7 +788,19 @@ func (a *App) GroupExam(w http.ResponseWriter, r *http.Request) {
 		if started && !force {
 			return nil
 		}
-		return syncGroupExam(ctx, tx, u.TenantID, eid, force)
+		if err := syncGroupExam(ctx, tx, u.TenantID, eid, force); err != nil {
+			return err
+		}
+		if !started && !force {
+			var nowStarted bool
+			if err := tx.QueryRowContext(ctx, `SELECT starts_at<=clock_timestamp() FROM exams WHERE id=$1 AND tenant_id=$2`, eid, u.TenantID).Scan(&nowStarted); err != nil {
+				return err
+			}
+			if nowStarted {
+				return errExamStarted
+			}
+		}
+		return nil
 	})
 	if r.FormValue("return_to") == "exam" {
 		values := url.Values{"q": {r.FormValue("roster_q")}, "sort": {r.FormValue("roster_sort")}, "page": {r.FormValue("roster_page")},
@@ -768,7 +809,9 @@ func (a *App) GroupExam(w http.ResponseWriter, r *http.Request) {
 		location := participantListURL(eid, parseParticipantFilters(values))
 		v := url.Values{}
 		if err != nil {
-			v.Set("err", groupPublicError(err))
+			a.Log.Warn("Group exam operation failed", "error_type", fmt.Sprintf("%T", err))
+			message := connectionOperationErrorMessage(err, action)
+			v.Set("err", message)
 		} else {
 			message := "فهرست آزمون همگام شد."
 			if action == "attach" {
@@ -777,7 +820,7 @@ func (a *App) GroupExam(w http.ResponseWriter, r *http.Request) {
 				message = "اتصال گروه «" + groupName + "» قطع شد."
 			}
 			if examStarted && action != "sync" {
-				message += " فهرست آزمون شروع‌شده خودکار تغییر نکرده است."
+				message += " فهرست و دسترسی آزمون خودکار تغییر نکرده‌اند؛ وضعیت و همگام‌سازی را بررسی کنید."
 			}
 			v.Set("ok", message)
 		}
@@ -786,6 +829,25 @@ func (a *App) GroupExam(w http.ResponseWriter, r *http.Request) {
 	}
 	a.groupRedirect(w, r, gid, err)
 }
+
+// Only errors produced by validation inside the transaction prove rollback.
+// Other failures, including a lost COMMIT response, have an uncertain outcome.
+func connectionOperationErrorMessage(err error, action string) string {
+	var public groupMessage
+	known := errors.As(err, &public) || errors.Is(err, sql.ErrNoRows)
+	for _, e := range []error{errGroupReview, errGroupConflict, errGroupFull, errExamStarted, errGroupAttempt} {
+		known = known || errors.Is(err, e)
+	}
+	if !known {
+		return "نتیجه عملیات مشخص نیست؛ پیش از تلاش دوباره صفحه را بازخوانی و وضعیت را بررسی کنید."
+	}
+	message := groupPublicError(err)
+	if action == "sync" {
+		return message + " همگام‌سازی انجام نشد؛ تغییرات قبلی اتصال گروه‌ها حفظ شده‌اند."
+	}
+	return message + " این درخواست تغییری ثبت نکرد."
+}
+
 func writeGroupCredentials(w http.ResponseWriter, records [][]string) {
 	var b bytes.Buffer
 	c := csv.NewWriter(&b)

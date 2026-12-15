@@ -93,7 +93,7 @@ func TestExamRosterPaginationSearchSortAndContext(t *testing.T) {
 		t.Fatal("foreign exam roster leaked")
 	}
 	// Connection changes preserve query, sort and page; page is clamped on next GET.
-	vals := url.Values{"exam": {fmt.Sprint(exam)}, "group": {fmt.Sprint(group)}, "action": {"attach"}, "return_to": {"exam"}, "roster_q": {"Member"}, "roster_sort": {"oldest"}, "roster_page": {"4"}}
+	vals := url.Values{"exam": {fmt.Sprint(exam)}, "group": {fmt.Sprint(group)}, "action": {"attach"}, "confirm_access": {"on"}, "return_to": {"exam"}, "roster_q": {"Member"}, "roster_sort": {"oldest"}, "roster_page": {"4"}}
 	r := httptest.NewRequest("POST", "/app/participants/groups/exam", strings.NewReader(vals.Encode()))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	r = r.WithContext(auth.WithUser(r.Context(), user))

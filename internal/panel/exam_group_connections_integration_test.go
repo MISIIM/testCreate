@@ -87,7 +87,7 @@ func TestExamGroupConnectionsAndStartedRosterDifferences(t *testing.T) {
 		must(d.SQL().QueryRow(`SELECT count(*) FROM exam_roster WHERE tenant_id=$1 AND exam_id=$2`, tenant, exam).Scan(&count))
 		return count
 	}
-	if msg := post("attach", g2, nil); !strings.Contains(msg, "Zulu") {
+	if msg := post("attach", g2, url.Values{"confirm_access": {"on"}}); !strings.Contains(msg, "Zulu") {
 		t.Fatalf("missing group in message: %s", msg)
 	}
 	html := get()

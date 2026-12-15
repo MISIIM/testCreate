@@ -63,6 +63,6 @@ test('exam search, selection and page links remain available without JavaScript'
   assert.match(template, /<details class="exam-picker"/);
   assert.match(template, /class="group-list-filters exam-picker-filters"/);
   assert.match(template, /name="exam_q"/);
-  assert.match(template, /href="\{\{\.URL\}\}">انتخاب آزمون/);
+  assert.match(template, /href="\{\{\.URL\}\}" aria-label="انتخاب آزمون \{\{\.Title\}\}">انتخاب آزمون/);
   assert.match(template, /صفحه‌های آزمون‌ها/);
 });

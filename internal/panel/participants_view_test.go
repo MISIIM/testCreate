@@ -2,6 +2,7 @@ package panel
 
 import (
 	"bytes"
+	"errors"
 	"github.com/misiim/omegaform/web"
 	"strings"
 	"testing"
@@ -25,7 +26,7 @@ func TestGroupsViewPreservesContextAndForms(t *testing.T) {
 }
 func TestParticipantsExamViewReadOnly(t *testing.T) {
 	var b bytes.Buffer
-	if err := web.NewRenderer().RenderLayout(&b, "panel", "participants", web.Page{Data: participantsPageData{SelectedExam: 7, Exams: []participantExamOption{{ID: 7, Title: "آزمون"}}}}); err != nil {
+	if err := web.NewRenderer().RenderLayout(&b, "panel", "participants", web.Page{Data: participantsPageData{SelectedExam: 7, SelectedOption: &participantExamOption{ID: 7, Title: "آزمون"}, Exams: []participantExamOption{{ID: 7, Title: "آزمون"}}}}); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(b.String(), `action="/app/participants/upload"`) || strings.Contains(b.String(), `action="/app/participants/manual"`) {
@@ -35,7 +36,7 @@ func TestParticipantsExamViewReadOnly(t *testing.T) {
 
 func TestExamGroupsViewProvidesConnectionAndManualSync(t *testing.T) {
 	var b bytes.Buffer
-	data := participantsPageData{SelectedExam: 7, ExamStarted: true, Exams: []participantExamOption{{ID: 7, Title: "نمونه"}}, Groups: []examGroupOption{{ID: 2, Name: "گروه تست", Attached: true}}}
+	data := participantsPageData{SelectedExam: 7, SelectedOption: &participantExamOption{ID: 7, Title: "نمونه"}, ExamStarted: true, Exams: []participantExamOption{{ID: 7, Title: "نمونه"}}, Groups: []examGroupOption{{ID: 2, Name: "گروه تست", Attached: true}}}
 	if err := web.NewRenderer().RenderLayout(&b, "panel", "participants", web.Page{CSRF: "token", Data: data}); err != nil {
 		t.Fatal(err)
 	}
@@ -68,5 +69,50 @@ func TestGroupManagementShowsConnectedExamsAndAccessibleFallback(t *testing.T) {
 	data.Exams = nil
 	if html = render(data); !strings.Contains(html, "آزمونی متصل نیست") {
 		t.Fatal("empty exam list is not explained")
+	}
+}
+
+func TestExamConnectionViewsExplainActualAccessAndRequireConsent(t *testing.T) {
+	render := func(started bool, mode string, count int) string {
+		t.Helper()
+		var b bytes.Buffer
+		data := participantsPageData{SelectedExam: 7, SelectedOption: &participantExamOption{ID: 7, Title: "آزمون الف", AccessMode: mode}, ExamStarted: started, ConnectedCount: count, RosterDiffers: started, Groups: []examGroupOption{{ID: 2, Name: "گروه الف"}, {ID: 3, Name: "گروه ب", Attached: true}}}
+		if err := web.NewRenderer().RenderLayout(&b, "panel", "participants", web.Page{CSRF: "token", Data: data}); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	openFuture := render(false, "open", 1)
+	for _, want := range []string{`دسترسی فعلی</span><strong>آزاد`, `name="confirm_access" required`, `حتی اگر گروه خالی باشد`, `aria-label="اتصال گروه گروه الف به آزمون آزمون الف"`, `aria-label="قطع اتصال گروه گروه ب از آزمون آزمون الف"`, `name="seen_started" value="0"`} {
+		if !strings.Contains(openFuture, want) {
+			t.Errorf("future open missing %q", want)
+		}
+	}
+	if strings.Contains(openFuture, `name="force"`) {
+		t.Fatal("future exam offered manual sync")
+	}
+	restricted := render(false, "password", 1)
+	if !strings.Contains(restricted, `دسترسی فعلی</span><strong>فهرست مجاز با رمز`) || strings.Contains(restricted, `name="confirm_access"`) {
+		t.Fatal("restricted future form requested unnecessary access consent")
+	}
+	started := render(true, "", 1)
+	for _, want := range []string{`دسترسی فعلی آزاد است و صرف اتصال گروه آن را محدود نمی‌کند`, `data-roster-differs`, `name="confirm_access" required`, `name="force" required`, `name="seen_started" value="1"`, `اتصال‌هایی که قبلاً تغییر داده‌اید همچنان باقی می‌مانند`} {
+		if !strings.Contains(started, want) {
+			t.Errorf("started open missing %q", want)
+		}
+	}
+	if strings.Contains(render(true, "open", 0), `name="confirm_access"`) {
+		t.Fatal("no groups cannot restrict access via sync")
+	}
+}
+
+func TestConnectionErrorMessagesDistinguishUncertainOutcomes(t *testing.T) {
+	unknown := connectionOperationErrorMessage(errors.New("lost commit response"), "sync")
+	if !strings.Contains(unknown, "نتیجه عملیات مشخص نیست") || strings.Contains(unknown, "انجام نشد") {
+		t.Fatal("unknown commit outcome was described as failure")
+	}
+	known := connectionOperationErrorMessage(errGroupFull, "sync")
+	if !strings.Contains(known, "همگام‌سازی انجام نشد") || !strings.Contains(known, "تغییرات قبلی اتصال گروه‌ها حفظ شده‌اند") {
+		t.Fatal("known validation error is unclear")
 	}
 }
