@@ -16,6 +16,8 @@
   var questionsEl = document.getElementById("questions");
   var timerEl = document.getElementById("timer");
   var timerValue = document.getElementById("timer-value");
+  var timerAlert = document.getElementById("timer-alert");
+  var answerSaveStatus = document.getElementById("answer-save-status");
   var progressEl = document.getElementById("progress");
   var statusEl = document.getElementById("save-status");
   var modal = document.getElementById("modal");
@@ -37,7 +39,8 @@
   var remaining = 0;
   var tick = null;
   var submitting = false;
-  var dirty = false;
+  // Track confirmation separately from whether a field currently contains an answer.
+  var saveStates = {};
 
   function api(path, body) {
     return fetch(base + path, {
@@ -73,15 +76,20 @@
     return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s;
   }
 
+  function announceTime(text) {
+    if (timerAlert && timerAlert.textContent !== text) timerAlert.textContent = text;
+  }
+
   function startTimer() {
     if (tick) clearInterval(tick);
     tick = setInterval(function () {
       remaining--;
       paintTimer();
-      if (remaining === 60) toast("یک دقیقه باقی مانده است");
+      if (remaining === 300) announceTime("۵ دقیقه تا پایان آزمون باقی مانده است.");
+      if (remaining === 60) announceTime("۱ دقیقه تا پایان آزمون باقی مانده است.");
       if (remaining <= 0) {
         clearInterval(tick);
-        toast("زمان آزمون تمام شد؛ پاسخ‌ها ارسال می‌شود");
+        announceTime("زمان آزمون تمام شد؛ ارسال پاسخ‌ها در حال انجام است.");
         doSubmit(true);
       }
     }, 1000);
@@ -115,21 +123,60 @@
     refreshAnswered(card);
   }
 
+  function paintSaveStatus() {
+    var states = Object.keys(saveStates).map(function (key) { return saveStates[key].status; });
+    var hasUnconfirmed = states.some(function (s) { return s === "error" || s === "draft"; });
+    var pending = states.some(function (s) { return s === "pending"; });
+    var text = hasUnconfirmed
+      ? "برخی پاسخ‌ها هنوز روی سرور تأیید نشده‌اند. اتصال را بررسی و پاسخ‌های مربوط را دوباره ویرایش کنید."
+      : pending ? "در حال ذخیره تغییرات پاسخ‌ها روی سرور…"
+      : states.length ? "تغییرات پاسخ‌های این صفحه روی سرور تأیید شدند." : "";
+    if (answerSaveStatus && answerSaveStatus.textContent !== text) answerSaveStatus.textContent = text;
+    if (answerSaveStatus) answerSaveStatus.classList.toggle("is-error", hasUnconfirmed);
+    var jumpButtons = qmapGrid.querySelectorAll(".tk-jump-btn");
+    cardList.forEach(function (card, i) {
+      var item = saveStates[card.dataset.questionId];
+      var message = card.querySelector(".tk-question-save-status");
+      if (message) {
+        var itemText = !item ? "" : item.status === "saved" ? "آخرین تغییر این سؤال روی سرور تأیید شد."
+          : item.status === "pending" ? "در حال ذخیره پاسخ این سؤال روی سرور…"
+          : item.status === "draft" && item.serverShown ? "پیش‌نویس محلی با پاسخ سرور متفاوت است؛ پاسخ سرور نمایش داده می‌شود. آن را بررسی و در صورت نیاز دوباره وارد کنید."
+          : "پاسخ این سؤال روی سرور تأیید نشده است؛ اتصال را بررسی و پاسخ را دوباره ویرایش کنید.";
+        if (message.textContent !== itemText) message.textContent = itemText;
+        message.classList.toggle("is-error", !!item && (item.status === "error" || item.status === "draft"));
+      }
+      var button = jumpButtons[i];
+      if (button) paintJumpAnswered(button, card, i);
+    });
+  }
+
+  function hasUnconfirmedSaves() {
+    return Object.keys(saveStates).some(function (key) { return saveStates[key].status !== "saved"; });
+  }
+
   function save(q, payload) {
     payload.q = q;
     payload.seq = ++seq;
+    saveStates[String(q)] = { seq: payload.seq, status: "pending" };
+    paintSaveStatus();
     // آینه محلی: اگر پیش از رسیدن به سرور مرورگر بسته شد، از دست نرود.
     draftSet(String(q), payload);
     clearTimeout(timers[q]);
     timers[q] = setTimeout(function () {
       api("/answer", payload)
-        .then(function () { dirty = false; toast("ذخیره شد"); })
+        .then(function (result) {
+          if (!saveStates[String(q)] || saveStates[String(q)].seq !== payload.seq) return;
+          // A stale response is HTTP 200, but the server did not store this edit.
+          saveStates[String(q)].status = result && result.ok === true && result.stale !== true ? "saved" : "error";
+          paintSaveStatus();
+        })
         .catch(function (e) {
+          if (!saveStates[String(q)] || saveStates[String(q)].seq !== payload.seq) return;
+          saveStates[String(q)].status = "error";
+          paintSaveStatus();
           if (e.message === "expired" || e.message === "closed") {
             toast("آزمون بسته شده است");
             doSubmit(true);
-          } else {
-            toast("ذخیره ناموفق؛ اتصال را بررسی کن");
           }
         });
     }, 350);
@@ -182,7 +229,8 @@
     for (var i = 0; i < cardList.length; i++) {
       if (cardList[i].classList.contains("is-answered")) answered++;
     }
-    qcount.textContent = toFa(answered) + " از " + toFa(total) + " پاسخ داده‌شده";
+    var text = toFa(answered) + " از " + toFa(total) + " پاسخ داده‌شده";
+    if (qcount.textContent !== text) qcount.textContent = text;
   }
 
   function goTo(i, focus) {
@@ -209,8 +257,18 @@
       b.type = "button";
       b.className = "tk-jump-btn";
       // دکمه باید دکمه بماند؛ role=listitem معنای دکمه را از بین می‌برد.
-      b.setAttribute("aria-label", "پرش به سوال " + toFa(i + 1));
       b.textContent = toFa(i + 1);
+      var mark = document.createElement("span");
+      mark.className = "tk-jump-mark";
+      mark.textContent = "✓";
+      mark.setAttribute("aria-hidden", "true");
+      b.appendChild(mark);
+      var saveMark = document.createElement("span");
+      saveMark.className = "tk-jump-save-mark";
+      saveMark.textContent = "!";
+      saveMark.setAttribute("aria-hidden", "true");
+      b.appendChild(saveMark);
+      paintJumpAnswered(b, card, i);
       b.addEventListener("click", function () { goTo(i, true); });
       qmapGrid.appendChild(b);
     });
@@ -235,22 +293,38 @@
     }
   }
 
+  function paintJumpAnswered(button, card, index) {
+    var answered = card.classList.contains("is-answered");
+    button.classList.toggle("is-answered", answered);
+    var item = saveStates[card.dataset.questionId];
+    var saveLabel = !item ? "" : item.status === "saved" ? "، ذخیره تأیید شده" : item.status === "pending" ? "، در حال ذخیره" : "، ذخیره تأیید نشده";
+    button.setAttribute("aria-label", "پرش به سؤال " + toFa(index + 1) + "، " + (answered ? "پاسخ‌داده" : "بی‌پاسخ") + saveLabel);
+    var saveMark = button.querySelector(".tk-jump-save-mark");
+    if (saveMark) saveMark.hidden = !item || (item.status !== "error" && item.status !== "draft");
+    var mark = button.querySelector(".tk-jump-mark");
+    if (mark) mark.hidden = !answered;
+  }
+
   function refreshAnswered(card) {
     var idx = cardList.indexOf(card);
     if (idx < 0) return;
     var b = qmapGrid.querySelectorAll(".tk-jump-btn")[idx];
-    if (b) b.classList.toggle("is-answered", card.classList.contains("is-answered"));
+    if (b) paintJumpAnswered(b, card, idx);
     paintCount();
   }
 
   function render(data) {
     state = data;
     remaining = data.remaining;
+    if (Number.isSafeInteger(data.last_seq) && data.last_seq >= 0) seq = Math.max(seq, data.last_seq);
     paintTimer();
     if (data.status !== "in_progress") {
       window.location.href = base + "/done";
       return;
     }
+    if (remaining <= 0) announceTime("زمان آزمون تمام شد؛ ارسال پاسخ‌ها در حال انجام است.");
+    else if (remaining <= 60) announceTime("۱ دقیقه یا کمتر تا پایان آزمون باقی مانده است.");
+    else if (remaining <= 300) announceTime("۵ دقیقه یا کمتر تا پایان آزمون باقی مانده است.");
     startTimer();
 
     questionsEl.innerHTML = "";
@@ -263,6 +337,7 @@
       var card = document.createElement("section");
       card.className = "tk-q";
       card.id = "q-" + q.id;
+      card.dataset.questionId = String(q.id);
 
       var head = document.createElement("div");
       head.className = "tk-q-head";
@@ -339,32 +414,54 @@
         card.appendChild(wrap);
       }
 
+      var questionSaveStatus = document.createElement("p");
+      questionSaveStatus.className = "tk-question-save-status";
+      questionSaveStatus.id = "answer-save-" + q.id;
+      card.appendChild(questionSaveStatus);
+      card.querySelectorAll("input, textarea").forEach(function (input) {
+        input.setAttribute("aria-describedby", questionSaveStatus.id);
+      });
       questionsEl.appendChild(card);
       applyDraft(card, q);
       markAnswered(card);
     });
 
     buildNav(data);
+    paintSaveStatus();
   }
 
-  /* applyDraft: اگر سرور پاسخی ندارد ولی پیش‌نویس محلی دارد، همان را می‌نشاند. */
+  /* Preserve the existing server-first policy, but disclose any conflicting local draft. */
   function applyDraft(card, q) {
     var saved = draftAll()[String(q.id)];
     if (!saved) return;
+    function flagDraft(serverShown) {
+      saveStates[String(q.id)] = { status: "draft", serverShown: serverShown };
+      paintSaveStatus();
+    }
     if (q.type === "descriptive") {
       var ta = card.querySelector("textarea");
-      if (ta && !ta.value && saved.text) ta.value = saved.text;
+      if (!ta) return;
+      var draftText = String(saved.text || "");
+      if (ta.value && ta.value !== draftText) flagDraft(true);
+      else if (!ta.value && draftText) { ta.value = draftText; flagDraft(false); }
       return;
     }
-    if ((q.selected || []).length) return; // پاسخ سرور مقدم است
-    var picked = (saved.options || []).map(String);
+    var picked = (Array.isArray(saved.options) ? saved.options : []).map(String);
+    var serverSelected = (Array.isArray(q.selected) ? q.selected : []).map(String);
+    if (serverSelected.length) {
+      if (JSON.stringify(picked.slice().sort()) !== JSON.stringify(serverSelected.slice().sort())) flagDraft(true);
+      return;
+    }
+    var restored = false;
     card.querySelectorAll("input").forEach(function (b) {
       if (picked.indexOf(String(b.value)) >= 0) {
+        restored = true;
         b.checked = true;
         var l = b.closest(".tk-opt");
         if (l) l.classList.add("is-checked");
       }
     });
+    if (restored) flagDraft(false);
   }
 
   function toFa(v) {
@@ -376,6 +473,7 @@
   function doSubmit(auto) {
     if (submitting) return;
     submitting = true;
+    if (remaining <= 0) announceTime("زمان آزمون تمام شد؛ ارسال پاسخ‌ها در حال انجام است.");
     toast("در حال ارسال…");
     api("/submit", {})
       .then(function (r) {
@@ -384,6 +482,7 @@
       })
       .catch(function () {
         submitting = false;
+        if (remaining <= 0) announceTime("زمان آزمون تمام شد؛ ارسال ناموفق بود. دوباره تلاش کنید.");
         toast("ارسال ناموفق؛ دوباره تلاش کن");
       });
   }
@@ -396,6 +495,7 @@
     modalTitle.textContent = "ارسال پاسخ‌ها";
     modalText.textContent =
       "به " + toFa(answered) + " سوال از " + toFa(total) + " سوال پاسخ داده‌ای. " +
+      (hasUnconfirmedSaves() ? "برخی پاسخ‌ها هنوز روی سرور تأیید نشده‌اند و ممکن است ثبت نشوند. " : "") +
       "پس از ارسال امکان تغییر وجود ندارد.";
     lastFocus = document.activeElement;
     modal.hidden = false;

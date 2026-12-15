@@ -10,12 +10,13 @@
           <small>{{$d.Name}}</small>
         </div>
       </div>
-      <div class="tk-timer" id="timer" aria-live="polite">
+      <div class="tk-timer" id="timer" role="timer" aria-live="off">
         <span class="tk-timer-label">زمان باقی‌مانده</span>
         <span class="tk-timer-value" id="timer-value">--:--</span>
       </div>
       <button class="tk-submit" id="submit" type="button">ارسال پاسخ‌ها</button>
     </div>
+    <p class="tk-timer-alert" id="timer-alert" role="status" aria-live="polite" aria-atomic="true"></p>
     <div class="tk-progress"><div class="tk-progress-fill" id="progress"></div></div>
   </header>
 
@@ -32,6 +33,8 @@
         <span class="tk-legend is-answered">پاسخ‌داده</span>
         <span class="tk-legend">بی‌پاسخ</span>
       </p>
+      <p class="tk-jump-hint">«پاسخ‌داده» به معنی وجود پاسخ در صفحه است؛ وضعیت ذخیره روی سرور جداگانه اعلام می‌شود.</p>
+      <p class="tk-save-status" id="answer-save-status" role="status" aria-live="polite" aria-atomic="true"></p>
     </nav>
 
     <div id="questions" class="tk-questions">
