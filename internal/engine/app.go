@@ -44,6 +44,7 @@ type Exam struct {
 	Duration    int
 	StartsAt    time.Time
 	EndsAt      time.Time
+	ServerNow   time.Time
 	Status      string
 	OneAttempt  bool
 	ShowResult  bool
@@ -98,13 +99,13 @@ func (a *App) resolve(ctx context.Context, code string) (*Exam, error) {
 	err = a.DB.InScope(ctx, db.Scope{TenantID: tenantID}, func(ctx context.Context, tx *sql.Tx) error {
 		var settings []byte
 		if e := tx.QueryRowContext(ctx, `
-			SELECT title, COALESCE(description,''), duration_minutes, starts_at, ends_at,
+			SELECT title, COALESCE(description,''), duration_minutes, starts_at, ends_at, clock_timestamp(),
 			       status, settings,
 			       (SELECT count(*) FROM questions q WHERE q.exam_id = x.id AND q.deleted_at IS NULL),
 			       (SELECT count(*) FROM attempts a WHERE a.exam_id = x.id AND a.deleted_at IS NULL)
 			  FROM exams x WHERE x.id = $1 AND x.tenant_id = $2 AND x.deleted_at IS NULL`,
 			examID, tenantID).Scan(&e.Title, &e.Description, &e.Duration, &e.StartsAt,
-			&e.EndsAt, &e.Status, &settings, &e.Questions, &e.Joined); e != nil {
+			&e.EndsAt, &e.ServerNow, &e.Status, &settings, &e.Questions, &e.Joined); e != nil {
 			return e
 		}
 		var st map[string]any
@@ -129,14 +130,16 @@ func (a *App) resolve(ctx context.Context, code string) (*Exam, error) {
 // ---------------------------------------------------------------------
 
 type joinData struct {
-	Exam       *Exam
-	Error      string
-	Closed     bool
-	NotStart   bool
-	Name       string
-	Ident      string
-	Message    string
-	AccessMode string
+	AvailableMinutes int
+	Shortened        bool
+	Exam             *Exam
+	Error            string
+	Closed           bool
+	NotStart         bool
+	Name             string
+	Ident            string
+	Message          string
+	AccessMode       string
 }
 
 // Join صفحه ورود شرکت‌کننده.
@@ -149,7 +152,11 @@ func (a *App) Join(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := joinData{Exam: e, Message: r.URL.Query().Get("msg"), AccessMode: e.AccessMode}
-	now := time.Now().UTC()
+	now := e.ServerNow
+	if available := e.EndsAt.Sub(now); available > 0 && available < time.Duration(e.Duration)*time.Minute {
+		d.Shortened = true
+		d.AvailableMinutes = int((available + time.Minute - 1) / time.Minute)
+	}
 	switch {
 	case e.Status != "published":
 		d.Closed = true
@@ -201,7 +208,7 @@ func (a *App) Start(w http.ResponseWriter, r *http.Request) {
 		a.notFound(w, r)
 		return
 	}
-	now := time.Now().UTC()
+	now := e.ServerNow
 	if e.Status != "published" || now.Before(e.StartsAt) || now.After(e.EndsAt) {
 		http.Redirect(w, r, "/e/"+code+"?msg=closed", http.StatusSeeOther)
 		return
@@ -267,6 +274,7 @@ func (a *App) Start(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var attemptID int64
+	var attemptExpiry time.Time
 	err = a.DB.InScope(ctx, db.Scope{TenantID: e.TenantID}, func(ctx context.Context, tx *sql.Tx) error {
 		if err := lockAndValidateExamStart(ctx, tx, e, ident, name, verifiedPasswordHash); err != nil {
 			return err
@@ -307,9 +315,18 @@ func (a *App) Start(w http.ResponseWriter, r *http.Request) {
 		orderJSON, _ := json.Marshal(order)
 		optJSON, _ := json.Marshal(optOrder)
 
-		expires := now.Add(time.Duration(e.Duration) * time.Minute)
-		if expires.After(e.EndsAt) {
-			expires = e.EndsAt
+		// Compute start after acquiring the exam lock and preparing the sheet.
+		var started, ends time.Time
+		var duration int
+		if err := tx.QueryRowContext(ctx, `SELECT clock_timestamp(), ends_at, duration_minutes FROM exams WHERE id=$1 AND tenant_id=$2`, e.ID, e.TenantID).Scan(&started, &ends, &duration); err != nil {
+			return err
+		}
+		if !started.Before(ends) {
+			return errRosterChanged
+		}
+		attemptExpiry = started.Add(time.Duration(duration) * time.Minute)
+		if attemptExpiry.After(ends) {
+			attemptExpiry = ends
 		}
 
 		ip := auth.ClientIP(r)
@@ -321,7 +338,7 @@ func (a *App) Start(w http.ResponseWriter, r *http.Request) {
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10,$11,$12,$13,$14,'in_progress')
 			RETURNING id`,
 			e.ID, e.TenantID, name, ident, norm, identHash[:], tokenHash[:],
-			string(orderJSON), string(optJSON), e.OneAttempt, now, expires,
+			string(orderJSON), string(optJSON), e.OneAttempt, started, attemptExpiry,
 			nullIP(ip), truncate(r.UserAgent(), 300)).Scan(&attemptID)
 	})
 	if err != nil {
@@ -349,7 +366,7 @@ func (a *App) Start(w http.ResponseWriter, r *http.Request) {
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
 		Secure:   a.secure(r),
-		Expires:  time.Now().Add(6 * time.Hour),
+		Expires:  attemptExpiry.Add(24 * time.Hour),
 	})
 	http.Redirect(w, r, "/e/"+code+"/take", http.StatusSeeOther)
 }
@@ -368,10 +385,6 @@ func (a *App) Take(w http.ResponseWriter, r *http.Request) {
 	e, att, err := a.currentAttempt(r, code)
 	if err != nil {
 		http.Redirect(w, r, "/e/"+code+"?msg=expired", http.StatusSeeOther)
-		return
-	}
-	if att.Status != "in_progress" {
-		http.Redirect(w, r, "/e/"+code+"/done", http.StatusSeeOther)
 		return
 	}
 	a.render(w, r, "exam_take", e.Title+" — آزمون", "برگه آزمون", map[string]any{
@@ -411,6 +424,7 @@ func (a *App) State(w http.ResponseWriter, r *http.Request) {
 		Title     string        `json:"title"`
 		Status    string        `json:"status"`
 		Remaining int           `json:"remaining"`
+		Clock     clockSnapshot `json:"clock"`
 		LastSeq   int64         `json:"last_seq"`
 		Total     int           `json:"total"`
 		Questions []questionOut `json:"questions"`
@@ -512,16 +526,17 @@ func (a *App) State(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rem := int(time.Until(att.ExpiresAt).Seconds())
-	if rem < 0 {
-		rem = 0
+	current, err := a.finalize(ctx, e, att.ID, false)
+	if err != nil {
+		a.Log.Error("Failed to finalize expired attempt", "err", err)
+		writeJSON(w, 500, map[string]any{"error": "server"})
+		return
 	}
-	res.Remaining = rem
-	if rem == 0 && att.Status == "in_progress" {
-		// زمان تمام شده: خودکار تصحیح کن و نتیجه بده
-		_ = a.grade(ctx, e, att.ID)
-		res.Status = "graded"
+	res.Clock, res.Status = current, current.Status
+	if d := current.Deadline.Sub(current.ServerNow); d > 0 {
+		res.Remaining = int((d + time.Second - 1) / time.Second)
 	}
+	a.refreshAttemptCookie(w, r, code, current.Deadline)
 	writeJSON(w, 200, res)
 }
 
@@ -532,6 +547,9 @@ type answerIn struct {
 	Seq        int64    `json:"seq"`
 }
 
+var errAttemptClosed = errors.New("attempt closed")
+var errAttemptExpired = errors.New("attempt expired")
+
 // Answer ذخیره خودکار یک پاسخ (idempotent با client_seq).
 func (a *App) Answer(w http.ResponseWriter, r *http.Request) {
 	code := strings.ToUpper(r.PathValue("code"))
@@ -540,14 +558,8 @@ func (a *App) Answer(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 401, map[string]any{"error": "expired"})
 		return
 	}
-	if att.Status != "in_progress" {
-		writeJSON(w, 409, map[string]any{"error": "closed"})
-		return
-	}
-	if time.Now().UTC().After(att.ExpiresAt.Add(10 * time.Second)) {
-		writeJSON(w, 409, map[string]any{"error": "expired"})
-		return
-	}
+
+	ctx := r.Context()
 	var in answerIn
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10)).Decode(&in); err != nil {
 		writeJSON(w, 400, map[string]any{"error": "bad_json"})
@@ -556,7 +568,17 @@ func (a *App) Answer(w http.ResponseWriter, r *http.Request) {
 	sel, _ := json.Marshal(normalizeSel(in.Options))
 
 	var affected int64
-	err = a.DB.InScope(r.Context(), db.Scope{TenantID: e.TenantID}, func(ctx context.Context, tx *sql.Tx) error {
+	err = a.DB.InScope(ctx, db.Scope{TenantID: e.TenantID}, func(ctx context.Context, tx *sql.Tx) error {
+		current, err := lockAttemptClock(ctx, tx, e.TenantID, e.ID, att.ID)
+		if err != nil {
+			return err
+		}
+		if current.Phase == "finished" {
+			return errAttemptClosed
+		}
+		if current.Phase == "due" {
+			return errAttemptExpired
+		}
 		res, err := tx.ExecContext(ctx, `
 			INSERT INTO attempt_answers (exam_id, attempt_id, tenant_id, question_id,
 			                             selected_options, descriptive_text, client_seq, updated_at)
@@ -571,9 +593,17 @@ func (a *App) Answer(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		affected, _ = res.RowsAffected()
-		return nil
+		affected, err = res.RowsAffected()
+		return err
 	})
+	if errors.Is(err, errAttemptClosed) {
+		writeJSON(w, 409, map[string]any{"error": "closed"})
+		return
+	}
+	if errors.Is(err, errAttemptExpired) {
+		writeJSON(w, 409, map[string]any{"error": "expired"})
+		return
+	}
 	if err != nil {
 		a.Log.Error("Failed to save answer", "err", err)
 		writeJSON(w, 500, map[string]any{"error": "server"})
@@ -595,12 +625,15 @@ func (a *App) Submit(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 401, map[string]any{"error": "expired"})
 		return
 	}
-	if att.Status == "in_progress" {
-		if err := a.grade(r.Context(), e, att.ID); err != nil {
-			a.Log.Error("Failed to grade attempt", "err", err)
-			writeJSON(w, 500, map[string]any{"error": "server"})
-			return
-		}
+	current, err := a.finalize(r.Context(), e, att.ID, true)
+	if err != nil {
+		a.Log.Error("Failed to grade attempt", "err", err)
+		writeJSON(w, 500, map[string]any{"error": "server"})
+		return
+	}
+	if current.Phase == "grace" {
+		writeJSON(w, http.StatusAccepted, map[string]any{"ok": true, "pending": true, "clock": current})
+		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "redirect": "/e/" + code + "/done"})
 }
@@ -691,168 +724,166 @@ type answerKeyEntry struct {
 }
 
 // grade تصحیح می‌کند و وضعیت را تنظیم می‌کند.
-func (a *App) grade(ctx context.Context, e *Exam, attemptID int64) error {
-	return a.DB.InScope(ctx, db.Scope{TenantID: e.TenantID}, func(ctx context.Context, tx *sql.Tx) error {
-		var examNegative float64
-		var policy string
-		if err := tx.QueryRowContext(ctx,
-			`SELECT negative_marking_ratio, multi_choice_policy FROM exams WHERE id = $1`,
-			e.ID).Scan(&examNegative, &policy); err != nil {
-			return err
-		}
+func (a *App) gradeTx(ctx context.Context, tx *sql.Tx, e *Exam, attemptID int64) error {
+	var examNegative float64
+	var policy string
+	if err := tx.QueryRowContext(ctx,
+		`SELECT negative_marking_ratio, multi_choice_policy FROM exams WHERE id = $1`,
+		e.ID).Scan(&examNegative, &policy); err != nil {
+		return err
+	}
 
-		// قفل ردیف تا دو درخواست هم‌زمان تصحیح نکنند
-		var status string
-		if err := tx.QueryRowContext(ctx,
-			`SELECT status FROM attempts WHERE id = $1 FOR UPDATE`, attemptID).Scan(&status); err != nil {
-			return err
-		}
-		if status != "in_progress" && status != "submitted" {
-			return nil
-		}
+	// قفل ردیف تا دو درخواست هم‌زمان تصحیح نکنند
+	var status string
+	if err := tx.QueryRowContext(ctx,
+		`SELECT status FROM attempts WHERE id = $1 FOR UPDATE`, attemptID).Scan(&status); err != nil {
+		return err
+	}
+	if status != "in_progress" && status != "submitted" {
+		return nil
+	}
 
-		rows, err := tx.QueryContext(ctx, `
+	rows, err := tx.QueryContext(ctx, `
 			SELECT q.id, q.type, q.score, q.negative_ratio, q.answer_key
 			  FROM questions q WHERE q.exam_id = $1 AND q.deleted_at IS NULL`, e.ID)
-		if err != nil {
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	type qinfo struct {
+		Type  string
+		Score float64
+		Neg   sql.NullFloat64
+		Key   map[string]answerKeyEntry
+	}
+	qs := map[int64]qinfo{}
+	for rows.Next() {
+		var id int64
+		var qi qinfo
+		var keyJSON []byte
+		if err := rows.Scan(&id, &qi.Type, &qi.Score, &qi.Neg, &keyJSON); err != nil {
 			return err
 		}
-		defer rows.Close()
+		_ = json.Unmarshal(keyJSON, &qi.Key)
+		qs[id] = qi
+	}
 
-		type qinfo struct {
-			Type  string
-			Score float64
-			Neg   sql.NullFloat64
-			Key   map[string]answerKeyEntry
-		}
-		qs := map[int64]qinfo{}
-		for rows.Next() {
-			var id int64
-			var qi qinfo
-			var keyJSON []byte
-			if err := rows.Scan(&id, &qi.Type, &qi.Score, &qi.Neg, &keyJSON); err != nil {
-				return err
-			}
-			_ = json.Unmarshal(keyJSON, &qi.Key)
-			qs[id] = qi
-		}
-
-		arows, err := tx.QueryContext(ctx, `
+	arows, err := tx.QueryContext(ctx, `
 			SELECT question_id, selected_options, COALESCE(descriptive_text,'')
 			  FROM attempt_answers WHERE attempt_id = $1`, attemptID)
-		if err != nil {
+	if err != nil {
+		return err
+	}
+	type ainfo struct {
+		Sel  []string
+		Text string
+	}
+	answers := map[int64]ainfo{}
+	for arows.Next() {
+		var qid int64
+		var sel []byte
+		var txt string
+		if err := arows.Scan(&qid, &sel, &txt); err != nil {
+			arows.Close()
 			return err
 		}
-		type ainfo struct {
-			Sel  []string
-			Text string
-		}
-		answers := map[int64]ainfo{}
-		for arows.Next() {
-			var qid int64
-			var sel []byte
-			var txt string
-			if err := arows.Scan(&qid, &sel, &txt); err != nil {
-				arows.Close()
-				return err
-			}
-			var s []string
-			_ = json.Unmarshal(sel, &s)
-			answers[qid] = ainfo{Sel: s, Text: txt}
-		}
-		arows.Close()
+		var s []string
+		_ = json.Unmarshal(sel, &s)
+		answers[qid] = ainfo{Sel: s, Text: txt}
+	}
+	arows.Close()
 
-		total := 0.0
-		needsManual := false
-		for qid, qi := range qs {
-			ans, answered := answers[qid]
-			if qi.Type == "descriptive" {
-				if !answered || strings.TrimSpace(ans.Text) == "" {
-					continue
-				}
-				needsManual = true
-				if _, err := tx.ExecContext(ctx, `
+	total := 0.0
+	needsManual := false
+	for qid, qi := range qs {
+		ans, answered := answers[qid]
+		if qi.Type == "descriptive" {
+			if !answered || strings.TrimSpace(ans.Text) == "" {
+				continue
+			}
+			needsManual = true
+			if _, err := tx.ExecContext(ctx, `
 					UPDATE attempt_answers SET is_correct = NULL
 					 WHERE attempt_id = $1 AND question_id = $2`, attemptID, qid); err != nil {
-					return err
-				}
-				continue
+				return err
 			}
-			if !answered {
-				continue
+			continue
+		}
+		if !answered {
+			continue
+		}
+		correctIDs := map[string]bool{}
+		for id, entry := range qi.Key {
+			if entry.Correct {
+				correctIDs[id] = true
 			}
-			correctIDs := map[string]bool{}
-			for id, entry := range qi.Key {
-				if entry.Correct {
-					correctIDs[id] = true
-				}
-			}
-			selIDs := map[string]bool{}
-			for _, s := range ans.Sel {
-				selIDs[s] = true
-			}
+		}
+		selIDs := map[string]bool{}
+		for _, s := range ans.Sel {
+			selIDs[s] = true
+		}
 
-			allRight := len(correctIDs) == len(selIDs)
-			if allRight {
-				for id := range correctIDs {
-					if !selIDs[id] {
-						allRight = false
-						break
-					}
-				}
-			}
-			hasWrong := false
-			for id := range selIDs {
-				if !correctIDs[id] {
-					hasWrong = true
+		allRight := len(correctIDs) == len(selIDs)
+		if allRight {
+			for id := range correctIDs {
+				if !selIDs[id] {
+					allRight = false
 					break
 				}
 			}
-
-			var earned float64
-			var correct bool
-			switch {
-			case allRight && !hasWrong:
-				earned, correct = qi.Score, true
-			case qi.Type == "multi_choice" && policy == "partial" && !hasWrong && len(selIDs) > 0:
-				// نمره جزئی: نسبت گزینه‌های درست انتخاب‌شده
-				earned = qi.Score * float64(len(selIDs)) / float64(len(correctIDs))
-				correct = false
-			case hasWrong:
-				neg := examNegative
-				if qi.Neg.Valid {
-					neg = qi.Neg.Float64
-				}
-				earned = -qi.Score * neg
-				correct = false
-			case len(selIDs) == 0:
-				earned, correct = 0, false
-			default:
-				earned, correct = 0, false
+		}
+		hasWrong := false
+		for id := range selIDs {
+			if !correctIDs[id] {
+				hasWrong = true
+				break
 			}
+		}
 
-			total += earned
-			if _, err := tx.ExecContext(ctx, `
+		var earned float64
+		var correct bool
+		switch {
+		case allRight && !hasWrong:
+			earned, correct = qi.Score, true
+		case qi.Type == "multi_choice" && policy == "partial" && !hasWrong && len(selIDs) > 0:
+			// نمره جزئی: نسبت گزینه‌های درست انتخاب‌شده
+			earned = qi.Score * float64(len(selIDs)) / float64(len(correctIDs))
+			correct = false
+		case hasWrong:
+			neg := examNegative
+			if qi.Neg.Valid {
+				neg = qi.Neg.Float64
+			}
+			earned = -qi.Score * neg
+			correct = false
+		case len(selIDs) == 0:
+			earned, correct = 0, false
+		default:
+			earned, correct = 0, false
+		}
+
+		total += earned
+		if _, err := tx.ExecContext(ctx, `
 				UPDATE attempt_answers SET is_correct = $3, earned_score = $4
 				 WHERE attempt_id = $1 AND question_id = $2`, attemptID, qid, correct, earned); err != nil {
-				return err
-			}
+			return err
 		}
+	}
 
-		if total < 0 {
-			total = 0
-		}
-		newStatus := "graded"
-		if needsManual {
-			newStatus = "pending_manual"
-		}
-		_, err = tx.ExecContext(ctx, `
+	if total < 0 {
+		total = 0
+	}
+	newStatus := "graded"
+	if needsManual {
+		newStatus = "pending_manual"
+	}
+	_, err = tx.ExecContext(ctx, `
 			UPDATE attempts
 			   SET status = $2, score = $3, submitted_at = COALESCE(submitted_at, now()),
 			       graded_at = CASE WHEN $2 = 'graded' THEN now() ELSE graded_at END
 			 WHERE id = $1`, attemptID, newStatus, total)
-		return err
-	})
+	return err
 }
 
 // ---------------------------------------------------------------------
@@ -874,10 +905,22 @@ func (a *App) Done(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/e/"+code, http.StatusSeeOther)
 		return
 	}
-	if att.Status == "in_progress" && time.Now().UTC().After(att.ExpiresAt) {
-		_ = a.grade(r.Context(), e, att.ID)
+	if att.Status == "in_progress" {
+		current, err := a.finalize(r.Context(), e, att.ID, false)
+		if err != nil {
+			a.Log.Error("Failed to finalize attempt", "err", err)
+			http.Error(w, "ثبت نتیجه ناموفق بود؛ دوباره تلاش کنید.", 500)
+			return
+		}
+		if current.Phase != "finished" {
+			http.Redirect(w, r, "/e/"+code+"/take", http.StatusSeeOther)
+			return
+		}
 		if e2, a2, err := a.currentAttempt(r, code); err == nil {
 			e, att = e2, a2
+		} else {
+			http.Error(w, "خواندن نتیجه ناموفق بود.", 500)
+			return
 		}
 	}
 	d := doneData{Exam: e, Attempt: att, ShowScore: e.ShowResult && att.Status == "graded"}

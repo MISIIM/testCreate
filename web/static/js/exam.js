@@ -17,6 +17,8 @@
   var timerEl = document.getElementById("timer");
   var timerValue = document.getElementById("timer-value");
   var timerAlert = document.getElementById("timer-alert");
+  var clockStatus = document.getElementById("clock-status");
+  var finishedNotice = document.getElementById("finished-notice");
   var answerSaveStatus = document.getElementById("answer-save-status");
   var progressEl = document.getElementById("progress");
   var statusEl = document.getElementById("save-status");
@@ -39,6 +41,10 @@
   var remaining = 0;
   var tick = null;
   var submitting = false;
+  var warnedBeforeSubmit = false;
+  var clockAnchor = null, clockTimer = null, clockController = null, clockInFlight = false;
+  var clockGeneration = 0, clockFailures = 0, stopping = false, graceStarted = false, finished = false;
+  var expirySyncRequested = false;
   // Track confirmation separately from whether a field currently contains an answer.
   var saveStates = {};
 
@@ -80,25 +86,113 @@
     if (timerAlert && timerAlert.textContent !== text) timerAlert.textContent = text;
   }
 
+  function setClockStatus(text) {
+    if (clockStatus && clockStatus.textContent !== text) clockStatus.textContent = text;
+  }
+
+  function monotonicNow() { return window.performance.now(); }
+
+  // A timer tick only redraws; elapsed time comes from a server snapshot and a
+  // monotonic clock, never from the number of timer callbacks received.
   function startTimer() {
     if (tick) clearInterval(tick);
-    tick = setInterval(function () {
-      remaining--;
-      paintTimer();
-      if (remaining === 300) announceTime("۵ دقیقه تا پایان آزمون باقی مانده است.");
-      if (remaining === 60) announceTime("۱ دقیقه تا پایان آزمون باقی مانده است.");
-      if (remaining <= 0) {
-        clearInterval(tick);
-        announceTime("زمان آزمون تمام شد؛ ارسال پاسخ‌ها در حال انجام است.");
-        doSubmit(true);
-      }
-    }, 1000);
+    tick = setInterval(paintTimer, 1000);
   }
 
   function paintTimer() {
+    var previous = remaining;
+    if (clockAnchor) {
+      var elapsed = Math.max(0, monotonicNow() - clockAnchor.mono);
+      remaining = Math.max(0, Math.ceil((clockAnchor.remainingMs - elapsed) / 1000));
+      // Some platforms pause the monotonic clock during sleep. Treat a large
+      // disagreement as uncertainty and ask the server instead of trusting the wall clock.
+      var wallElapsed = Date.now() - clockAnchor.wall;
+      if (Math.abs(wallElapsed - elapsed) > 5000 && !document.hidden && !stopping) {
+        setClockStatus("زمان نمایش‌داده‌شده تخمینی است؛ در حال بررسی با سرور…");
+        scheduleClock(0);
+        clockAnchor.wall = Date.now() - elapsed;
+      }
+    }
     timerValue.textContent = fmt(remaining);
     timerEl.classList.toggle("is-warn", remaining <= 300 && remaining > 60);
     timerEl.classList.toggle("is-crit", remaining <= 60);
+    if (previous > 60 && remaining <= 60 && remaining > 0) announceTime("۱ دقیقه یا کمتر تا پایان آزمون باقی مانده است.");
+    else if (previous > 300 && remaining <= 300 && remaining > 60) announceTime("۵ دقیقه یا کمتر تا پایان آزمون باقی مانده است.");
+    if (clockAnchor && remaining <= 0 && !expirySyncRequested && !finished) {
+      expirySyncRequested = true;
+      setClockStatus("زمان تخمینی به پایان رسیده است؛ وضعیت در سرور بررسی می‌شود.");
+      flushPending();
+      scheduleClock(0);
+    }
+  }
+
+  function scheduleClock(delay) {
+    clearTimeout(clockTimer);
+    if (stopping || document.hidden || finished) return;
+    clockTimer = setTimeout(syncClock, delay);
+  }
+
+  function applyClock(clock, started, received) {
+    if (!clock || typeof clock.status !== "string" || !["active", "grace", "finished"].includes(clock.phase)) return false;
+    var now = Date.parse(clock.server_now), deadline = Date.parse(clock.deadline), cutoff = Date.parse(clock.accept_until);
+    if (!Number.isFinite(now) || !Number.isFinite(deadline) || !Number.isFinite(cutoff) || cutoff < deadline) return false;
+    var latency = Math.max(0, received - started) / 2;
+    clockAnchor = { mono: received, wall: Date.now(), remainingMs: deadline - now - latency };
+    clockFailures = 0;
+    setClockStatus("");
+    if (clock.phase === "finished" || clock.status !== "in_progress") { finishAttempt(); return true; }
+    if (clock.phase === "grace") {
+      expirySyncRequested = true;
+      remaining = 0; paintTimer();
+      setClockStatus("زمان پاسخ‌گویی تمام شده است؛ سرور تا پایان مهلت ۱۰ ثانیه‌ای پاسخ‌ها را می‌پذیرد.");
+      if (!graceStarted) {
+        graceStarted = true;
+        announceTime("زمان آزمون تمام شده است؛ در حال ثبت پاسخ‌های باقی‌مانده.");
+        retryUnconfirmed();
+        flushPending();
+      }
+      scheduleClock(Math.max(500, Math.min(2000, cutoff - now - latency + 100)));
+      return true;
+    }
+    graceStarted = false;
+    expirySyncRequested = false;
+    var previous = remaining;
+    remaining = Math.max(0, Math.ceil(clockAnchor.remainingMs / 1000));
+    if (previous > 60 && remaining <= 60 && remaining > 0) announceTime("۱ دقیقه یا کمتر تا پایان آزمون باقی مانده است.");
+    else if (previous > 300 && remaining <= 300 && remaining > 60) announceTime("۵ دقیقه یا کمتر تا پایان آزمون باقی مانده است.");
+    retryUnconfirmed();
+    paintTimer();
+    if (remaining > 0) scheduleClock(60000 + Math.floor(Math.random() * 3000));
+    return true;
+  }
+
+  function syncClock() {
+    if (stopping || document.hidden || finished || clockInFlight) return;
+    clockInFlight = true;
+    var id = ++clockGeneration, started = monotonicNow();
+    var controller = typeof AbortController === "function" ? new AbortController() : null;
+    clockController = controller;
+    var timeout = setTimeout(function () { if (controller) controller.abort(); }, 10000);
+    fetch(base + "/clock", {credentials: "same-origin", cache: "no-store", signal: controller ? controller.signal : undefined})
+      .then(function (response) { if (!response.ok) throw new Error("http_" + response.status); return response.json(); })
+      .then(function (data) {
+        if (id !== clockGeneration || stopping || document.hidden) return;
+        if (!applyClock(data, started, monotonicNow())) throw new Error("invalid clock");
+      })
+      .catch(function () {
+        if (id !== clockGeneration || stopping || document.hidden) return;
+        clockFailures++;
+        setClockStatus("ارتباط برای تأیید زمان برقرار نیست؛ زمان نمایش‌داده‌شده تخمینی است. ذخیره پاسخ‌ها تضمین نمی‌شود.");
+        scheduleClock(Math.min(60000, 5000 * Math.pow(2, Math.min(clockFailures - 1, 4))));
+      })
+      .finally(function () { clearTimeout(timeout); if (id === clockGeneration) {clockInFlight = false; clockController = null;} });
+  }
+
+  function pauseClock() {
+    clearTimeout(clockTimer);
+    clockGeneration++;
+    if (clockController) clockController.abort();
+    clockController = null; clockInFlight = false;
   }
 
   function updateProgress() {
@@ -154,32 +248,58 @@
     return Object.keys(saveStates).some(function (key) { return saveStates[key].status !== "saved"; });
   }
 
+  function sendAnswer(q, payload) {
+    delete timers[q];
+    var entry = saveStates[String(q)];
+    if (!entry || entry.seq !== payload.seq) return Promise.resolve();
+    var promise = api("/answer", payload)
+      .then(function (result) {
+        var current = saveStates[String(q)];
+        if (!current || current.seq !== payload.seq) return;
+        current.status = result && result.ok === true && result.stale !== true ? "saved" : "error";
+        current.retryable = false;
+        paintSaveStatus();
+      })
+      .catch(function (e) {
+        var current = saveStates[String(q)];
+        if (!current || current.seq !== payload.seq) return;
+        current.status = "error";
+        current.retryable = e.message !== "expired" && e.message !== "closed";
+        paintSaveStatus();
+        if (!current.retryable) scheduleClock(0);
+      });
+    entry.promise = promise;
+    return promise;
+  }
+
   function save(q, payload) {
     payload.q = q;
     payload.seq = ++seq;
-    saveStates[String(q)] = { seq: payload.seq, status: "pending" };
+    saveStates[String(q)] = { seq: payload.seq, status: "pending", payload: payload };
     paintSaveStatus();
-    // آینه محلی: اگر پیش از رسیدن به سرور مرورگر بسته شد، از دست نرود.
     draftSet(String(q), payload);
     clearTimeout(timers[q]);
-    timers[q] = setTimeout(function () {
-      api("/answer", payload)
-        .then(function (result) {
-          if (!saveStates[String(q)] || saveStates[String(q)].seq !== payload.seq) return;
-          // A stale response is HTTP 200, but the server did not store this edit.
-          saveStates[String(q)].status = result && result.ok === true && result.stale !== true ? "saved" : "error";
-          paintSaveStatus();
-        })
-        .catch(function (e) {
-          if (!saveStates[String(q)] || saveStates[String(q)].seq !== payload.seq) return;
-          saveStates[String(q)].status = "error";
-          paintSaveStatus();
-          if (e.message === "expired" || e.message === "closed") {
-            toast("آزمون بسته شده است");
-            doSubmit(true);
-          }
-        });
-    }, 350);
+    timers[q] = setTimeout(function () { sendAnswer(q, payload); }, 350);
+  }
+
+  function retryUnconfirmed() {
+    Object.keys(saveStates).forEach(function (qid) {
+      var entry = saveStates[qid];
+      if (entry.status === "error" && entry.retryable && entry.payload) {
+        save(qid, { options: entry.payload.options || [], text: entry.payload.text || "" });
+      }
+    });
+  }
+
+  function flushPending() {
+    Object.keys(timers).forEach(function (qid) {
+      clearTimeout(timers[qid]);
+      var entry = saveStates[qid];
+      if (entry && entry.status === "pending" && entry.payload) sendAnswer(qid, entry.payload);
+      else delete timers[qid];
+    });
+    var promises = Object.keys(saveStates).map(function (qid) { return saveStates[qid].promise; }).filter(Boolean);
+    return Promise.all(promises);
   }
 
   /* ---------- پیش‌نویس محلی ----------
@@ -318,11 +438,7 @@
     remaining = data.remaining;
     if (Number.isSafeInteger(data.last_seq) && data.last_seq >= 0) seq = Math.max(seq, data.last_seq);
     paintTimer();
-    if (data.status !== "in_progress") {
-      window.location.href = base + "/done";
-      return;
-    }
-    if (remaining <= 0) announceTime("زمان آزمون تمام شد؛ ارسال پاسخ‌ها در حال انجام است.");
+    if (remaining <= 0) announceTime("زمان آزمون به پایان رسیده است.");
     else if (remaining <= 60) announceTime("۱ دقیقه یا کمتر تا پایان آزمون باقی مانده است.");
     else if (remaining <= 300) announceTime("۵ دقیقه یا کمتر تا پایان آزمون باقی مانده است.");
     startTimer();
@@ -330,6 +446,7 @@
     questionsEl.innerHTML = "";
     if (!data.questions.length) {
       questionsEl.innerHTML = '<div class="tk-loading">این آزمون سوالی ندارد.</div>';
+      if (data.clock) applyClock(data.clock, stateRequestStarted, monotonicNow());
       return;
     }
 
@@ -428,6 +545,17 @@
 
     buildNav(data);
     paintSaveStatus();
+    if (data.clock) {
+      if (!applyClock(data.clock, stateRequestStarted, monotonicNow())) {
+        setClockStatus("تأیید زمان ناموفق بود؛ زمان نمایش‌داده‌شده تخمینی است.");
+        scheduleClock(0);
+      }
+    } else {
+      // Compatibility with an older server during a rolling update.
+      clockAnchor = {mono: monotonicNow(), wall: Date.now(), remainingMs: Math.max(0, remaining) * 1000};
+      setClockStatus("زمان نمایش‌داده‌شده تخمینی است؛ در حال بررسی با سرور…");
+      scheduleClock(0);
+    }
   }
 
   /* Preserve the existing server-first policy, but disclose any conflicting local draft. */
@@ -470,21 +598,57 @@
     });
   }
 
+  function disableAnswers() {
+    questionsEl.querySelectorAll("input").forEach(function (input) { input.disabled = true; });
+    questionsEl.querySelectorAll("textarea").forEach(function (input) { input.readOnly = true; });
+  }
+
+  function finishAttempt() {
+    if (finished) return;
+    finished = true;
+    clearTimeout(clockTimer);
+    if (tick) clearInterval(tick);
+    disableAnswers();
+    if (hasUnconfirmedSaves()) {
+      if (finishedNotice) {
+        finishedNotice.hidden = false;
+        var draftView = document.getElementById("finished-draft");
+        if (draftView) draftView.textContent = JSON.stringify(draftAll(), null, 2);
+      }
+      setClockStatus("آزمون نهایی شده است؛ برخی پاسخ‌های این مرورگر تأیید نشده‌اند.");
+    } else {
+      draftClear();
+      window.location.href = base + "/done";
+    }
+  }
+
   function doSubmit(auto) {
-    if (submitting) return;
+    if (submitting || finished) return;
     submitting = true;
-    if (remaining <= 0) announceTime("زمان آزمون تمام شد؛ ارسال پاسخ‌ها در حال انجام است.");
-    toast("در حال ارسال…");
-    api("/submit", {})
-      .then(function (r) {
-        draftClear();
-        window.location.href = (r && r.redirect) || base + "/done";
-      })
-      .catch(function () {
+    toast("در حال بررسی ذخیره پاسخ‌ها…");
+    var limit = new Promise(function (resolve) { setTimeout(resolve, 3000); });
+    Promise.race([flushPending(), limit]).then(function () {
+      if (!auto && hasUnconfirmedSaves() && !warnedBeforeSubmit) {
         submitting = false;
-        if (remaining <= 0) announceTime("زمان آزمون تمام شد؛ ارسال ناموفق بود. دوباره تلاش کنید.");
-        toast("ارسال ناموفق؛ دوباره تلاش کن");
+        toast("برخی پاسخ‌ها تأیید نشده‌اند؛ پیش از ارسال دوباره بررسی کنید.");
+        return;
+      }
+      return api("/submit", {}).then(function (result) {
+        submitting = false;
+        if (result && result.pending) {
+          setClockStatus("زمان پاسخ‌گویی پایان یافته؛ تا پایان مهلت ۱۰ ثانیه‌ای ثبت پاسخ‌ها ادامه دارد.");
+          if (result.clock) applyClock(result.clock, monotonicNow(), monotonicNow());
+          scheduleClock(1000);
+          return;
+        }
+        finishAttempt();
       });
+    }).catch(function () {
+      submitting = false;
+      setClockStatus("ثبت نهایی تأیید نشده است؛ اتصال را بررسی کنید. پاسخ‌های تأییدنشده فقط در این مرورگر هستند.");
+      toast("ارسال ناموفق؛ دوباره تلاش کن");
+      scheduleClock(5000);
+    });
   }
 
   var lastFocus = null;
@@ -492,6 +656,7 @@
   function askSubmit() {
     var total = questionsEl.querySelectorAll(".tk-q").length;
     var answered = questionsEl.querySelectorAll(".tk-q.is-answered").length;
+    warnedBeforeSubmit = hasUnconfirmedSaves();
     modalTitle.textContent = "ارسال پاسخ‌ها";
     modalText.textContent =
       "به " + toFa(answered) + " سوال از " + toFa(total) + " سوال پاسخ داده‌ای. " +
@@ -552,23 +717,39 @@
   var hiddenAt = 0;
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) {
+      pauseClock();
       hiddenAt = Date.now();
       api("/event", { type: "tab_hidden" }).catch(function () {});
     } else {
+      if (!stopping && !finished) { setClockStatus("در حال بررسی زمان با سرور…"); scheduleClock(0); }
       if (hiddenAt && Date.now() - hiddenAt > 1500) {
         api("/event", { type: "tab_visible" }).catch(function () {});
       }
     }
   });
 
+  window.addEventListener("pagehide", function () { stopping = true; pauseClock(); });
+  window.addEventListener("pageshow", function () {
+    if (!stopping) return;
+    stopping = false;
+    if (!finished) { setClockStatus("در حال بررسی زمان با سرور…"); scheduleClock(0); }
+  });
+  window.addEventListener("online", function () {
+    if (!stopping && !finished) { setClockStatus("اتصال برقرار شد؛ در حال بررسی زمان…"); scheduleClock(0); }
+  });
+  window.addEventListener("offline", function () {
+    if (!finished) setClockStatus("ارتباط قطع است؛ زمان نمایش‌داده‌شده تخمینی است و ذخیره پاسخ‌ها تضمین نمی‌شود.");
+  });
+
   window.addEventListener("beforeunload", function (e) {
-    if (submitting) return;
+    if (submitting || (finished && !hasUnconfirmedSaves())) return;
     e.preventDefault();
     e.returnValue = "";
     return "";
   });
 
   /* بارگذاری اولیه */
+  var stateRequestStarted = monotonicNow();
   api("/state")
     .then(render)
     .catch(function (e) {
