@@ -70,36 +70,185 @@
     });
   }
 
-  /* --- منوی همبرگری پنل (موبایل) --- */
+  /* --- Panel drawer: progressively enhanced and modal only on mobile. --- */
   (function () {
     var root = document.documentElement;
     var openers = document.querySelectorAll("[data-nav-toggle]");
     var closers = document.querySelectorAll("[data-nav-close]");
     var side = document.getElementById("p-side");
-    if (!openers.length || !side) return;
+    var shell = side && side.parentElement;
+    if (!openers.length || !side || !shell || !window.matchMedia) return;
+    var wide = window.matchMedia("(min-width: 980px)");
+    var opener = null, background = [], savedSide = null;
+    var wasWide = wide.matches, lastFocused = document.activeElement;
 
-    function setNav(open) {
-      root.classList.toggle("nav-open", open);
-      Array.prototype.forEach.call(openers, function (b) {
-        b.setAttribute("aria-expanded", open ? "true" : "false");
+    function connected(el) { return !!el && document.documentElement.contains(el); }
+    function focus(el) {
+      if (!connected(el) || typeof el.focus !== "function") return false;
+      // Focus inside the scrollable drawer must scroll its target into view;
+      // restoring focus outside it should not move the underlying page.
+      if (side.contains(el)) el.focus();
+      else {
+        try { el.focus({ preventScroll: true }); } catch (err) { el.focus(); }
+      }
+      return document.activeElement === el;
+    }
+    function open() { return root.classList.contains("nav-open"); }
+    function expanded(value) {
+      Array.prototype.forEach.call(openers, function (button) {
+        button.setAttribute("aria-expanded", value ? "true" : "false");
       });
     }
-    Array.prototype.forEach.call(openers, function (b) {
-      b.addEventListener("click", function () { setNav(!root.classList.contains("nav-open")); });
+    function attrState(el, name) {
+      return { present: el.hasAttribute(name), value: el.getAttribute(name) };
+    }
+    function restoreAttr(el, name, state) {
+      if (state.present) el.setAttribute(name, state.value);
+      else el.removeAttribute(name);
+    }
+    function otherDialogOpen() {
+      var dialogs = document.querySelectorAll('dialog[open], [role="dialog"][aria-modal="true"]:not([hidden])');
+      return Array.prototype.some.call(dialogs, function (dialog) {
+        return dialog !== side && dialog.getClientRects().length > 0;
+      });
+    }
+    function setBackgroundInert() {
+      var nodes = [];
+      Array.prototype.forEach.call(document.body.children, function (el) {
+        if (el !== shell && !/^(SCRIPT|STYLE|LINK)$/.test(el.tagName)) nodes.push(el);
+      });
+      Array.prototype.forEach.call(shell.children, function (el) {
+        if (el !== side && !el.classList.contains("p-scrim")) nodes.push(el);
+      });
+      background = nodes.map(function (el) {
+        var entry = { el: el, inert: attrState(el, "inert"), hidden: attrState(el, "aria-hidden") };
+        el.setAttribute("inert", "");
+        el.setAttribute("aria-hidden", "true");
+        return entry;
+      });
+    }
+    function restoreBackground() {
+      background.forEach(function (entry) {
+        restoreAttr(entry.el, "inert", entry.inert);
+        restoreAttr(entry.el, "aria-hidden", entry.hidden);
+      });
+      background = [];
+    }
+    function focusables() {
+      var selector = 'a[href], area[href], button, input:not([type="hidden"]), select, textarea, summary, [tabindex], [contenteditable="true"]';
+      return Array.prototype.filter.call(side.querySelectorAll(selector), function (el) {
+        if (el.disabled || el.tabIndex < 0 || el.closest('[hidden], [inert], [aria-hidden="true"]')) return false;
+        var style = window.getComputedStyle(el);
+        return style.display !== "none" && style.visibility !== "hidden" && el.getClientRects().length > 0;
+      });
+    }
+    function focusInside() {
+      var close = side.querySelector(".p-side-close");
+      if (close && focus(close)) return true;
+      var items = focusables();
+      if (items.length && focus(items[0])) return true;
+      return focus(side);
+    }
+    function show(button) {
+      if (wide.matches || open() || otherDialogOpen()) return;
+      opener = button;
+      savedSide = {
+        role: attrState(side, "role"), modal: attrState(side, "aria-modal"),
+        label: attrState(side, "aria-label"), tabIndex: attrState(side, "tabindex")
+      };
+      var nav = side.querySelector("nav[aria-label]");
+      side.setAttribute("role", "dialog");
+      side.setAttribute("aria-modal", "true");
+      side.setAttribute("aria-label", nav ? nav.getAttribute("aria-label") : "منوی پنل");
+      side.setAttribute("tabindex", "-1");
+      root.classList.add("nav-open");
+      expanded(true);
+      // Never hide a background element from accessibility while it has focus.
+      if (!focusInside()) { hide(false); return; }
+      setBackgroundInert();
+    }
+    function hide(restoreFocus) {
+      if (!open()) return;
+      restoreBackground();
+      root.classList.remove("nav-open");
+      expanded(false);
+      if (savedSide) {
+        restoreAttr(side, "role", savedSide.role);
+        restoreAttr(side, "aria-modal", savedSide.modal);
+        restoreAttr(side, "aria-label", savedSide.label);
+        restoreAttr(side, "tabindex", savedSide.tabIndex);
+        savedSide = null;
+      }
+      if (restoreFocus && !wide.matches && !focus(opener)) focus(document.getElementById("main"));
+      opener = null;
+    }
+    Array.prototype.forEach.call(openers, function (button) {
+      button.addEventListener("click", function () { if (open()) hide(true); else show(button); });
     });
-    Array.prototype.forEach.call(closers, function (c) {
-      c.addEventListener("click", function () { setNav(false); });
+    Array.prototype.forEach.call(closers, function (button) {
+      button.addEventListener("click", function () { if (open()) hide(true); });
     });
-    side.addEventListener("click", function (e) {
-      if (e.target.closest("a")) setNav(false);
+    // Ordinary links keep native navigation (including modified clicks). For a
+    // same-document link, close after other handlers have had a chance to cancel.
+    side.addEventListener("click", function (event) {
+      var link = event.target.closest && event.target.closest("a[href]");
+      if (!open() || !link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
+          link.hasAttribute("download") || (link.target && link.target !== "_self")) return;
+      var url;
+      try { url = new URL(link.href, location.href); } catch (err) { return; }
+      if (url.origin === location.origin && url.pathname === location.pathname && url.search === location.search) {
+        setTimeout(function () { if (!event.defaultPrevented && open()) hide(true); }, 0);
+      }
     });
-    document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape") setNav(false);
+    document.addEventListener("keydown", function (event) {
+      if (!open() || wide.matches || event.defaultPrevented || otherDialogOpen()) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        hide(true);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      var items = focusables();
+      if (!items.length) { event.preventDefault(); focus(side); return; }
+      var current = document.activeElement, first = items[0], last = items[items.length - 1];
+      if (event.shiftKey && (current === first || !side.contains(current) || current === side)) {
+        event.preventDefault(); focus(last);
+      } else if (!event.shiftKey && (current === last || !side.contains(current) || current === side)) {
+        event.preventDefault(); focus(first);
+      }
     });
-    var wide = window.matchMedia("(min-width: 980px)");
-    (wide.addEventListener ? wide.addEventListener.bind(wide) : wide.addListener.bind(wide))("change", function (e) {
-      if (e.matches) setNav(false);
+    // Also contain programmatic focus and screen-reader navigation on browsers
+    // without native inert; aria-hidden above covers their accessibility tree.
+    document.addEventListener("focusin", function (event) {
+      lastFocused = event.target;
+      if (open() && !wide.matches && !side.contains(event.target) && !otherDialogOpen()) focusInside();
     });
+    function focusWasIn(element) {
+      return element && (element.contains(document.activeElement) ||
+        (document.activeElement === document.body && connected(lastFocused) && element.contains(lastFocused)));
+    }
+    function onWidthChange() {
+      var nowWide = wide.matches;
+      if (nowWide && open()) hide(false);
+      if (nowWide && !wasWide && focusWasIn(document.querySelector(".p-bar"))) {
+        focus(side.querySelector('[aria-current]') || side.querySelector('a[href]'));
+      } else if (!nowWide && wasWide && focusWasIn(side)) {
+        focus(openers[0]);
+      }
+      wasWide = nowWide;
+    }
+    if (wide.addEventListener) wide.addEventListener("change", onWidthChange);
+    else if (wide.addListener) wide.addListener(onWidthChange);
+    else window.addEventListener("resize", onWidthChange);
+    window.addEventListener("pagehide", function () { if (open()) hide(false); });
+    window.addEventListener("pageshow", function () {
+      if (!wide.matches && !open() && side.contains(document.activeElement)) focus(openers[0]);
+    });
+
+    // If someone already focused the fallback navigation during loading, do not
+    // suddenly hide it. Otherwise enhance only after all handlers are installed.
+    if (wide.matches || !side.contains(document.activeElement)) root.classList.add("nav-ready");
   })();
 
   /* --- بازخورد فوری جابه‌جایی + پیش‌بارگذاری لینک‌ها --- */

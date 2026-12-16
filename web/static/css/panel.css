@@ -35,7 +35,7 @@
   width: 44px;
   height: 44px;
   flex: none;
-  display: grid;
+  display: none;
   place-items: center;
   border: 1px solid var(--border);
   border-radius: var(--r-md);
@@ -46,31 +46,40 @@
 .p-burger:hover { background: var(--surface-2); }
 .p-burger:active { transform: scale(.96); }
 
-/* ---------- منو: کشوی راست روی موبایل، ستون ثابت روی دسکتاپ ---------- */
+/* Without an initialized script the navigation stays visible and usable. */
 .p-side {
-  position: fixed;
-  top: 0;
-  bottom: 0;
-  right: 0;
-  z-index: 90;
-  width: min(84vw, 304px);
+  position: relative;
+  width: 100%;
   display: flex;
   flex-direction: column;
   gap: 18px;
   padding: 16px 14px calc(16px + env(safe-area-inset-bottom, 0px));
   background: var(--surface);
-  border-inline-start: 1px solid var(--border);
-  box-shadow: -20px 0 48px rgba(2, 6, 23, .22);
+  border-bottom: 1px solid var(--border);
   overflow-y: auto;
   overscroll-behavior: contain;
-  transform: translateX(105%);
-  visibility: hidden;
-  transition: transform .26s var(--ease), visibility .26s;
 }
-html.nav-open .p-side { transform: none; visibility: visible; }
-@media (max-width: 979px) {
-  html.nav-open,
-  html.nav-open body { overflow: hidden; }
+
+/* The drawer is enabled only after its event handlers have been installed. */
+@media not all and (min-width: 980px) {
+  html.nav-ready .p-burger { display: grid; }
+  html.nav-ready .p-side {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    z-index: 90;
+    width: min(84vw, 304px);
+    border-bottom: 0;
+    border-inline-start: 1px solid var(--border);
+    box-shadow: -20px 0 48px rgba(2, 6, 23, .22);
+    transform: translateX(105%);
+    visibility: hidden;
+    transition: transform .26s var(--ease);
+  }
+  html.nav-ready.nav-open .p-side { transform: none; visibility: visible; }
+  html.nav-ready.nav-open,
+  html.nav-ready.nav-open body { overflow: hidden; }
 }
 
 .p-scrim {
@@ -95,7 +104,7 @@ html.nav-open .p-scrim { opacity: 1; visibility: visible; }
   width: 34px;
   height: 34px;
   flex: none;
-  display: grid;
+  display: none;
   place-items: center;
   border: 1px solid var(--border);
   border-radius: var(--r-full);
@@ -104,6 +113,12 @@ html.nav-open .p-scrim { opacity: 1; visibility: visible; }
   cursor: pointer;
 }
 .p-side-close:hover { background: var(--surface-2); color: var(--text); }
+@media not all and (min-width: 980px) { html.nav-ready .p-side-close { display: grid; } }
+/* Global reduced-motion rules assign a tiny duration to all elements; remove
+   transitions entirely here so inherited visibility never delays focus. */
+@media (prefers-reduced-motion: reduce) {
+  .p-side, .p-side * { transition: none !important; }
+}
 
 /* ---------- برند ---------- */
 .p-brand {
@@ -286,6 +301,7 @@ html[data-theme="dark"] .p-theme .i-moon { display: none; }
     visibility: visible;
     box-shadow: none;
     border-inline-start: 0;
+    border-bottom: 0;
     border-inline-end: 1px solid var(--border);
   }
 }
