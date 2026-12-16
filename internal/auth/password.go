@@ -119,13 +119,18 @@ func ValidatePassword(p string) string {
 //  ورود با رمز عبور
 // ---------------------------------------------------------------------
 
-// PasswordLogin ورود با شماره و رمز. اگر حساب وجود نداشته باشد کاربر را به
-// مرحله ساخت حساب می‌فرستد.
+// dummyPasswordHash برای یکسان‌کردن زمان پاسخ شماره‌های ناموجود استفاده می‌شود.
+var dummyPasswordHash = func() string {
+	h, _ := HashPassword("omegaform-timing-equalizer")
+	return h
+}()
+
+// PasswordLogin ورود با شماره و رمز.
 func (s *Service) PasswordLogin(render Renderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		mobile := NormalizeMobile(r.FormValue("mobile"))
 		pass := r.FormValue("password")
-		next := r.FormValue("next")
+		next := safeNext(r.FormValue("next"))
 
 		show := func(step, msg string) {
 			title := "ورود به OmegaForm"
@@ -162,11 +167,8 @@ func (s *Service) PasswordLogin(render Renderer) http.HandlerFunc {
 				Scan(&uid, &stored, &epoch)
 		})
 		if errors.Is(err, sql.ErrNoRows) {
-			if s.SuperPhone != "" && mobile == s.SuperPhone {
-				show("password", "برای این شماره با مدیر سامانه تماس بگیرید.")
-			} else {
-				show("signup", "این شماره ثبت نشده است؛ نام و رمز را تعیین کن.")
-			}
+			_ = VerifyPassword(dummyPasswordHash, pass)
+			show("password", "شماره یا رمز عبور نادرست است.")
 			return
 		}
 		if err != nil {
@@ -175,11 +177,12 @@ func (s *Service) PasswordLogin(render Renderer) http.HandlerFunc {
 			return
 		}
 		if !stored.Valid || stored.String == "" {
-			show("password", "برای ورود با پشتیبانی تماس بگیرید یا از روش تأییدشده استفاده کنید.")
+			_ = VerifyPassword(dummyPasswordHash, pass)
+			show("password", "شماره یا رمز عبور نادرست است.")
 			return
 		}
 		if !VerifyPassword(stored.String, pass) {
-			s.Log.Warn("Incorrect password", "mobile", mobile)
+			s.Log.Warn("Incorrect password")
 			show("password", "شماره یا رمز عبور نادرست است.")
 			return
 		}
@@ -195,7 +198,7 @@ func (s *Service) PasswordCreate(render Renderer) http.HandlerFunc {
 		name := strings.TrimSpace(r.FormValue("full_name"))
 		pass := r.FormValue("password")
 		pass2 := r.FormValue("password2")
-		next := r.FormValue("next")
+		next := safeNext(r.FormValue("next"))
 
 		show := func(step, msg string) {
 			title := "ورود به OmegaForm"
@@ -281,10 +284,26 @@ func (s *Service) PasswordCreate(render Renderer) http.HandlerFunc {
 	}
 }
 
+// safeNext فقط مسیر داخلی نسبی را می‌پذیرد و از هدایت به بیرون جلوگیری می‌کند.
+func safeNext(next string) string {
+	if next == "" || !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") {
+		return ""
+	}
+	if strings.ContainsAny(next, "\\\r\n\t") {
+		return ""
+	}
+	for _, r := range next {
+		if r < 0x20 || r == 0x7f {
+			return ""
+		}
+	}
+	return next
+}
+
 // redirectAfter پس از ورود به مقصد مناسب هدایت می‌کند.
 func (s *Service) redirectAfter(w http.ResponseWriter, r *http.Request, u *User, next string) {
-	if next != "" && strings.HasPrefix(next, "/") && !strings.HasPrefix(next, "//") {
-		http.Redirect(w, r, next, http.StatusSeeOther)
+	if target := safeNext(next); target != "" {
+		http.Redirect(w, r, target, http.StatusSeeOther)
 		return
 	}
 	if u.IsSuper() {

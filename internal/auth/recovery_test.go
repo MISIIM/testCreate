@@ -106,7 +106,7 @@ func TestRecoveryGenerationConfirmationResetAndSessions(t *testing.T) {
 	if token == "" {
 		t.Fatal("session missing")
 	}
-	t.Cleanup(func() { s.DB.SQL().Exec(`DELETE FROM sessions WHERE token=$1`, token) })
+	t.Cleanup(func() { s.DB.SQL().Exec(`DELETE FROM sessions WHERE token=$1`, sessionTokenHash(token)) })
 	if loaded, err := s.load(ctx, token); err != nil || loaded == nil {
 		t.Fatalf("session invalid before reset: %v", err)
 	}
@@ -307,7 +307,7 @@ func TestRealDeliveredOTPRecordsRecoveryVerification(t *testing.T) {
 	for _, c := range w.Result().Cookies() {
 		if c.Name == sessionCookie {
 			token := c.Value
-			t.Cleanup(func() { s.DB.SQL().Exec(`DELETE FROM sessions WHERE token=$1`, token) })
+			t.Cleanup(func() { s.DB.SQL().Exec(`DELETE FROM sessions WHERE token=$1`, sessionTokenHash(token)) })
 		}
 	}
 	var verified sql.NullString

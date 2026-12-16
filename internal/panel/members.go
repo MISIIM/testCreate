@@ -555,13 +555,7 @@ func maskMobile(m string) string {
 func randomToken() string {
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
-		return hex.EncodeToString([]byte(fmt.Sprint("t", randByte())))
+		panic(err) // شکست CSPRNG یعنی ادامه دادن ناامن است
 	}
 	return hex.EncodeToString(b)
-}
-
-func randByte() byte {
-	b := make([]byte, 1)
-	_, _ = rand.Read(b)
-	return b[0]
 }

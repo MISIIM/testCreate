@@ -1179,12 +1179,24 @@ func (a *App) DeleteExam(w http.ResponseWriter, r *http.Request) {
 	if u == nil {
 		return
 	}
+	if !a.requireRole(w, r, "حذف آزمون", u.CanOperate()) {
+		return
+	}
 	id, ok := pathID(r, "id")
 	if !ok {
 		a.fail(w, r, 404, "آزمون یافت نشد.")
 		return
 	}
 	ctx := r.Context()
+	lim, err := a.LimitsOf(ctx, u.TenantID)
+	if err != nil {
+		a.fail(w, r, http.StatusInternalServerError, "خواندن محدودیت‌های حساب ناموفق بود.")
+		return
+	}
+	if !lim.CanWrite() {
+		a.fail(w, r, http.StatusForbidden, "وضعیت حساب اجازهٔ حذف آزمون را نمی‌دهد.")
+		return
+	}
 	_ = a.DB.InScope(ctx, db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
 		_, e := tx.ExecContext(ctx,
 			`UPDATE exams SET deleted_at = now() WHERE id = $1 AND tenant_id = $2`, id, u.TenantID)
@@ -1380,7 +1392,7 @@ func (a *App) ExportResults(w http.ResponseWriter, r *http.Request) {
 			if sub.Valid {
 				submitted = sub.Time.Format(time.RFC3339)
 			}
-			rows = append(rows, []string{name, resultScoreValue(sc), status,
+			rows = append(rows, []string{csvSafeCell(name), resultScoreValue(sc), status,
 				st.Format(time.RFC3339), submitted, strconv.Itoa(tabs)})
 		}
 		return rs.Err()

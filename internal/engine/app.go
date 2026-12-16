@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lib/pq"
 	"github.com/misiim/omegaform/internal/auth"
 	"github.com/misiim/omegaform/internal/db"
 	"github.com/misiim/omegaform/web"
@@ -27,11 +28,12 @@ import (
 
 // App وابستگی‌های موتور آزمون.
 type App struct {
-	DB      *db.DB
-	Log     *slog.Logger
-	R       *web.Renderer
-	Secret  []byte
-	BaseURL string
+	DB       *db.DB
+	Log      *slog.Logger
+	R        *web.Renderer
+	Secret   []byte
+	BaseURL  string
+	ClientIP func(*http.Request) string
 }
 
 // Exam اطلاعات عمومی آزمون برای صفحه ورود.
@@ -173,6 +175,7 @@ func (a *App) Join(w http.ResponseWriter, r *http.Request) {
 }
 
 var errRosterChanged = errors.New("roster changed during exam entry")
+var errExamFull = errors.New("exam participant limit reached")
 
 // The exam lock is shared with group synchronization; recheck the exact
 // credential after acquiring it and keep the lock until the attempt commits.
@@ -269,23 +272,29 @@ func (a *App) Start(w http.ResponseWriter, r *http.Request) {
 	norm := normalizeIdent(ident)
 	identHash := sha256.Sum256([]byte(auth.NormalizeMobile(ident) + "|" + norm))
 
-	// سهمیه شرکت‌کننده از پلن مؤثر خوانده می‌شود.
-	var maxPart int
-	_ = a.DB.InScope(ctx, db.Scope{TenantID: e.TenantID}, func(ctx context.Context, tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx,
-			`SELECT max_participants_per_exam FROM v_tenant_effective_plan WHERE tenant_id = $1`,
-			e.TenantID).Scan(&maxPart)
-	})
-	if maxPart > 0 && e.Joined >= maxPart {
-		rejoin("full")
-		return
-	}
-
 	var attemptID int64
 	var attemptExpiry time.Time
 	err = a.DB.InScope(ctx, db.Scope{TenantID: e.TenantID}, func(ctx context.Context, tx *sql.Tx) error {
 		if err := lockAndValidateExamStart(ctx, tx, e, ident, name, verifiedPasswordHash); err != nil {
 			return err
+		}
+		// سهمیه شرکت‌کننده زیر قفل آزمون خوانده می‌شود تا درخواست‌های هم‌زمان از آن رد نشوند.
+		var maxPart int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT max_participants_per_exam FROM v_tenant_effective_plan WHERE tenant_id = $1`,
+			e.TenantID).Scan(&maxPart); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if maxPart > 0 {
+			var joined int
+			if err := tx.QueryRowContext(ctx,
+				`SELECT count(*) FROM attempts WHERE exam_id = $1 AND tenant_id = $2 AND deleted_at IS NULL`,
+				e.ID, e.TenantID).Scan(&joined); err != nil {
+				return err
+			}
+			if joined >= maxPart {
+				return errExamFull
+			}
 		}
 		// ترتیب اولیه ثابت است؛ در صورت فعال بودن تنظیم، تصادفی می‌شود.
 		qrows, err := tx.QueryContext(ctx, `
@@ -345,6 +354,9 @@ func (a *App) Start(w http.ResponseWriter, r *http.Request) {
 		}
 
 		ip := auth.ClientIP(r)
+		if a.ClientIP != nil {
+			ip = a.ClientIP(r)
+		}
 		return tx.QueryRowContext(ctx, `
 			INSERT INTO attempts (exam_id, tenant_id, participant_name, participant_identifier,
 			                      participant_identifier_norm, participant_identifier_hash,
@@ -361,7 +373,12 @@ func (a *App) Start(w http.ResponseWriter, r *http.Request) {
 			rejoin("denied")
 			return
 		}
-		if strings.Contains(err.Error(), "uq_attempts_single") || strings.Contains(err.Error(), "duplicate key") {
+		if errors.Is(err, errExamFull) {
+			rejoin("full")
+			return
+		}
+		var pqErr *pq.Error
+		if errors.As(err, &pqErr) && pqErr.Code == "23505" && pqErr.Constraint == "uq_attempts_single" {
 			rejoin("once")
 			return
 		}
@@ -839,7 +856,7 @@ func (a *App) gradeTx(ctx context.Context, tx *sql.Tx, e *Exam, attemptID int64)
 			selIDs[s] = true
 		}
 
-		allRight := len(correctIDs) == len(selIDs)
+		allRight := len(correctIDs) > 0 && len(correctIDs) == len(selIDs)
 		if allRight {
 			for id := range correctIDs {
 				if !selIDs[id] {
@@ -859,6 +876,9 @@ func (a *App) gradeTx(ctx context.Context, tx *sql.Tx, e *Exam, attemptID int64)
 		var earned float64
 		var correct bool
 		switch {
+		case len(correctIDs) == 0:
+			// کلید پاسخ خالی است؛ نمره‌ای داده یا کم نمی‌شود.
+			earned, correct = 0, false
 		case allRight && !hasWrong:
 			earned, correct = qi.Score, true
 		case qi.Type == "multi_choice" && policy == "partial" && !hasWrong && len(selIDs) > 0:

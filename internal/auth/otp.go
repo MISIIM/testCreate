@@ -354,7 +354,7 @@ func (s *Service) LoginGet(render Renderer) http.HandlerFunc {
 		support, supportLink := s.Support()
 		d := LoginData{
 			Step: "password", Tab: "password",
-			Next: r.URL.Query().Get("next"), OTPAvailable: s.OTPAvailable(),
+			Next: safeNext(r.URL.Query().Get("next")), OTPAvailable: s.OTPAvailable(),
 			Support: support, SupportURL: supportLink,
 		}
 		q := r.URL.Query()
@@ -401,7 +401,7 @@ func (s *Service) LoginSend(render Renderer) http.HandlerFunc {
 			return
 		}
 		mobile := NormalizeMobile(r.FormValue("mobile"))
-		next := r.FormValue("next")
+		next := safeNext(r.FormValue("next"))
 		if !ValidMobile(mobile) {
 			render(w, r, "layout", "login", LoginData{Step: "mobile", Tab: "otp", Mobile: mobile,
 				Error: "شماره موبایل معتبر نیست (مثال: ۰۹۱۲۳۴۵۶۷۸۹).", Next: next, OTPAvailable: true},
@@ -439,7 +439,7 @@ func (s *Service) LoginVerify(render Renderer) http.HandlerFunc {
 		}
 		mobile := NormalizeMobile(r.FormValue("mobile"))
 		code := strings.TrimSpace(r.FormValue("code"))
-		next := r.FormValue("next")
+		next := safeNext(r.FormValue("next"))
 		fullName := r.FormValue("full_name")
 		if !ValidMobile(mobile) || !s.allowPair(r, "otp-verify", mobile, 60, 15) {
 			render(w, r, "layout", "login", LoginData{Step: "code", Tab: "otp", Mobile: mobile, Next: next, Error: "درخواست نامعتبر یا بیش از حد مجاز است.", OTPAvailable: true}, "ورود به OmegaForm")
@@ -498,8 +498,8 @@ func (s *Service) LoginVerify(render Renderer) http.HandlerFunc {
 			return
 		}
 		s.Log.Info("Login successful", "user_id", u.ID, "tenant_id", u.TenantID)
-		if next != "" && strings.HasPrefix(next, "/") && !strings.HasPrefix(next, "//") {
-			http.Redirect(w, r, next, http.StatusSeeOther)
+		if target := safeNext(next); target != "" {
+			http.Redirect(w, r, target, http.StatusSeeOther)
 			return
 		}
 		s.redirectAfterLogin(w, r, u)

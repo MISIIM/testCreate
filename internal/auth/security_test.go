@@ -319,7 +319,7 @@ func TestDevelopmentOTPLoginVerifiesNumberAndConsumesCode(t *testing.T) {
 	}
 	for _, cookie := range w.Result().Cookies() {
 		if cookie.Name == sessionCookie {
-			defer s.DB.SQL().Exec(`DELETE FROM sessions WHERE token=$1`, cookie.Value)
+			defer s.DB.SQL().Exec(`DELETE FROM sessions WHERE token=$1`, sessionTokenHash(cookie.Value))
 		}
 	}
 	var verified sql.NullTime

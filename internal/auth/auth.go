@@ -285,7 +285,7 @@ func (s *Service) Login(ctx context.Context, w http.ResponseWriter, u *User) err
 			return errors.New("credentials changed during login")
 		}
 		_, err := tx.ExecContext(ctx,
-			`INSERT INTO sessions (token, data, expiry) VALUES ($1, $2, $3)`, token, payload, expiry)
+			`INSERT INTO sessions (token, data, expiry) VALUES ($1, $2, $3)`, sessionTokenHash(token), payload, expiry)
 		return err
 	}); err != nil {
 		return fmt.Errorf("auth: ذخیره نشست: %w", err)
@@ -302,19 +302,32 @@ func (s *Service) Login(ctx context.Context, w http.ResponseWriter, u *User) err
 func (s *Service) Logout(ctx context.Context, w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(sessionCookie); err == nil && c.Value != "" {
 		_ = s.DB.InPlainTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
-			_, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE token = $1`, c.Value)
+			_, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE token = $1 OR token = $2`, sessionTokenHash(c.Value), c.Value)
 			return err
 		})
 	}
 	clearCookie(w, s.Secure, sessionCookie)
 }
 
+// sessionTokenHash فقط هش توکن نشست را برای ذخیره در دیتابیس برمی‌گرداند.
+func sessionTokenHash(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
 func (s *Service) load(ctx context.Context, token string) (*User, error) {
 	var data []byte
-	err := s.DB.InPlainTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx,
-			`SELECT data FROM sessions WHERE token = $1 AND expiry > now()`, token).Scan(&data)
-	})
+	lookup := func(key string) error {
+		return s.DB.InPlainTx(ctx, func(ctx context.Context, tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx,
+				`SELECT data FROM sessions WHERE token = $1 AND expiry > now()`, key).Scan(&data)
+		})
+	}
+	err := lookup(sessionTokenHash(token))
+	if errors.Is(err, sql.ErrNoRows) {
+		// نشست‌های قدیمی که پیش از هش‌شدن ساخته شده‌اند.
+		err = lookup(token)
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -430,17 +443,11 @@ func ValidMobile(m string) bool {
 	return validMobileRe.MatchString(m)
 }
 
-// ClientIP آدرس واقعی کلاینت را برمی‌گرداند (پشت پروکسی معتمد).
+// ClientIP آدرس واقعی کلاینت را با احترام به پروکسی‌های معتمد برمی‌گرداند.
+func (s *Service) ClientIP(r *http.Request) string { return s.clientIP(r) }
+
+// ClientIP آدرس همتای مستقیم را برمی‌گرداند و به هدرهای ارسالی کلاینت اعتماد نمی‌کند.
 func ClientIP(r *http.Request) string {
-	if v := r.Header.Get("X-Forwarded-For"); v != "" {
-		if i := strings.IndexByte(v, ','); i > 0 {
-			return strings.TrimSpace(v[:i])
-		}
-		return strings.TrimSpace(v)
-	}
-	if v := r.Header.Get("X-Real-IP"); v != "" {
-		return v
-	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return r.RemoteAddr

@@ -506,11 +506,10 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 		}
 		_, _ = w.Write([]byte("ready"))
 	})
-	mux.Handle("GET /metrics", m.Handler())
-
 	// --- احراز هویت ---
 	authSvc := auth.New(database, log, cfg.Secret, secureCookies)
 	configureOTP(authSvc, cfg, log)
+	mux.Handle("GET /metrics", authSvc.RequireSuper(m.Handler()))
 	if cfg.TrustedProxies {
 		if err := authSvc.SetTrustedProxyCIDRs(cfg.TrustedProxyCIDRs); err != nil {
 			log.Error("Invalid authentication proxy configuration; forwarded headers ignored", "err", err)
@@ -670,7 +669,7 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	mux.Handle("POST /admin/tenants/{id}/seats", super(http.HandlerFunc(adm.SetSeats)))
 
 	// --- موتور آزمون (شرکت‌کننده، بدون ورود) ---
-	eng := &engine.App{DB: database, Log: log, R: r, Secret: cfg.Secret, BaseURL: cfg.BaseURL}
+	eng := &engine.App{DB: database, Log: log, R: r, Secret: cfg.Secret, BaseURL: cfg.BaseURL, ClientIP: authSvc.ClientIP}
 	mux.HandleFunc("GET /e/{code}", eng.Join)
 	mux.HandleFunc("POST /e/{code}/start", eng.Start)
 	mux.HandleFunc("GET /e/{code}/take", eng.Take)
