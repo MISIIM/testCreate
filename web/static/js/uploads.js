@@ -256,6 +256,9 @@
   }
   // Allows progressively loaded participant pages to initialize new forms
   // without registering duplicate submit handlers on existing forms.
+  window.OmegaPrepareQuestionImage = function (file) {
+    return safeCompress(file, LIMITS.question_image);
+  };
   window.OmegaMountUploads = mountUploads;
   mountUploads(document);
 })();

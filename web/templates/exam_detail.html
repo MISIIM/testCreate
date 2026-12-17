@@ -160,7 +160,7 @@
 <div class="xd-qhead">
   <h2 id="questions-title">سوال‌ها <span class="b b-gray">{{fa $e.Questions}}</span></h2>
   {{if $d.CanEdit}}
-  <a class="p-btn primary sm" href="/app/exams/{{$e.ID}}/questions/new">افزودن سوال</a>
+  <a class="p-btn primary sm" href="/app/exams/{{$e.ID}}/questions/new" data-question-open>افزودن سوال</a>
   {{end}}
 </div>
 
@@ -199,10 +199,24 @@
   </div>
   <h3>هنوز سوالی اضافه نشده</h3>
   <p>آزمون بدون سوال منتشر نمی‌شود. حداقل یک سوال اضافه کن.</p>
-  {{if $d.CanEdit}}<a class="p-btn primary" href="/app/exams/{{$e.ID}}/questions/new">افزودن سوال</a>{{end}}
+  {{if $d.CanEdit}}<a class="p-btn primary" href="/app/exams/{{$e.ID}}/questions/new" data-question-open>افزودن سوال</a>{{end}}
 </div>
 {{end}}
 </section>
 
+{{if $d.CanEdit}}
+<p id="question-list-status" role="status" aria-live="polite"></p>
+<dialog id="question-dialog" class="question-dialog" aria-labelledby="question-dialog-title">
+  <div class="question-dialog-head">
+    <h2 id="question-dialog-title">افزودن سؤال به {{$e.Title}}</h2>
+    <button type="button" class="p-btn sm" data-question-close aria-label="بستن افزودن سؤال">بستن</button>
+  </div>
+  <p class="p-alert err" id="question-dialog-error" role="alert" hidden></p>
+  <p id="question-dialog-status" role="status" aria-live="polite"></p>
+  <div id="question-dialog-content"></div>
+</dialog>
+<script src="{{asset "/static/js/question.js"}}" defer></script>
+<script src="{{asset "/static/js/question-dialog.js"}}" defer></script>
+{{end}}
 
 {{end}}
