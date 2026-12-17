@@ -15,8 +15,8 @@
   align-items: safe center;
   padding: clamp(20px, 5vw, 48px) var(--gutter);
   background:
-    radial-gradient(760px 420px at 85% -12%, rgba(37, 99, 235, .13), transparent 62%),
-    radial-gradient(620px 380px at 8% 108%, rgba(8, 145, 178, .10), transparent 60%),
+    radial-gradient(760px 420px at 85% -12%, rgba(37, 99, 235, .12), transparent 62%),
+    radial-gradient(620px 380px at 8% 108%, rgba(37, 99, 235, .07), transparent 60%),
     var(--bg);
   overflow-x: hidden;
 }
@@ -44,7 +44,7 @@
   height: 260px;
   bottom: -130px;
   inset-inline-end: -70px;
-  background: rgba(14, 165, 164, .22);
+  background: rgba(37, 99, 235, .18);
 }
 
 /* ---------- ستون محتوا ---------- */
@@ -133,8 +133,8 @@ html[data-theme="dark"] .auth-card {
   min-width: 0;
 }
 .auth-label {
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: var(--fw-medium);
   color: var(--text-2);
 }
 .auth-input {
@@ -205,11 +205,11 @@ html[data-theme="dark"] .auth-eye.is-on { background: rgba(37, 99, 235, .18); }
   color: #fff;
   font-size: 15px;
   font-weight: 700;
-  background: linear-gradient(135deg, var(--brand-600), var(--brand-500));
-  box-shadow: 0 12px 26px -14px rgba(29, 78, 216, .95);
-  transition: filter .16s var(--ease), transform .12s var(--ease), box-shadow .16s var(--ease);
+  background: var(--brand-600);
+  box-shadow: 0 10px 22px -14px rgba(29, 78, 216, .7);
+  transition: background .16s var(--ease), transform .12s var(--ease), box-shadow .16s var(--ease);
 }
-.auth-submit:hover { filter: brightness(1.06); background: linear-gradient(135deg, var(--brand-600), var(--brand-500)); }
+.auth-submit:hover { background: var(--brand-700); }
 .auth-submit:active { transform: translateY(1px); }
 .auth-submit[disabled] { opacity: .62; cursor: progress; }
 
@@ -301,6 +301,9 @@ html[data-theme="dark"] .auth-eye.is-on { background: rgba(37, 99, 235, .18); }
 .auth-foot a:hover { color: var(--brand-600); }
 
 /* ---------- موبایل ---------- */
+@media (max-width: 600px) {
+  .auth-input { font-size: 16px; }
+}
 @media (max-width: 420px) {
   .auth { padding: 18px 12px 26px; }
   .auth-card { padding: 20px 16px; border-radius: 16px; }

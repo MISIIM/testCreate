@@ -70,7 +70,7 @@
       {{if eq $d.Limits.State "trial"}}
       <div class="p-alert info">
         دوره آزمایشی فعال است{{if $d.Limits.TrialDaysLeft}} — {{fa $d.Limits.TrialDaysLeft}} روز باقی مانده{{end}}.
-        <a href="/app/billing" style="color:inherit;font-weight:600">مقایسه پلن‌ها</a>
+        <a href="/app/billing" class="dash-inline-link">مقایسه پلن‌ها</a>
       </div>
       {{end}}
       {{if eq $d.Limits.State "read_only"}}
@@ -144,8 +144,8 @@
     </table>
   </div>
   {{else}}
-  <div style="padding:2.5rem 1.5rem">
-    <div class="p-empty" style="border:0;background:transparent">
+  <div class="dash-recent-empty">
+    <div class="p-empty">
       <img class="p-empty-img" src="{{asset "/static/img/empty-exams.png"}}"
            alt="" width="200" height="179" loading="lazy" decoding="async">
       <h3>هنوز آزمونی نساخته‌ای</h3>

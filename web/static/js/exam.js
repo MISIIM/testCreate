@@ -116,6 +116,10 @@
     timerValue.textContent = fmt(remaining);
     timerEl.classList.toggle("is-warn", remaining <= 300 && remaining > 60);
     timerEl.classList.toggle("is-crit", remaining <= 60);
+    if (timerAlert) {
+      timerAlert.classList.toggle("is-warn", remaining <= 300 && remaining > 60);
+      timerAlert.classList.toggle("is-crit", remaining <= 60 && remaining > 0);
+    }
     if (previous > 60 && remaining <= 60 && remaining > 0) announceTime("۱ دقیقه یا کمتر تا پایان آزمون باقی مانده است.");
     else if (previous > 300 && remaining <= 300 && remaining > 60) announceTime("۵ دقیقه یا کمتر تا پایان آزمون باقی مانده است.");
     if (clockAnchor && remaining <= 0 && !expirySyncRequested && !finished) {
@@ -656,10 +660,12 @@
   function askSubmit() {
     var total = questionsEl.querySelectorAll(".tk-q").length;
     var answered = questionsEl.querySelectorAll(".tk-q.is-answered").length;
+    var unanswered = total - answered;
     warnedBeforeSubmit = hasUnconfirmedSaves();
     modalTitle.textContent = "ارسال پاسخ‌ها";
     modalText.textContent =
       "به " + toFa(answered) + " سوال از " + toFa(total) + " سوال پاسخ داده‌ای. " +
+      (unanswered > 0 ? toFa(unanswered) + " سوال بی‌پاسخ مانده است. " : "همه سوال‌ها پاسخ داده شده‌اند. ") +
       (hasUnconfirmedSaves() ? "برخی پاسخ‌ها هنوز روی سرور تأیید نشده‌اند و ممکن است ثبت نشوند. " : "") +
       "پس از ارسال امکان تغییر وجود ندارد.";
     lastFocus = document.activeElement;

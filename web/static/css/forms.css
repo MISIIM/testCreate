@@ -48,8 +48,8 @@
   box-shadow: 0 5px 14px -8px rgba(29, 78, 216, .65), inset 0 1px 0 rgba(255,255,255,.16);
 }
 .p-btn.primary:hover { background: var(--brand-700); border-color: var(--brand-700); }
-.p-btn.danger { color: var(--danger); border-color: rgba(220, 38, 38, .35); }
-.p-btn.danger:hover { background: rgba(220, 38, 38, .08); }
+.p-btn.danger { color: var(--error-text); border-color: var(--danger-border); }
+.p-btn.danger:hover { background: var(--danger-soft); }
 .p-btn.ghost { border-color: transparent; background: transparent; }
 .p-btn.ghost:hover { background: var(--surface-2); }
 .p-btn.sm { min-height: 40px; padding: 6px 13px; font-size: .875rem; }
@@ -81,12 +81,19 @@
 .u-opt-check { width: 18px; height: 18px; accent-color: var(--brand-600); flex: none; }
 .u-row { display: flex; gap: .6rem; flex-wrap: wrap; }
 .u-title-sm { font-size: 1.3rem; }
+.u-gap-14 { gap: 14px !important; }
+.u-strong { font-weight: 600; }
+code, kbd, samp, pre {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  direction: ltr;
+  unicode-bidi: embed;
+}
 /* ---------- فرم ---------- */
 .p-form { display: grid; gap: clamp(14px, 2.4vw, 18px); max-width: 720px; }
 .p-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .p-field > label {
   font-size: .875rem;
-  font-weight: 600;
+  font-weight: var(--fw-medium);
   color: var(--text-2);
 }
 .p-hint { font-size: .875rem; color: var(--text-2); line-height: 1.7; overflow-wrap: anywhere; }
@@ -176,13 +183,13 @@
   border: 1px solid transparent;
 }
 .p-alert.err {
-  background: rgba(220, 38, 38, .07);
-  border-color: rgba(220, 38, 38, .22);
+  background: var(--danger-soft);
+  border-color: var(--danger-border);
   color: var(--error-text);
 }
 .p-alert.ok {
-  background: rgba(15, 157, 88, .08);
-  border-color: rgba(15, 157, 88, .22);
+  background: var(--success-soft);
+  border-color: var(--success-border);
   color: var(--success-text);
 }
 .p-alert.info {
@@ -231,7 +238,7 @@ html[data-theme="dark"] .p-alert.info { color: var(--accent-text); }
 .upload-progress-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; font-size: .875rem; font-weight: 600; }
 .upload-progress-percent { flex: none; color: var(--accent-text); font-variant-numeric: tabular-nums; }
 .upload-progress-track { height: 7px; margin-top: 9px; overflow: hidden; border-radius: 99px; background: var(--border); }
-.upload-progress-fill { display: block; width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--brand-600), var(--teal-500)); transition: width .16s linear; }
+.upload-progress-fill { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--brand-500); transition: width .16s linear; }
 .upload-progress-caption { margin-top: 5px; color: var(--text-2); font-size: .875rem; line-height: 1.6; }
 .upload-progress-message { margin-top: 7px; color: var(--text-2); font-size: .875rem; line-height: 1.65; }
 .upload-progress-message:empty { display: none; }

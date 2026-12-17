@@ -16,7 +16,7 @@
       <span class="b b-blue">{{if $d.PlanTitle}}{{$d.PlanTitle}}{{else}}{{$d.Limits.PlanCode}}{{end}}</span>
     </div>
 
-    <div class="p-grid cols-3" style="gap:14px">
+    <div class="p-grid cols-3 u-gap-14">
       <div class="p-metric">
         <span class="p-metric-label">آزمون فعال</span>
         <strong class="p-metric-value">{{fa $d.Active}}<small>/ {{fa $d.Limits.MaxActiveExams}}</small></strong>
@@ -145,7 +145,7 @@
         <tr><td>پایش زنده</td>{{range $d.Plans}}<td>{{if .CanLive}}✓{{else}}—{{end}}</td>{{end}}</tr>
         <tr><td>برند اختصاصی</td>{{range $d.Plans}}<td>{{if .CanWhiteLabel}}✓{{else}}—{{end}}</td>{{end}}</tr>
         <tr><td>پیامک</td>{{range $d.Plans}}<td>{{if .CanSMS}}✓{{else}}—{{end}}</td>{{end}}</tr>
-        <tr><td>هزینه ماهانه</td>{{range $d.Plans}}<td style="font-weight:600">{{.Price}}</td>{{end}}</tr>
+        <tr><td>هزینه ماهانه</td>{{range $d.Plans}}<td class="u-strong">{{.Price}}</td>{{end}}</tr>
       </tbody>
     </table>
   </div>

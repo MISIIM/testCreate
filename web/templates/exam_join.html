@@ -31,7 +31,7 @@
     {{if or $d.Closed $d.NotStart}}
       <a class="p-btn" href="/">بازگشت به سایت</a>
     {{else}}
-    <form method="post" action="/e/{{$e.Code}}/start" class="p-form" style="max-width:none;gap:.9rem">
+    <form method="post" action="/e/{{$e.Code}}/start" class="p-form join-start-form">
       <input type="hidden" name="_csrf" value="{{.CSRF}}">
       <div class="p-field">
         <label for="name">نام و نام خانوادگی</label>
@@ -47,10 +47,10 @@
       {{if eq $d.AccessMode "password"}}
       <div class="p-field"><label for="password">رمز ورود</label><input class="p-input" id="password" name="password" type="password" required autocomplete="current-password"></div>
       {{end}}
-      <button class="p-btn primary" type="submit" style="width:100%;min-height:46px">
+      <button class="p-btn primary join-start-btn" type="submit">
         شروع آزمون
       </button>
-      <p class="p-hint" style="text-align:center;margin:0">
+      <p class="p-hint join-start-note">
         با شروع، زمان‌سنج فعال می‌شود و پاسخ‌ها خودکار ذخیره می‌شوند. پس از پایان زمان، سرور تا ۱۰ ثانیه دیگر درخواست‌های پاسخ را می‌پذیرد.
       </p>
     </form>
