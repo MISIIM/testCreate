@@ -1,0 +1,9 @@
+{{define "content"}}{{$d := .Data}}{{$s := $d.Survey}}
+<div class="u-row"><a class="p-btn" href="/app/surveys/{{$s.ID}}">بازگشت به نظرسنجی</a> <a class="p-btn" href="/app/surveys/{{$s.ID}}/results.csv">دریافت CSV همه پاسخ‌ها</a></div>
+<p>تعداد کل پاسخ‌ها: <strong>{{fa $d.Total}}</strong></p>
+<p class="p-hint">درصد هر گزینه نسبت به تعداد پاسخ‌دهندگان همان سؤال است؛ در چندگزینه‌ای مجموع درصدها ممکن است بیشتر از ۱۰۰ باشد.</p>
+{{range $d.Questions}}{{if .Choice}}<section class="p-card"><h2>{{.Body}}</h2><p>{{fa .Answered}} نفر به این سؤال پاسخ داده‌اند.</p><ul>{{range .Options}}<li>{{.Text}}: {{fa .Count}} انتخاب ({{fa .Percent}}٪)</li>{{end}}</ul></section>{{end}}{{end}}
+<h2>پاسخ‌های ثبت‌شده</h2>
+{{if $d.Responses}}<div class="p-table-wrap"><table class="p-table"><thead><tr>{{if $s.Identified}}<th scope="col">نام</th><th scope="col">تماس</th>{{end}}{{range $d.Questions}}<th scope="col">{{.Body}}</th>{{end}}</tr></thead><tbody>{{range $d.Responses}}<tr>{{if $s.Identified}}<td>{{.Name}}</td><td>{{.Mobile}}</td>{{end}}{{range .Answers}}<td class="survey-preline">{{.}}</td>{{end}}</tr>{{end}}</tbody></table></div>
+<nav class="p-pager" aria-label="صفحه‌بندی پاسخ‌ها">{{if $d.Prev}}<a class="p-btn sm" href="?page={{$d.Prev}}">صفحه قبل</a>{{end}}<span>صفحه {{fa $d.Page}}</span>{{if $d.Next}}<a class="p-btn sm" href="?page={{$d.Next}}">صفحه بعد</a>{{end}}</nav>
+{{else}}<p>هنوز پاسخی ثبت نشده است.</p>{{end}}{{end}}

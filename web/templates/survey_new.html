@@ -1,0 +1,11 @@
+{{define "content"}}{{$d := .Data}}
+{{if $d.Error}}<p class="p-alert err" role="alert">{{$d.Error}}</p>{{end}}
+<form class="p-form" method="post" action="/app/surveys">
+<input type="hidden" name="_csrf" value="{{.CSRF}}">
+<div class="p-field"><label for="survey-title">عنوان نظرسنجی</label><input class="p-input" id="survey-title" name="title" required maxlength="200" value="{{$d.Title}}"></div>
+<div class="p-field"><label for="survey-description">توضیح برای پاسخ‌دهندگان <span class="p-hint">اختیاری</span></label><textarea class="p-textarea" id="survey-description" name="description" maxlength="4000">{{$d.Description}}</textarea></div>
+<fieldset class="p-field"><legend>مشخصات پاسخ‌دهنده</legend><label><input type="radio" name="identity" value="anonymous" {{if not $d.Identified}}checked{{end}}> ناشناس؛ نام و شماره درخواست نشود</label><label><input type="radio" name="identity" value="identified" {{if $d.Identified}}checked{{end}}> با مشخصات؛ نام لازم و شماره تماس اختیاری</label><p class="p-hint">مشخصات واردشده احراز هویت نمی‌شوند.</p></fieldset>
+<div class="p-field"><label for="survey-start">شروع <span class="p-hint">اختیاری</span></label><input class="p-input" type="datetime-local" name="starts" id="survey-start" value="{{$d.Starts}}"></div>
+<div class="p-field"><label for="survey-end">پایان <span class="p-hint">اختیاری</span></label><input class="p-input" type="datetime-local" name="ends" id="survey-end" value="{{$d.Ends}}"><p class="p-hint">تاریخ‌ها میلادی و زمان‌ها بر اساس ساعت تهران هستند. بدون تاریخ، نظرسنجی تا زمان بستن دستی باز می‌ماند.</p></div>
+<div class="p-actions"><button class="p-btn primary" type="submit">ساخت پیش‌نویس</button><a class="p-btn" href="/app/surveys">انصراف</a></div>
+</form>{{end}}

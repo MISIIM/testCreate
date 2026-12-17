@@ -79,9 +79,14 @@ func Logger(log *slog.Logger) func(http.Handler) http.Handler {
 			} else if sw.status >= 400 {
 				level = slog.LevelWarn
 			}
+			path := r.URL.Path
+			// Survey links are bearer capabilities; do not persist them in access logs.
+			if strings.HasPrefix(path, "/s/") {
+				path = "/s/[redacted]"
+			}
 			log.Log(r.Context(), level, "http",
 				"method", r.Method,
-				"path", r.URL.Path,
+				"path", path,
 				"status", sw.status,
 				"bytes", sw.bytes,
 				"dur_ms", time.Since(start).Milliseconds(),
@@ -97,7 +102,11 @@ func Recover(log *slog.Logger) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			defer func() {
 				if rec := recover(); rec != nil {
-					log.Error("panic", "err", rec, "path", r.URL.Path, "request_id", RequestID(r.Context()))
+					path := r.URL.Path
+					if strings.HasPrefix(path, "/s/") {
+						path = "/s/[redacted]"
+					}
+					log.Error("panic", "err", rec, "path", path, "request_id", RequestID(r.Context()))
 					http.Error(w, "خطای داخلی سرور", http.StatusInternalServerError)
 				}
 			}()
