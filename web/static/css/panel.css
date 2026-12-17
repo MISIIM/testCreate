@@ -1805,3 +1805,14 @@ html[data-theme="dark"] .dash-stat { box-shadow:none;border-color:var(--border);
   .question-dialog { width: 100%; max-width: none; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; }
   .question-dialog .p-question-actions { display: flex; flex-wrap: wrap; }
 }
+
+/* Survey form and result presentation, shared by public and panel pages. */
+.survey-public-wrap { width: min(100% - 2rem, 760px); margin: 2rem auto; }
+.survey-public-card { padding: clamp(1rem, 4vw, 2rem); }
+.survey-public-card h1 { overflow-wrap: anywhere; }
+.survey-preline { white-space: pre-wrap; overflow-wrap: anywhere; }
+.survey-question { border: 1px solid var(--border); border-radius: var(--r-md); padding: 1rem; margin: 1rem 0; min-width: 0; }
+.survey-question legend { font-weight: 700; overflow-wrap: anywhere; }
+.survey-question legend span { font-size: .875rem; font-weight: 400; }
+.survey-choice { display: flex; gap: .5rem; align-items: flex-start; margin-block: .65rem; overflow-wrap: anywhere; }
+#survey-copy[hidden], #survey-options-field[hidden] { display: none !important; }

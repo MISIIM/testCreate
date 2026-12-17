@@ -1,0 +1,3 @@
+{{define "content"}}{{$s := .Data.Survey}}
+<section class="p-card"><h2>حذف نظرسنجی «{{$s.Title}}»</h2><p class="p-alert err">این کار تمام سؤال‌ها و {{fa $s.ResponseCount}} پاسخ ثبت‌شده را برای همیشه حذف می‌کند و قابل بازگشت نیست. لینک عمومی نیز از کار می‌افتد.</p>
+<form method="post" action="/app/surveys/{{$s.ID}}/delete"><input type="hidden" name="_csrf" value="{{.CSRF}}"><label><input type="checkbox" name="confirm" value="yes" required> حذف نظرسنجی و همه پاسخ‌ها را تأیید می‌کنم.</label><div class="p-actions"><button class="p-btn danger" type="submit">حذف دائمی</button><a class="p-btn" href="/app/surveys/{{$s.ID}}">انصراف</a></div></form></section>{{end}}

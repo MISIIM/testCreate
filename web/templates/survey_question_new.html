@@ -1,0 +1,11 @@
+{{define "content"}}{{$d := .Data}}
+{{if $d.Error}}<p class="p-alert err" role="alert">{{$d.Error}}</p>{{end}}
+<form id="survey-question-form" class="p-form" method="post" action="/app/surveys/{{$d.Survey.ID}}/questions">
+<input type="hidden" name="_csrf" value="{{.CSRF}}">
+<div class="p-field"><label for="survey-question-type">نوع سؤال</label><select class="p-select" id="survey-question-type" name="type">
+<option value="single_choice" {{if eq $d.FormType "single_choice"}}selected{{end}}>تک‌گزینه‌ای</option><option value="multi_choice" {{if eq $d.FormType "multi_choice"}}selected{{end}}>چندگزینه‌ای</option><option value="short_text" {{if eq $d.FormType "short_text"}}selected{{end}}>پاسخ کوتاه</option><option value="long_text" {{if eq $d.FormType "long_text"}}selected{{end}}>پاسخ بلند</option></select></div>
+<div class="p-field"><label for="survey-question-body">متن سؤال</label><textarea class="p-textarea" id="survey-question-body" name="body" maxlength="2000" required>{{$d.Body}}</textarea></div>
+<div class="p-field" id="survey-options-field"><label for="survey-options">گزینه‌ها</label><textarea class="p-textarea" id="survey-options" name="options" aria-describedby="survey-options-hint">{{$d.Options}}</textarea><p id="survey-options-hint" class="p-hint">برای سؤال‌های گزینه‌ای هر گزینه را در یک خط بنویسید؛ حداقل ۲ و حداکثر ۱۰ گزینه. برای پاسخ متنی لازم نیست.</p></div>
+<label><input type="checkbox" name="required" {{if $d.Required}}checked{{end}}> پاسخ به این سؤال اجباری است</label>
+<div class="p-actions"><button type="submit" class="p-btn primary">ذخیره سؤال</button><a class="p-btn" href="/app/surveys/{{$d.Survey.ID}}">بازگشت</a></div>
+</form>{{end}}

@@ -1,0 +1,10 @@
+{{define "content"}}{{$d := .Data}}
+<div class="u-row"><a class="p-btn primary" href="/app/surveys/new">ساخت نظرسنجی</a></div>
+<p class="p-hint">سقف مستقل این پلن: {{fa $d.MaxActive}} نظرسنجی منتشرشده هم‌زمان و {{fa $d.MaxResponses}} پاسخ برای هر نظرسنجی. این سهمیه از سهمیه آزمون جداست.</p>
+{{if $d.Surveys}}
+<div class="p-table-wrap"><table class="p-table"><thead><tr><th scope="col">عنوان</th><th scope="col">وضعیت</th><th scope="col">هویت</th><th scope="col">سؤال</th><th scope="col">پاسخ</th><th scope="col">عملیات</th></tr></thead><tbody>
+{{range $d.Surveys}}<tr><td>{{.Title}}</td><td>{{.StatusLabel}}</td><td>{{if .Identified}}با مشخصات{{else}}ناشناس{{end}}</td><td>{{fa .QuestionCount}}</td><td>{{fa .ResponseCount}}</td><td><a class="p-btn sm" href="/app/surveys/{{.ID}}" aria-label="مدیریت نظرسنجی {{.Title}}">مدیریت</a> <a class="p-btn sm" href="/app/surveys/{{.ID}}/results" aria-label="نتایج نظرسنجی {{.Title}}">نتایج</a></td></tr>{{end}}
+</tbody></table></div>
+<nav class="p-pager" aria-label="صفحه‌بندی نظرسنجی‌ها">{{if $d.Prev}}<a class="p-btn sm" href="?page={{$d.Prev}}">صفحه قبل</a>{{end}}<span>صفحه {{fa $d.Page}}</span>{{if $d.Next}}<a class="p-btn sm" href="?page={{$d.Next}}">صفحه بعد</a>{{end}}</nav>
+{{else}}<div class="p-empty"><h2>هنوز نظرسنجی نساخته‌اید</h2><p>نظرسنجی از آزمون و نمره مستقل است.</p></div>{{end}}
+{{end}}
