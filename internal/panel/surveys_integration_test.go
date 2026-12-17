@@ -228,6 +228,132 @@ func TestSurveyLifecycleIntegration(t *testing.T) {
 		t.Fatalf("deleted public page %d", page.Code)
 	}
 
+	// Multi-item survey, individual scale values and stale structure protection.
+	created = request(owner, "POST", "/app/surveys", url.Values{"title": {"Evaluation"}, "identity": {"anonymous"}, "item_label": {"Product"}, "items": {"A\nB\nC"}, "selection_limit": {"30"}, "allow_repeat": {"on"}}, 0, "", nil, a.CreateSurvey)
+	if created.Code != 303 {
+		t.Fatalf("evaluation create: %d %s", created.Code, created.Body.String())
+	}
+	var eid, eqid, version int64
+	var ecode string
+	must(d.SQL().QueryRow(`SELECT id,code FROM surveys WHERE tenant_id=$1 AND title='Evaluation'`, tenant).Scan(&eid, &ecode))
+	question = request(owner, "POST", "/app/surveys/1/questions", url.Values{"body": {"Role"}, "type": {"single_choice"}, "options": {"Buyer\nSeller"}, "required": {"on"}}, eid, "", nil, a.CreateSurveyQuestion)
+	if question.Code != 303 {
+		t.Fatal("general question")
+	}
+	var generalID int64
+	must(d.SQL().QueryRow(`SELECT id FROM survey_questions WHERE survey_id=$1 AND body='Role'`, eid).Scan(&generalID))
+	question = request(owner, "POST", "/app/surveys/1/questions", url.Values{"body": {"Quality"}, "type": {"scale"}, "options": {"Bad\nGood"}, "required": {"on"}, "scope": {"item"}}, eid, "", nil, a.CreateSurveyQuestion)
+	if question.Code != 303 {
+		t.Fatalf("evaluation question %d %s", question.Code, question.Body.String())
+	}
+	must(d.SQL().QueryRow(`SELECT q.id,s.structure_version FROM survey_questions q JOIN surveys s ON s.id=q.survey_id WHERE q.survey_id=$1 AND q.per_item`, eid).Scan(&eqid, &version))
+	publish = request(owner, "POST", "/app/surveys/1/status", url.Values{"action": {"publish"}}, eid, "", nil, a.SurveyStatus)
+	if strings.Contains(publish.Header().Get("Location"), "limit") {
+		t.Fatal("evaluation publish")
+	}
+	page = request(nil, "GET", "/s/"+ecode, nil, 0, ecode, nil, a.SurveyPublic)
+	if !strings.Contains(page.Body.String(), "Product") {
+		t.Fatalf("selection page: %d %s", page.Code, page.Body.String())
+	}
+	var ecookie *http.Cookie
+	for _, c := range page.Result().Cookies() {
+		if c.Name == surveyCookieName(ecode) {
+			ecookie = c
+		}
+	}
+	if ecookie == nil {
+		t.Fatal("missing evaluation cookie")
+	}
+	page = request(nil, "GET", "/s/"+ecode+"?step=items&item=0&item=1", nil, 0, ecode, ecookie, a.SurveyPublic)
+	if !strings.Contains(page.Body.String(), "item_0_q_") || !strings.Contains(page.Body.String(), "item_1_q_") {
+		t.Fatalf("item form: %d %s", page.Code, page.Body.String())
+	}
+	values = url.Values{"q_" + strconv.FormatInt(generalID, 10): {"0"}, "item": {"0", "1"}, "structure_version": {strconv.FormatInt(version, 10)}, "item_0_q_" + strconv.FormatInt(eqid, 10): {"1"}, "item_1_q_" + strconv.FormatInt(eqid, 10): {"na"}}
+	values.Set("structure_version", "1")
+	invalid = request(nil, "POST", "/s/"+ecode, values, 0, ecode, ecookie, a.SubmitSurvey)
+	if !strings.Contains(invalid.Body.String(), "ساختار نظرسنجی تغییر کرده") {
+		t.Fatalf("stale structure: %s", invalid.Body.String())
+	}
+	values.Set("structure_version", strconv.FormatInt(version, 10))
+	valid = request(nil, "POST", "/s/"+ecode, values, 0, ecode, ecookie, a.SubmitSurvey)
+	if valid.Code != 303 {
+		t.Fatalf("evaluation submit: %d %s", valid.Code, valid.Body.String())
+	}
+	valid = request(nil, "POST", "/s/"+ecode, values, 0, ecode, ecookie, a.SubmitSurvey)
+	if valid.Code != 303 {
+		t.Fatalf("repeated evaluation: %d %s", valid.Code, valid.Body.String())
+	}
+	var rawItems string
+	must(d.SQL().QueryRow(`SELECT item_answers::text FROM survey_responses WHERE survey_id=$1 LIMIT 1`, eid).Scan(&rawItems))
+	if !strings.Contains(rawItems, "na") {
+		t.Fatalf("item answers: %s", rawItems)
+	}
+
+	lockedConfig := request(owner, "POST", "/app/surveys/1/configure", url.Values{"item_label": {"Changed"}, "items": {"X"}, "selection_limit": {"30"}}, eid, "", nil, a.SaveSurveyConfiguration)
+	if !strings.Contains(lockedConfig.Header().Get("Location"), "locked") {
+		t.Fatalf("configuration not locked: %d %s", lockedConfig.Code, lockedConfig.Body.String())
+	}
+	copied := request(owner, "POST", "/app/surveys/1/copy", nil, eid, "", nil, a.CopySurvey)
+	if copied.Code != 303 {
+		t.Fatalf("copy failed: %d", copied.Code)
+	}
+	var copyID int64
+	must(d.SQL().QueryRow(`SELECT id FROM surveys WHERE tenant_id=$1 AND title LIKE 'Evaluation %'`, tenant).Scan(&copyID))
+	must(d.SQL().QueryRow(`SELECT count(*) FROM survey_questions WHERE survey_id=$1`, copyID).Scan(&n))
+	if n != 2 {
+		t.Fatalf("copied questions %d", n)
+	}
+	must(d.SQL().QueryRow(`SELECT count(*) FROM survey_responses WHERE survey_id=$1`, copyID).Scan(&n))
+	if n != 0 {
+		t.Fatal("copy included responses")
+	}
+	result = request(owner, "GET", "/app/surveys/1/results?item=0&filter="+url.QueryEscape(strconv.FormatInt(generalID, 10)+":0"), nil, eid, "", nil, a.SurveyResults)
+	if result.Code != 200 || !strings.Contains(result.Body.String(), "Good") || !strings.Contains(result.Body.String(), "میانگین") || !strings.Contains(result.Body.String(), "Buyer") {
+		t.Fatalf("evaluation results %d %s", result.Code, result.Body.String())
+	}
+	summary := request(owner, "GET", "/app/surveys/1/results?format=csv&filter="+url.QueryEscape(strconv.FormatInt(generalID, 10)+":0"), nil, eid, "", nil, a.SurveyResults)
+	reader = csv.NewReader(strings.NewReader(strings.TrimPrefix(summary.Body.String(), "\ufeff")))
+	records, e = reader.ReadAll()
+	must(e)
+	if summary.Code != 200 || len(records) < 3 || !strings.Contains(records[0][1], "Buyer") {
+		t.Fatalf("filtered summary: %#v", records)
+	}
+	foreign = request(outsider, "GET", "/app/surveys/1/results", nil, eid, "", nil, a.SurveyResults)
+	if foreign.Code != 404 {
+		t.Fatalf("evaluation tenant boundary: %d", foreign.Code)
+	}
+	denied = request(viewer, "GET", "/app/surveys/1/results", nil, eid, "", nil, a.SurveyResults)
+	if denied.Code != 403 {
+		t.Fatalf("evaluation viewer boundary: %d", denied.Code)
+	}
+	denied = request(viewer, "GET", "/app/surveys/1/results.csv", nil, eid, "", nil, a.ExportSurveyResults)
+	if denied.Code != 403 {
+		t.Fatalf("evaluation viewer CSV: %d", denied.Code)
+	}
+	invalid = request(owner, "GET", "/app/surveys/1/results?filter=999:0", nil, eid, "", nil, a.SurveyResults)
+	if invalid.Code != 400 {
+		t.Fatalf("invalid filter %d", invalid.Code)
+	}
+	export = request(owner, "GET", "/app/surveys/1/results.csv", nil, eid, "", nil, a.ExportSurveyResults)
+	reader = csv.NewReader(strings.NewReader(strings.TrimPrefix(export.Body.String(), "\ufeff")))
+	records, e = reader.ReadAll()
+	must(e)
+	if len(records) != 5 || !strings.Contains(strings.Join(records[1], ","), "Good") {
+		t.Fatalf("evaluation csv %#v", records)
+	}
+
+	// Simulate browser-limited mode and verify a duplicate cannot be resubmitted.
+	_, e = d.SQL().Exec(`UPDATE surveys SET allow_repeat=false WHERE id=$1`, eid)
+	must(e)
+	valid = request(nil, "POST", "/s/"+ecode, values, 0, ecode, ecookie, a.SubmitSurvey)
+	if valid.Code != 303 {
+		t.Fatalf("limited evaluation first: %d", valid.Code)
+	}
+	invalid = request(nil, "POST", "/s/"+ecode, values, 0, ecode, ecookie, a.SubmitSurvey)
+	if !strings.Contains(invalid.Body.String(), "قبلاً پاسخی ثبت") || strings.Contains(invalid.Body.String(), "item_0_q_") {
+		t.Fatal("duplicate evaluation form was displayed")
+	}
+
 	// Publication and response quotas are separate from exam quotas and atomic.
 	var plan int64
 	must(d.SQL().QueryRow(`INSERT INTO plans(code,title,kind,duration_days,survey_max_active,survey_max_responses) VALUES($1,'Test','free',1,1,1) RETURNING id`, fmt.Sprintf("survey-quota-%d", xid)).Scan(&plan))

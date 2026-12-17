@@ -27,29 +27,47 @@ type survey struct {
 	Identified                       bool
 	Starts, Ends                     sql.NullTime
 	QuestionCount, ResponseCount     int
+	ItemLabel                        string
+	Items                            []surveyItem
+	SelectionLimit                   int
+	AllowRepeat                      bool
+	StructureVersion                 int64
+}
+type surveyItem struct {
+	Index     int
+	Name      string
+	Selected  bool
+	Questions []surveyQuestion
 }
 type surveyOption struct {
 	Text, Value string
 	Selected    bool
+	Score       int
 	Count       int
 	Percent     string
 }
 type surveyQuestion struct {
-	ID                       int64
-	Answered                 int
-	Body, Type, Value, Error string
-	Required                 bool
-	Options                  []surveyOption
+	ID                                          int64
+	Answered, ValidCount, Unavailable, ScoreSum int
+	Average                                     string
+	Body, Type, Value, Error                    string
+	FieldName                                   string
+	Required, PerItem, NotApplicable            bool
+	Options                                     []surveyOption
 }
 
-func (q surveyQuestion) Choice() bool { return q.Type == "single_choice" || q.Type == "multi_choice" }
-func (q surveyQuestion) Long() bool   { return q.Type == "long_text" }
+func (q surveyQuestion) Choice() bool {
+	return q.Type == "single_choice" || q.Type == "multi_choice" || q.Type == "scale"
+}
+func (q surveyQuestion) Long() bool { return q.Type == "long_text" }
 func (q surveyQuestion) TypeLabel() string {
 	switch q.Type {
 	case "single_choice":
 		return "تک‌گزینه‌ای"
 	case "multi_choice":
 		return "چندگزینه‌ای"
+	case "scale":
+		return "مقیاس"
 	case "short_text":
 		return "پاسخ کوتاه"
 	case "long_text":
@@ -82,15 +100,17 @@ func (s survey) StatusLabel() string {
 }
 
 type surveyPage struct {
-	Survey                                                                   survey
-	Questions                                                                []surveyQuestion
-	Surveys                                                                  []survey
-	Responses                                                                []surveyResponse
-	Error, Notice, Title, Description, Starts, Ends, FormType, Options, Body string
-	Name, Mobile                                                             string
-	Required, Identified, Preview, Done, CanEdit                             bool
-	Link                                                                     string
-	Page, Prev, Next, Total, MaxActive, MaxResponses                         int
+	Survey                                                                         survey
+	Questions                                                                      []surveyQuestion
+	Surveys                                                                        []survey
+	Responses                                                                      []surveyResponse
+	Error, Notice, Title, Description, Starts, Ends, FormType, Options, Body       string
+	Name, Mobile, ItemLabel, ItemText                                              string
+	Required, Identified, Preview, Done, CanEdit, PerItem, AllowRepeat, SelectStep bool
+	SelectionLimit                                                                 int
+	Items                                                                          []surveyItem
+	Link                                                                           string
+	Page, Prev, Next, Total, MaxActive, MaxResponses                               int
 }
 
 func surveyCode() (string, error) {
@@ -128,15 +148,26 @@ func (a *App) surveyQuota(ctx context.Context, u *auth.User) (int, int, error) {
 }
 func surveyLoad(ctx context.Context, tx *sql.Tx, id, tenant int64, lock bool) (survey, error) {
 	s := survey{}
-	query := `SELECT id,tenant_id,code,title,description,status,identified,starts_at,ends_at FROM surveys WHERE id=$1 AND tenant_id=$2`
+	query := `SELECT id,tenant_id,code,title,description,status,identified,starts_at,ends_at,item_label,items,item_selection_limit,allow_repeat,structure_version FROM surveys WHERE id=$1 AND tenant_id=$2`
 	if lock {
 		query += ` FOR UPDATE`
 	}
-	err := tx.QueryRowContext(ctx, query, id, tenant).Scan(&s.ID, &s.TenantID, &s.Code, &s.Title, &s.Description, &s.Status, &s.Identified, &s.Starts, &s.Ends)
-	return s, err
+	var raw []byte
+	err := tx.QueryRowContext(ctx, query, id, tenant).Scan(&s.ID, &s.TenantID, &s.Code, &s.Title, &s.Description, &s.Status, &s.Identified, &s.Starts, &s.Ends, &s.ItemLabel, &raw, &s.SelectionLimit, &s.AllowRepeat, &s.StructureVersion)
+	if err != nil {
+		return s, err
+	}
+	var names []string
+	if err = json.Unmarshal(raw, &names); err != nil {
+		return s, err
+	}
+	for i, name := range names {
+		s.Items = append(s.Items, surveyItem{Index: i, Name: name})
+	}
+	return s, nil
 }
 func surveyQuestions(ctx context.Context, tx *sql.Tx, s survey) ([]surveyQuestion, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id,body,type,required,options FROM survey_questions WHERE tenant_id=$1 AND survey_id=$2 ORDER BY sort_order,id`, s.TenantID, s.ID)
+	rows, err := tx.QueryContext(ctx, `SELECT id,body,type,required,options,per_item FROM survey_questions WHERE tenant_id=$1 AND survey_id=$2 ORDER BY sort_order,id`, s.TenantID, s.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -145,15 +176,16 @@ func surveyQuestions(ctx context.Context, tx *sql.Tx, s survey) ([]surveyQuestio
 	for rows.Next() {
 		var q surveyQuestion
 		var raw []byte
-		if err = rows.Scan(&q.ID, &q.Body, &q.Type, &q.Required, &raw); err != nil {
+		if err = rows.Scan(&q.ID, &q.Body, &q.Type, &q.Required, &raw, &q.PerItem); err != nil {
 			return nil, err
 		}
+		q.FieldName = "q_" + strconv.FormatInt(q.ID, 10)
 		var options []string
 		if err = json.Unmarshal(raw, &options); err != nil {
 			return nil, err
 		}
 		for i, o := range options {
-			q.Options = append(q.Options, surveyOption{Text: o, Value: strconv.Itoa(i)})
+			q.Options = append(q.Options, surveyOption{Text: o, Value: strconv.Itoa(i), Score: i + 1})
 		}
 		out = append(out, q)
 	}
@@ -246,10 +278,19 @@ func (a *App) CreateSurvey(w http.ResponseWriter, r *http.Request) {
 	if u == nil {
 		return
 	}
-	d := surveyPage{Title: strings.TrimSpace(r.FormValue("title")), Description: strings.TrimSpace(r.FormValue("description")), Identified: r.FormValue("identity") == "identified", Starts: r.FormValue("starts"), Ends: r.FormValue("ends")}
+	d := surveyPage{Title: strings.TrimSpace(r.FormValue("title")), Description: strings.TrimSpace(r.FormValue("description")), Identified: r.FormValue("identity") == "identified", Starts: r.FormValue("starts"), Ends: r.FormValue("ends"), ItemLabel: strings.TrimSpace(r.FormValue("item_label")), ItemText: r.FormValue("items"), AllowRepeat: r.FormValue("allow_repeat") == "on"}
+	names, itemErr := parseSurveyItems(d.ItemLabel, d.ItemText)
+	d.SelectionLimit = 30
+	if r.FormValue("selection_limit") != "" {
+		d.SelectionLimit, _ = strconv.Atoi(r.FormValue("selection_limit"))
+	}
 	start, se := parseSurveyTime(d.Starts)
 	end, ee := parseSurveyTime(d.Ends)
-	if d.Title == "" || utf8.RuneCountInString(d.Title) > 200 || utf8.RuneCountInString(d.Description) > 4000 {
+	if itemErr != nil {
+		d.Error = itemErr.Error()
+	} else if d.SelectionLimit < 1 || d.SelectionLimit > 30 {
+		d.Error = "سقف انتخاب باید بین ۱ تا ۳۰ باشد."
+	} else if d.Title == "" || utf8.RuneCountInString(d.Title) > 200 || utf8.RuneCountInString(d.Description) > 4000 {
 		d.Error = "عنوان را وارد کنید (حداکثر ۲۰۰ نویسه)؛ توضیح حداکثر ۴۰۰۰ نویسه است."
 	} else if se != nil || ee != nil {
 		d.Error = "زمان شروع یا پایان معتبر نیست."
@@ -268,8 +309,9 @@ func (a *App) CreateSurvey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var id int64
+	itemJSON, _ := json.Marshal(names)
 	err = a.DB.InScope(r.Context(), surveyScope(u), func(ctx context.Context, tx *sql.Tx) error {
-		if e := tx.QueryRowContext(ctx, `INSERT INTO surveys(tenant_id,code,title,description,identified,starts_at,ends_at) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`, u.TenantID, code, d.Title, d.Description, d.Identified, start, end).Scan(&id); e != nil {
+		if e := tx.QueryRowContext(ctx, `INSERT INTO surveys(tenant_id,code,title,description,identified,starts_at,ends_at,item_label,items,item_selection_limit,allow_repeat) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11) RETURNING id`, u.TenantID, code, d.Title, d.Description, d.Identified, start, end, d.ItemLabel, string(itemJSON), d.SelectionLimit, d.AllowRepeat).Scan(&id); e != nil {
 			return e
 		}
 		_, e := tx.ExecContext(ctx, `INSERT INTO survey_public_index(code,survey_id,tenant_id) VALUES($1,$2,$3)`, code, id, u.TenantID)
@@ -316,6 +358,8 @@ func (a *App) SurveyDetail(w http.ResponseWriter, r *http.Request) {
 		d.Error = "پس از ثبت اولین پاسخ، سؤال‌ها قابل تغییر نیستند."
 	case "limit":
 		d.Error = "سقف نظرسنجی فعال پلن تکمیل است، زمان پایان گذشته یا نظرسنجی سؤال ندارد."
+	case "copied":
+		d.Notice = "کپی پیش‌نویس بدون پاسخ و زمان‌بندی ساخته شد."
 	case "saved":
 		d.Notice = "تغییرات ذخیره شد."
 	case "last":
@@ -355,7 +399,7 @@ func (a *App) CreateSurveyQuestion(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, 404, "نظرسنجی پیدا نشد.")
 		return
 	}
-	d := surveyPage{Body: strings.TrimSpace(r.FormValue("body")), FormType: r.FormValue("type"), Options: r.FormValue("options"), Required: r.FormValue("required") == "on"}
+	d := surveyPage{Body: strings.TrimSpace(r.FormValue("body")), FormType: r.FormValue("type"), Options: r.FormValue("options"), Required: r.FormValue("required") == "on", PerItem: r.FormValue("scope") == "item"}
 	var opts []string
 	for _, o := range strings.Split(strings.ReplaceAll(d.Options, "\r\n", "\n"), "\n") {
 		o = strings.TrimSpace(o)
@@ -366,9 +410,9 @@ func (a *App) CreateSurveyQuestion(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case d.Body == "" || utf8.RuneCountInString(d.Body) > 2000:
 		d.Error = "متن سؤال باید بین ۱ تا ۲۰۰۰ نویسه باشد."
-	case d.FormType != "single_choice" && d.FormType != "multi_choice" && d.FormType != "short_text" && d.FormType != "long_text":
+	case d.FormType != "single_choice" && d.FormType != "multi_choice" && d.FormType != "short_text" && d.FormType != "long_text" && d.FormType != "scale":
 		d.Error = "نوع سؤال معتبر نیست."
-	case (d.FormType == "single_choice" || d.FormType == "multi_choice") && (len(opts) < 2 || len(opts) > surveyMaxOptions):
+	case (d.FormType == "single_choice" || d.FormType == "multi_choice" || d.FormType == "scale") && (len(opts) < 2 || len(opts) > surveyMaxOptions):
 		d.Error = "برای سؤال گزینه‌ای ۲ تا ۱۰ گزینه بنویسید."
 	}
 	for _, o := range opts {
@@ -390,6 +434,10 @@ func (a *App) CreateSurveyQuestion(w http.ResponseWriter, r *http.Request) {
 			if e != nil {
 				return e
 			}
+			if d.PerItem && len(d.Survey.Items) == 0 {
+				d.Error = "ابتدا موارد قابل ارزیابی را تعریف کنید."
+				return nil
+			}
 			if e = tx.QueryRowContext(ctx, `SELECT count(*) FROM survey_responses WHERE tenant_id=$1 AND survey_id=$2`, u.TenantID, id).Scan(&exists); e != nil {
 				return e
 			}
@@ -404,7 +452,11 @@ func (a *App) CreateSurveyQuestion(w http.ResponseWriter, r *http.Request) {
 				d.Error = "حداکثر ۵۰ سؤال مجاز است."
 				return nil
 			}
-			_, e = tx.ExecContext(ctx, `INSERT INTO survey_questions(tenant_id,survey_id,body,type,required,options,sort_order) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7)`, u.TenantID, id, d.Body, d.FormType, d.Required, string(raw), exists+1)
+			_, e = tx.ExecContext(ctx, `INSERT INTO survey_questions(tenant_id,survey_id,body,type,required,options,sort_order,per_item) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7,$8)`, u.TenantID, id, d.Body, d.FormType, d.Required, string(raw), exists+1, d.PerItem)
+			if e != nil {
+				return e
+			}
+			_, e = tx.ExecContext(ctx, `UPDATE surveys SET structure_version=structure_version+1 WHERE id=$1 AND tenant_id=$2`, id, u.TenantID)
 			return e
 		})
 		if err != nil {
@@ -423,7 +475,15 @@ func (a *App) CreateSurveyQuestion(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if d.Survey.ID == 0 {
-			d.Survey.ID = id
+			err := a.DB.InScope(r.Context(), surveyScope(u), func(ctx context.Context, tx *sql.Tx) error {
+				var e error
+				d.Survey, e = surveyLoad(ctx, tx, id, u.TenantID, false)
+				return e
+			})
+			if err != nil {
+				a.surveyFail(w, r, err)
+				return
+			}
 		}
 		a.render(w, r, "panel", "survey_question_new", "افزودن سؤال — OmegaForm", "", d)
 		return
@@ -471,6 +531,10 @@ func (a *App) DeleteSurveyQuestion(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		_, e = tx.ExecContext(ctx, `DELETE FROM survey_questions WHERE id=$1 AND tenant_id=$2 AND survey_id=$3`, qid, u.TenantID, id)
+		if e != nil {
+			return e
+		}
+		_, e = tx.ExecContext(ctx, `UPDATE surveys SET structure_version=structure_version+1 WHERE id=$1 AND tenant_id=$2`, id, u.TenantID)
 		return e
 	})
 	if err != nil {
