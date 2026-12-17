@@ -28,6 +28,10 @@ func surveyDisplayAnswers(qs []surveyQuestion, raw []byte) ([]string, error) {
 		var shown []string
 		for _, v := range answers[strconv.FormatInt(q.ID, 10)] {
 			if q.Choice() {
+				if q.Type == "scale" && v == "na" {
+					shown = append(shown, "تجربه ندارم / قابل ارزیابی نیست")
+					continue
+				}
 				n, e := strconv.Atoi(v)
 				if e == nil && n >= 0 && n < len(q.Options) {
 					shown = append(shown, q.Options[n].Text)
@@ -50,8 +54,17 @@ func (a *App) SurveyResults(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, 404, "نظرسنجی پیدا نشد.")
 		return
 	}
+	eval, err := a.surveyIsEvaluation(r.Context(), u, id)
+	if err != nil {
+		a.surveyFail(w, r, err)
+		return
+	}
+	if eval {
+		a.surveyEvaluationResults(w, r, u, id)
+		return
+	}
 	d := surveyPage{Page: surveyPageNumber(r)}
-	err := a.DB.InScope(r.Context(), surveyScope(u), func(ctx context.Context, tx *sql.Tx) error {
+	err = a.DB.InScope(r.Context(), surveyScope(u), func(ctx context.Context, tx *sql.Tx) error {
 		var e error
 		d.Survey, e = surveyLoad(ctx, tx, id, u.TenantID, false)
 		if e != nil {
@@ -103,9 +116,17 @@ func (a *App) SurveyResults(w http.ResponseWriter, r *http.Request) {
 					q.Answered++
 				}
 				for _, v := range values {
+					if q.Type == "scale" && v == "na" {
+						q.Unavailable++
+						continue
+					}
 					n, err := strconv.Atoi(v)
 					if err == nil && n >= 0 && n < len(q.Options) {
 						q.Options[n].Count++
+						if q.Type == "scale" {
+							q.ValidCount++
+							q.ScoreSum += n + 1
+						}
 					}
 				}
 			}
@@ -117,6 +138,9 @@ func (a *App) SurveyResults(w http.ResponseWriter, r *http.Request) {
 		rows.Close()
 		for i := range d.Questions {
 			q := &d.Questions[i]
+			if q.ValidCount > 0 {
+				q.Average = fmt.Sprintf("%.2f", float64(q.ScoreSum)/float64(q.ValidCount))
+			}
 			for j := range q.Options {
 				if q.Answered > 0 {
 					q.Options[j].Percent = fmt.Sprintf("%.1f", 100*float64(q.Options[j].Count)/float64(q.Answered))
@@ -160,6 +184,15 @@ func (a *App) ExportSurveyResults(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(r, "id")
 	if !ok {
 		a.fail(w, r, 404, "نظرسنجی پیدا نشد.")
+		return
+	}
+	eval, evalErr := a.surveyIsEvaluation(r.Context(), u, id)
+	if evalErr != nil {
+		a.surveyFail(w, r, evalErr)
+		return
+	}
+	if eval {
+		a.surveyEvaluationCSV(w, r, u, id)
 		return
 	}
 	var s survey

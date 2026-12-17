@@ -1,0 +1,9 @@
+{{define "content"}}{{$d := .Data}}
+{{if $d.Error}}<p class="p-alert err" role="alert">{{$d.Error}}</p>{{end}}
+<form class="p-form" method="post" action="/app/surveys/{{$d.Survey.ID}}/configure"><input type="hidden" name="_csrf" value="{{.CSRF}}">
+<p class="p-hint">تا پیش از اولین پاسخ می‌توانید ساختار را تغییر دهید. فرم‌هایی که پیش از تغییر باز مانده‌اند باید دوباره باز شوند. برای نظرسنجی معمولی هر دو فیلد عنوان و فهرست را خالی بگذارید.</p>
+<label for="item-label">عنوان مورد (مثلاً محصول)</label><input class="p-input" id="item-label" name="item_label" maxlength="80" value="{{$d.ItemLabel}}">
+<label for="items">فهرست موارد؛ هر مورد یک خط، حداکثر ۱۰۰ مورد</label><textarea class="p-textarea" id="items" name="items">{{$d.ItemText}}</textarea>
+<label for="selection-limit">حداکثر انتخاب در هر پاسخ، بین ۱ تا ۳۰</label><input class="p-input" id="selection-limit" name="selection_limit" type="number" min="1" max="30" required value="{{$d.SelectionLimit}}">
+<label><input type="checkbox" name="allow_repeat" {{if $d.AllowRepeat}}checked{{end}}> اجازه چند ارسال از یک مرورگر</label><p class="p-hint">بدون این گزینه، محدودیت مبتنی بر کوکی تقریبی است و دستگاه مشترک ممکن است مانع پاسخ نفر بعدی شود. با فعال بودن آن تعداد افراد یکتا مشخص نیست.</p>
+<div class="p-actions"><button class="p-btn primary" type="submit">ذخیره تنظیمات</button><a class="p-btn" href="/app/surveys/{{$d.Survey.ID}}">بازگشت</a></div></form>{{end}}

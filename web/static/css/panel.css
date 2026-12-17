@@ -1816,3 +1816,4 @@ html[data-theme="dark"] .dash-stat { box-shadow:none;border-color:var(--border);
 .survey-question legend span { font-size: .875rem; font-weight: 400; }
 .survey-choice { display: flex; gap: .5rem; align-items: flex-start; margin-block: .65rem; overflow-wrap: anywhere; }
 #survey-copy[hidden], #survey-options-field[hidden] { display: none !important; }
+.survey-choice[hidden], #survey-item-search-controls[hidden] { display: none !important; }

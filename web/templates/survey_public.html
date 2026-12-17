@@ -1,3 +1,9 @@
+{{define "survey-question-fields"}}
+<fieldset class="survey-question" {{if .Error}}aria-describedby="error-{{.FieldName}}"{{end}}><legend>{{.Body}} {{if .Required}}<span>(اجباری)</span>{{else}}<span>(اختیاری)</span>{{end}}</legend>{{if .Error}}<p class="p-field-err" id="error-{{.FieldName}}">{{.Error}}</p>{{end}}
+{{if .Choice}}{{$q := .}}{{range .Options}}<label class="survey-choice"><input type="{{if eq $q.Type "multi_choice"}}checkbox{{else}}radio{{end}}" name="{{$q.FieldName}}" value="{{.Value}}" {{if .Selected}}checked{{end}} {{if and $q.Required (ne $q.Type "multi_choice")}}required{{end}}> <span>{{if eq $q.Type "scale"}}{{fa .Score}} — {{end}}{{.Text}}</span></label>{{end}}{{if eq .Type "scale"}}<label class="survey-choice"><input type="radio" name="{{.FieldName}}" value="na" {{if .NotApplicable}}checked{{end}} {{if .Required}}required{{end}}> تجربه ندارم / قابل ارزیابی نیست</label>{{end}}
+{{else if .Long}}<label class="sr-only" for="{{.FieldName}}">پاسخ به {{.Body}}</label><textarea class="p-textarea" id="{{.FieldName}}" name="{{.FieldName}}" maxlength="5000" {{if .Required}}required{{end}}>{{.Value}}</textarea>
+{{else}}<label class="sr-only" for="{{.FieldName}}">پاسخ به {{.Body}}</label><input class="p-input" id="{{.FieldName}}" name="{{.FieldName}}" maxlength="200" value="{{.Value}}" {{if .Required}}required{{end}}>{{end}}</fieldset>
+{{end}}
 {{define "content"}}{{$d := .Data}}{{$s := $d.Survey}}
 <main id="main" tabindex="-1" class="survey-public-wrap"><article class="p-card survey-public-card">
 {{if $d.Preview}}<p class="p-alert">پیش‌نمایش است و پاسخی ثبت نمی‌شود. <a href="/app/surveys/{{$s.ID}}">بازگشت به مدیریت</a></p>{{end}}
@@ -5,15 +11,16 @@
 {{if $d.Done}}<p class="p-alert" role="status">پاسخ شما ثبت شد. سپاس از مشارکت شما.</p>
 {{else}}
 {{if $d.Error}}<p class="p-alert err" role="alert">{{$d.Error}}</p>{{end}}
-{{if $d.Questions}}
-<p class="p-hint">{{if $s.Identified}}نام شما به همراه پاسخ‌ها ثبت می‌شود؛ مشخصات احراز هویت نمی‌شوند.{{else}}نام یا شماره‌ای از شما درخواست نمی‌شود؛ لطفاً در متن پاسخ اطلاعات شناسایی وارد نکنید.{{end}} محدودیت پاسخ تکراری بر اساس کوکی این مرورگر تقریبی است و هویت افراد را تأیید نمی‌کند.</p>
-{{if $d.Preview}}<div class="p-form">{{else}}<form class="p-form" method="post" action="/s/{{$s.Code}}"><input type="hidden" name="_csrf" value="{{.CSRF}}">{{end}}
+{{if $d.SelectStep}}
+<div id="survey-item-search-controls" hidden><label for="survey-item-search">جست‌وجو در موارد</label><input class="p-input" type="search" id="survey-item-search"><p id="survey-item-search-status" role="status" aria-live="polite"></p></div><script src="{{asset "/static/js/survey-item-search.js"}}" defer></script>
+<form method="get" action="{{if $d.Preview}}/app/surveys/{{$s.ID}}/preview{{else}}/s/{{$s.Code}}{{end}}"><input type="hidden" name="step" value="items"><fieldset id="survey-item-list"><legend>{{$s.ItemLabel}}‌هایی را که می‌شناسید انتخاب کنید (حداکثر {{fa $s.SelectionLimit}} مورد)</legend>{{range $d.Items}}<label class="survey-choice" data-survey-item><input type="{{if eq $s.SelectionLimit 1}}radio{{else}}checkbox{{end}}" name="item" value="{{.Index}}" {{if .Selected}}checked{{end}}> {{.Name}}</label>{{end}}</fieldset><button class="p-btn primary" type="submit">ادامه</button></form>
+{{else if or $d.Questions $d.Items}}
+<p class="p-hint">{{if $s.Identified}}نام شما به همراه پاسخ‌ها ثبت می‌شود؛ مشخصات احراز هویت نمی‌شوند.{{else}}نام یا شماره‌ای از شما درخواست نمی‌شود؛ لطفاً در متن پاسخ اطلاعات شناسایی وارد نکنید.{{end}} {{if $s.AllowRepeat}}ارسال چندباره مجاز است.{{else}}محدودیت پاسخ تکراری بر اساس کوکی این مرورگر تقریبی است و هویت افراد را تأیید نمی‌کند.{{end}}</p>
+{{if $d.Preview}}<div class="p-form">{{else}}<form class="p-form" method="post" action="/s/{{$s.Code}}"><input type="hidden" name="_csrf" value="{{.CSRF}}">{{if $s.Items}}<input type="hidden" name="structure_version" value="{{$s.StructureVersion}}">{{end}}{{end}}
 {{if $s.Identified}}<div class="p-field"><label for="survey-name">نام و نام خانوادگی</label><input class="p-input" id="survey-name" name="name" maxlength="120" required value="{{$d.Name}}"></div><div class="p-field"><label for="survey-mobile">شماره تماس <span class="p-hint">اختیاری</span></label><input class="p-input" id="survey-mobile" name="mobile" maxlength="40" value="{{$d.Mobile}}"></div>{{end}}
-{{range $d.Questions}}<fieldset class="survey-question" {{if .Error}}aria-describedby="error-{{.ID}}"{{end}}><legend>{{.Body}} {{if .Required}}<span>(اجباری)</span>{{else}}<span>(اختیاری)</span>{{end}}</legend>{{if .Error}}<p class="p-field-err" id="error-{{.ID}}">{{.Error}}</p>{{end}}
-{{if .Choice}}{{$q := .}}{{range .Options}}<label class="survey-choice"><input type="{{if eq $q.Type "single_choice"}}radio{{else}}checkbox{{end}}" name="q_{{$q.ID}}" value="{{.Value}}" {{if .Selected}}checked{{end}} {{if and $q.Required (eq $q.Type "single_choice")}}required{{end}}> <span>{{.Text}}</span></label>{{end}}
-{{else if .Long}}<label class="sr-only" for="q_{{.ID}}">پاسخ به {{.Body}}</label><textarea class="p-textarea" id="q_{{.ID}}" name="q_{{.ID}}" maxlength="5000" {{if .Required}}required{{end}}>{{.Value}}</textarea>
-{{else}}<label class="sr-only" for="q_{{.ID}}">پاسخ به {{.Body}}</label><input class="p-input" id="q_{{.ID}}" name="q_{{.ID}}" maxlength="200" value="{{.Value}}" {{if .Required}}required{{end}}>{{end}}</fieldset>{{end}}
+{{range $d.Questions}}{{template "survey-question-fields" .}}{{end}}
+{{range $d.Items}}<section class="p-card"><h2>{{$s.ItemLabel}}: {{.Name}}</h2>{{if not $d.Preview}}<input type="hidden" name="item" value="{{.Index}}">{{end}}{{range .Questions}}{{template "survey-question-fields" .}}{{end}}</section>{{end}}
 {{if $d.Preview}}</div>{{else}}<button class="p-btn primary" type="submit">ثبت پاسخ</button></form>{{end}}
+{{if $s.Items}}<p><a href="{{if $d.Preview}}/app/surveys/{{$s.ID}}/preview{{else}}/s/{{$s.Code}}{{end}}">تغییر موارد انتخاب‌شده</a>؛ با بازگشت، پاسخ‌های واردشده در این صفحه نگهداری نمی‌شوند.</p>{{end}}
 {{else if $d.Preview}}<p>هنوز سؤالی اضافه نشده است.</p>{{end}}
-{{end}}
-</article></main>{{end}}
+{{end}}</article></main>{{end}}

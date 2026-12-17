@@ -89,6 +89,7 @@ func (a *App) SurveyPublic(w http.ResponseWriter, r *http.Request) {
 			a.surveyFail(w, r, err)
 			return
 		}
+		surveyPreparePage(&d, r.URL.Query())
 	}
 	a.render(w, r, "layout", "survey_public", s.Title+" — OmegaForm", "", d)
 }
@@ -117,6 +118,7 @@ func (a *App) SurveyPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	surveyNoStore(w)
+	surveyPreparePage(&d, r.URL.Query())
 	a.render(w, r, "layout", "survey_public", d.Survey.Title+" — پیش‌نمایش", "", d)
 }
 func validateSurveyAnswers(qs []surveyQuestion, values url.Values) (map[string][]string, bool) {
@@ -130,6 +132,12 @@ func validateSurveyAnswers(qs []surveyQuestion, values url.Values) (map[string][
 		if q.Choice() {
 			seen := map[string]bool{}
 			for _, item := range items {
+				if q.Type == "scale" && item == "na" && !seen[item] {
+					seen[item] = true
+					q.NotApplicable = true
+					result[key] = append(result[key], item)
+					continue
+				}
 				n, err := strconv.Atoi(item)
 				if err != nil || n < 0 || n >= len(q.Options) || strconv.Itoa(n) != item || seen[item] {
 					q.Error = "گزینه انتخاب‌شده معتبر نیست."
@@ -140,7 +148,7 @@ func validateSurveyAnswers(qs []surveyQuestion, values url.Values) (map[string][
 				q.Options[n].Selected = true
 				result[key] = append(result[key], item)
 			}
-			if (q.Required && len(result[key]) == 0) || (q.Type == "single_choice" && len(result[key]) > 1) {
+			if (q.Required && len(result[key]) == 0) || ((q.Type == "single_choice" || q.Type == "scale") && len(result[key]) > 1) {
 				q.Error = "تعداد گزینه‌های انتخاب‌شده معتبر نیست."
 				valid = false
 			}
@@ -167,6 +175,7 @@ func validateSurveyAnswers(qs []surveyQuestion, values url.Values) (map[string][
 }
 
 var errSurveyClosed = errors.New("survey closed")
+var errSurveyOutdated = errors.New("survey structure changed")
 var errSurveyDuplicate = errors.New("browser duplicate")
 var errSurveyCapacity = errors.New("survey capacity")
 
@@ -195,6 +204,10 @@ func (a *App) SubmitSurvey(w http.ResponseWriter, r *http.Request) {
 			return e
 		}
 		d.Survey = locked
+		if (len(locked.Items) > 0 || r.FormValue("structure_version") != "") && r.FormValue("structure_version") != strconv.FormatInt(locked.StructureVersion, 10) {
+			responseErr = errSurveyOutdated
+			return nil
+		}
 		if !surveyIsOpen(locked, time.Now()) {
 			responseErr = errSurveyClosed
 			return nil
@@ -207,7 +220,10 @@ func (a *App) SubmitSurvey(w http.ResponseWriter, r *http.Request) {
 			responseErr = errSurveyClosed
 			return nil
 		}
-		answers, valid := validateSurveyAnswers(d.Questions, r.Form)
+		var answers map[string][]string
+		var itemAnswers map[string]map[string][]string
+		var valid bool
+		answers, itemAnswers, valid = surveyValidateAll(&d, r.Form)
 		if locked.Identified && (d.Name == "" || utf8.RuneCountInString(d.Name) > 120 || utf8.RuneCountInString(d.Mobile) > 40) {
 			valid = false
 			d.Error = "نام را وارد کنید؛ نام حداکثر ۱۲۰ و شماره تماس حداکثر ۴۰ نویسه است."
@@ -242,7 +258,7 @@ func (a *App) SubmitSurvey(w http.ResponseWriter, r *http.Request) {
 		if e = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM survey_browser_markers WHERE tenant_id=$1 AND survey_id=$2 AND marker=$3)`, s.TenantID, s.ID, marker[:]).Scan(&markerExists); e != nil {
 			return e
 		}
-		if markerExists {
+		if markerExists && !locked.AllowRepeat {
 			responseErr = errSurveyDuplicate
 			return nil
 		}
@@ -250,10 +266,16 @@ func (a *App) SubmitSurvey(w http.ResponseWriter, r *http.Request) {
 		if e != nil {
 			return e
 		}
-		if _, e = tx.ExecContext(ctx, `INSERT INTO survey_responses(tenant_id,survey_id,respondent_name,respondent_mobile,answers) VALUES($1,$2,$3,$4,$5::jsonb)`, s.TenantID, s.ID, d.Name, d.Mobile, string(raw)); e != nil {
+		rawItems, e := json.Marshal(itemAnswers)
+		if e != nil {
 			return e
 		}
-		_, e = tx.ExecContext(ctx, `INSERT INTO survey_browser_markers(tenant_id,survey_id,marker) VALUES($1,$2,$3)`, s.TenantID, s.ID, marker[:])
+		if _, e = tx.ExecContext(ctx, `INSERT INTO survey_responses(tenant_id,survey_id,respondent_name,respondent_mobile,answers,item_answers) VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb)`, s.TenantID, s.ID, d.Name, d.Mobile, string(raw), string(rawItems)); e != nil {
+			return e
+		}
+		if !locked.AllowRepeat {
+			_, e = tx.ExecContext(ctx, `INSERT INTO survey_browser_markers(tenant_id,survey_id,marker) VALUES($1,$2,$3)`, s.TenantID, s.ID, marker[:])
+		}
 		return e
 	})
 	if err != nil {
@@ -261,15 +283,22 @@ func (a *App) SubmitSurvey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch responseErr {
+	case errSurveyOutdated:
+		d.Error = "ساختار نظرسنجی تغییر کرده است؛ لطفاً صفحه را دوباره باز و پاسخ‌ها را مجدداً وارد کنید."
+		d.Questions = nil
+		d.Items = nil
 	case errSurveyClosed:
 		d.Error = "این نظرسنجی دیگر باز نیست."
 		d.Questions = nil
+		d.Items = nil
 	case errSurveyDuplicate:
 		d.Error = "این مرورگر قبلاً پاسخی ثبت کرده است. محدودیت مرورگر، شناسایی قطعی افراد نیست."
 		d.Questions = nil
+		d.Items = nil
 	case errSurveyCapacity:
 		d.Error = "ظرفیت پاسخ‌های این نظرسنجی تکمیل شده است."
 		d.Questions = nil
+		d.Items = nil
 	}
 	if d.Error != "" {
 		a.render(w, r, "layout", "survey_public", s.Title+" — OmegaForm", "", d)
