@@ -68,10 +68,16 @@
     <div class="p-question-section-head"><span class="p-question-step">۳</span><div><h2 id="q-options-label">گزینه‌ها و پاسخ درست</h2><p id="correct-hint">برای تک‌گزینه‌ای یک پاسخ درست انتخاب کنید؛ در چندگزینه‌ای می‌توانید چند پاسخ درست داشته باشید.</p></div></div>
     {{if fieldErr $d.Errors "options"}}<p class="p-field-err" role="alert">{{fieldErr $d.Errors "options"}}</p>{{end}}
     <div id="options" class="p-question-options">
-      <div class="p-question-option"><label class="p-correct-choice"><input type="radio" name="opt_correct" value="0"{{if $d.Values.cor0}} checked{{end}}><span>درست</span></label><input class="p-input" name="opt_text" value="{{$d.Values.opt0}}" placeholder="گزینه ۱" aria-label="متن گزینه ۱"></div>
-      <div class="p-question-option"><label class="p-correct-choice"><input type="radio" name="opt_correct" value="1"{{if $d.Values.cor1}} checked{{end}}><span>درست</span></label><input class="p-input" name="opt_text" value="{{$d.Values.opt1}}" placeholder="گزینه ۲" aria-label="متن گزینه ۲"></div>
-      <div class="p-question-option"><label class="p-correct-choice"><input type="radio" name="opt_correct" value="2"{{if $d.Values.cor2}} checked{{end}}><span>درست</span></label><input class="p-input" name="opt_text" value="{{$d.Values.opt2}}" placeholder="گزینه ۳" aria-label="متن گزینه ۳"></div>
-      <div class="p-question-option"><label class="p-correct-choice"><input type="radio" name="opt_correct" value="3"{{if $d.Values.cor3}} checked{{end}}><span>درست</span></label><input class="p-input" name="opt_text" value="{{$d.Values.opt3}}" placeholder="گزینه ۴" aria-label="متن گزینه ۴"></div>
+      <div class="p-question-option"><label class="p-correct-choice"><input type="checkbox" name="opt_correct" value="0"{{if $d.Values.cor0}} checked{{end}}><span>درست</span></label><input class="p-input" name="opt_text" value="{{$d.Values.opt0}}" placeholder="گزینه ۱" aria-label="متن گزینه ۱"></div>
+      <div class="p-question-option"><label class="p-correct-choice"><input type="checkbox" name="opt_correct" value="1"{{if $d.Values.cor1}} checked{{end}}><span>درست</span></label><input class="p-input" name="opt_text" value="{{$d.Values.opt1}}" placeholder="گزینه ۲" aria-label="متن گزینه ۲"></div>
+      <div class="p-question-option"><label class="p-correct-choice"><input type="checkbox" name="opt_correct" value="2"{{if $d.Values.cor2}} checked{{end}}><span>درست</span></label><input class="p-input" name="opt_text" value="{{$d.Values.opt2}}" placeholder="گزینه ۳" aria-label="متن گزینه ۳"></div>
+      <div class="p-question-option"><label class="p-correct-choice"><input type="checkbox" name="opt_correct" value="3"{{if $d.Values.cor3}} checked{{end}}><span>درست</span></label><input class="p-input" name="opt_text" value="{{$d.Values.opt3}}" placeholder="گزینه ۴" aria-label="متن گزینه ۴"></div>
+      {{if or $d.Values.opt4 $d.Values.opt5}}
+      <div class="p-question-option"><label class="p-correct-choice"><input type="checkbox" name="opt_correct" value="4"{{if $d.Values.cor4}} checked{{end}}><span>درست</span></label><input class="p-input" name="opt_text" value="{{$d.Values.opt4}}" placeholder="گزینه ۵" aria-label="متن گزینه ۵"></div>
+      {{end}}
+      {{if $d.Values.opt5}}
+      <div class="p-question-option"><label class="p-correct-choice"><input type="checkbox" name="opt_correct" value="5"{{if $d.Values.cor5}} checked{{end}}><span>درست</span></label><input class="p-input" name="opt_text" value="{{$d.Values.opt5}}" placeholder="گزینه ۶" aria-label="متن گزینه ۶"></div>
+      {{end}}
     </div>
     <button type="button" class="p-btn sm ghost" id="add-opt">＋ افزودن گزینه</button>
   </section>

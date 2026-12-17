@@ -727,6 +727,22 @@ func (a *App) CreateQuestion(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, 404, "آزمون یافت نشد.")
 		return
 	}
+	modalRequest := r.Header.Get("X-Question-Dialog") == "1"
+	writeJSON := func(status int, value any) {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(value)
+	}
+	lim, limitErr := a.LimitsOf(r.Context(), u.TenantID)
+	if limitErr != nil || !lim.CanWrite() {
+		if modalRequest {
+			writeJSON(http.StatusForbidden, map[string]string{"message": "حساب اجازه افزودن سؤال ندارد."})
+		} else {
+			a.fail(w, r, http.StatusForbidden, "حساب اجازه افزودن سؤال ندارد.")
+		}
+		return
+	}
 	// محدودیت بدنه برای محافظت از حافظه و دیسک موقت هنگام multipart upload.
 	r.Body = http.MaxBytesReader(w, r.Body, 22<<20)
 	var parseErr error
@@ -738,6 +754,9 @@ func (a *App) CreateQuestion(w http.ResponseWriter, r *http.Request) {
 	if parseErr != nil {
 		http.Error(w, "حجم درخواست یا تصویر بیش از حد مجاز است (حداکثر ۱۰ مگابایت برای تصویر).", http.StatusRequestEntityTooLarge)
 		return
+	}
+	if r.MultipartForm != nil {
+		defer r.MultipartForm.RemoveAll()
 	}
 	ctx := r.Context()
 	qtype := r.FormValue("type")
@@ -773,6 +792,10 @@ func (a *App) CreateQuestion(w http.ResponseWriter, r *http.Request) {
 	fail := func(errs Errors) {
 		d.Error = errs.First()
 		d.Errors = errs
+		if modalRequest {
+			writeJSON(http.StatusUnprocessableEntity, map[string]any{"errors": errs, "message": errs.First()})
+			return
+		}
 		a.render(w, r, "panel", "question_new", "سوال جدید — OmegaForm", "", d)
 	}
 	var errs Errors
@@ -879,8 +902,16 @@ func (a *App) CreateQuestion(w http.ResponseWriter, r *http.Request) {
 		}
 		storageLimitBytes = int64(lim.MaxStorageMB) << 20
 	}
-	var quotaExceeded bool
+	var quotaExceeded, examLocked bool
 	err := a.DB.InScope(ctx, db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
+		var status string
+		if e := tx.QueryRowContext(ctx, `SELECT status FROM exams WHERE id=$1 AND tenant_id=$2 AND deleted_at IS NULL FOR UPDATE`, id, u.TenantID).Scan(&status); e != nil {
+			return e
+		}
+		if status == "published" {
+			examLocked = true
+			return errors.New("exam locked")
+		}
 		if pic != nil {
 			var used int64
 			if e := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(size_bytes),0) FROM files WHERE tenant_id=$1`, u.TenantID).Scan(&used); e != nil {
@@ -912,6 +943,14 @@ func (a *App) CreateQuestion(w http.ResponseWriter, r *http.Request) {
 		if pic != nil {
 			_ = os.Remove(pic.Path)
 		}
+		if examLocked {
+			if modalRequest {
+				writeJSON(http.StatusConflict, map[string]string{"message": "آزمون منتشر شده است؛ افزودن سؤال ممکن نیست."})
+			} else {
+				a.fail(w, r, http.StatusConflict, "آزمون منتشر شده است؛ افزودن سؤال ممکن نیست.")
+			}
+			return
+		}
 		if quotaExceeded {
 			var e Errors
 			e.Add("image", "فضای ذخیره‌سازی حساب کافی نیست؛ تصویر را کوچک‌تر کنید یا فضای حساب را افزایش دهید.")
@@ -922,6 +961,10 @@ func (a *App) CreateQuestion(w http.ResponseWriter, r *http.Request) {
 		var e Errors
 		e.Add("form", "ذخیره سوال ناموفق بود؛ دوباره تلاش کن.")
 		fail(e)
+		return
+	}
+	if modalRequest {
+		writeJSON(http.StatusCreated, map[string]bool{"created": true})
 		return
 	}
 	http.Redirect(w, r, fmt.Sprintf("/app/exams/%d?ok=created#questions", id), http.StatusSeeOther)
@@ -958,6 +1001,11 @@ func (a *App) Publish(w http.ResponseWriter, r *http.Request) {
 
 	var problems []string
 	err = a.DB.InScope(ctx, db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
+		// Publication and question insertion take the same lock before reading state.
+		var lockedID int64
+		if e := tx.QueryRowContext(ctx, `SELECT id FROM exams WHERE id=$1 AND tenant_id=$2 AND deleted_at IS NULL FOR UPDATE`, id, u.TenantID).Scan(&lockedID); e != nil {
+			return e
+		}
 		var status string
 		var questions, rosterCount int
 		var starts, ends time.Time

@@ -1,8 +1,9 @@
 /* Interactions for creating questions. Kept external to comply with the site's strict CSP. */
 (function () {
   "use strict";
-  var form = document.getElementById("qform");
-  if (!form) return;
+  function initQuestion(form) {
+  if (!form || form.dataset.questionReady) return;
+  form.dataset.questionReady = "true";
   var typeSel = document.getElementById("type");
   var block = document.getElementById("options-block");
   var list = document.getElementById("options");
@@ -102,11 +103,34 @@
     list.appendChild(row);
   });
 
+  function clearClientErrors() {
+    form.querySelectorAll('[data-client-error]').forEach(function (el) { el.remove(); });
+    form.querySelectorAll('[data-client-invalid]').forEach(function (el) {
+      el.removeAttribute('aria-invalid');
+      if (el.dataset.clientDescribedby) el.setAttribute('aria-describedby', el.dataset.clientDescribedby);
+      else el.removeAttribute('aria-describedby');
+      delete el.dataset.clientDescribedby;
+      delete el.dataset.clientInvalid;
+    });
+  }
+  form.addEventListener('reset', clearClientErrors);
+  function clientError(target, text) {
+    var note = document.createElement('p');
+    note.className = 'p-field-err'; note.id = 'question-client-error';
+    note.dataset.clientError = 'true'; note.setAttribute('role', 'alert'); note.textContent = text;
+    target.insertAdjacentElement('afterend', note);
+    target.dataset.clientDescribedby = target.getAttribute('aria-describedby') || '';
+    target.dataset.clientInvalid = 'true';
+    target.setAttribute('aria-invalid', 'true');
+    target.setAttribute('aria-describedby', (target.dataset.clientDescribedby + ' ' + note.id).trim());
+    target.focus();
+  }
   form.addEventListener("submit", function (event) {
+    clearClientErrors();
     var hasImage = file.files && file.files.length > 0;
     if (!document.getElementById("body").value.trim() && !hasImage) {
       event.preventDefault();
-      window.alert("متن سؤال را بنویسید یا یک تصویر انتخاب کنید.");
+      clientError(document.getElementById("body"), "متن سؤال را بنویسید یا یک تصویر انتخاب کنید.");
       return;
     }
     if (typeSel.value === "descriptive") return;
@@ -122,17 +146,20 @@
     });
     if (filled < 2) {
       event.preventDefault();
-      window.alert("حداقل دو گزینهٔ پرشده لازم است.");
+      clientError(list.querySelector('input[name="opt_text"]'), "حداقل دو گزینهٔ پرشده لازم است.");
       return;
     }
     if (correctCount < 1) {
       event.preventDefault();
-      window.alert("حداقل یک گزینه را به‌عنوان پاسخ درست علامت بزنید.");
+      clientError(list.querySelector('input[name="opt_correct"]'), "حداقل یک گزینه را به‌عنوان پاسخ درست علامت بزنید.");
       return;
     }
     if (typeSel.value === "single_choice" && correctCount > 1) {
       event.preventDefault();
-      window.alert("در سؤال تک‌گزینه‌ای فقط یک پاسخ درست می‌توانید انتخاب کنید.");
+      clientError(list.querySelector('input[name="opt_correct"]'), "در سؤال تک‌گزینه‌ای فقط یک پاسخ درست می‌توانید انتخاب کنید.");
     }
   });
+  }
+  window.OmegaInitQuestion = initQuestion;
+  initQuestion(document.getElementById("qform"));
 })();
