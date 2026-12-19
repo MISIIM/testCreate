@@ -376,7 +376,7 @@ func (a *App) NewExamForm(w http.ResponseWriter, r *http.Request) {
 				"starts_time":      fmtJalaliClock(startAt),
 				"ends_date":        fmtJalaliDate(endAt),
 				"ends_time":        fmtJalaliClock(endAt),
-				"duration_minutes": "60", "show_result": "on", "shuffle": "on", "allow_back": "yes",
+				"duration_minutes": "60", "show_result": "on", "shuffle": "on", "allow_back": "yes", "monitor_mode": "count", "monitor_limit": "3",
 			},
 		})
 }
@@ -417,6 +417,7 @@ func (a *App) CreateExam(w http.ResponseWriter, r *http.Request) {
 	oneAttempt := r.FormValue("one_attempt_only") == "on"
 	backValue := r.FormValue("allow_back")
 	allowBack := backValue != "no"
+	monitorMode, monitorLimit, monitorErr := parseMonitor(r.FormValue("monitor_mode"), r.FormValue("monitor_limit"))
 	checkedValue := func(value bool) string {
 		if value {
 			return "on"
@@ -434,13 +435,16 @@ func (a *App) CreateExam(w http.ResponseWriter, r *http.Request) {
 				"duration_minutes": r.FormValue("duration_minutes"),
 				"negative_ratio":   negStr,
 				"access_mode":      r.FormValue("access_mode"),
-				"show_result":      checkedValue(showResult), "shuffle": checkedValue(shuffle), "one_attempt_only": checkedValue(oneAttempt), "allow_back": backValue,
+				"show_result":      checkedValue(showResult), "shuffle": checkedValue(shuffle), "one_attempt_only": checkedValue(oneAttempt), "allow_back": backValue, "monitor_mode": r.FormValue("monitor_mode"), "monitor_limit": r.FormValue("monitor_limit"),
 			},
 		})
 	}
 
 	// همه خطاها یک‌بار جمع می‌شوند تا کاربر چند دور فرم را اصلاح نکند.
 	var errs Errors
+	if monitorErr != nil {
+		errs.Add("monitor", "حالت نظارت و تعداد مجاز خروج (۰ تا ۱۰۰) را بررسی کنید.")
+	}
 	if backValue != "" && backValue != "yes" && backValue != "no" {
 		errs.Add("allow_back", "تنظیم بازگشت معتبر نیست.")
 	}
@@ -468,8 +472,8 @@ func (a *App) CreateExam(w http.ResponseWriter, r *http.Request) {
 	if accessMode != "open" && accessMode != "password" {
 		accessMode = "open"
 	}
-	settings := fmt.Sprintf(`{"one_attempt_only":%t,"show_result":%t,"shuffle":%t,"allow_back":%t,"require_password":false,"access_mode":%q}`,
-		oneAttempt, showResult, shuffle, allowBack, accessMode)
+	settings := fmt.Sprintf(`{"one_attempt_only":%t,"show_result":%t,"shuffle":%t,"allow_back":%t,"monitor_mode":%q,"monitor_limit":%d,"require_password":false,"access_mode":%q}`,
+		oneAttempt, showResult, shuffle, allowBack, monitorMode, monitorLimit, accessMode)
 
 	var id int64
 	err := a.DB.InScope(ctx, db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
@@ -554,6 +558,9 @@ type examDetailData struct {
 	ScheduleEditable bool
 	ScheduleNotice   string
 	NavigationNotice string
+	MonitorMode      string
+	MonitorLimit     int
+	MonitorNotice    string
 	ScheduleErrors   Errors
 	Negative         float64
 	OneAttempt       bool
@@ -615,6 +622,7 @@ func (a *App) renderExamDetail(w http.ResponseWriter, r *http.Request, scheduleE
 		_ = json.Unmarshal(settings, &access)
 		d.AccessMode = access.Mode
 		d.AllowBack = access.AllowBack == nil || *access.AllowBack
+		d.MonitorMode, d.MonitorLimit = readMonitor(settings)
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM exam_roster WHERE exam_id=$1 AND tenant_id=$2`, id, u.TenantID).Scan(&d.RosterCount); err != nil {
 			return err
 		}
@@ -653,6 +661,9 @@ func (a *App) renderExamDetail(w http.ResponseWriter, r *http.Request, scheduleE
 	d.CanEdit = d.Exam.Status != "published" && lim.CanWrite() && u.CanOperate()
 	d.CanManageRoster = u.CanOperate() && lim.CanWrite()
 	d.ScheduleEditable = d.Exam.Status == "draft" && lim.CanWrite() && u.CanOperate()
+	if r.URL.Query().Get("monitoring") == "saved" {
+		d.MonitorNotice = "تنظیمات نظارت به‌روزرسانی شد."
+	}
 	if r.URL.Query().Get("navigation") == "saved" {
 		d.NavigationNotice = "تنظیم بازگشت به‌روزرسانی شد."
 	}
@@ -1271,13 +1282,15 @@ func (a *App) DeleteExam(w http.ResponseWriter, r *http.Request) {
 // ---------------------------------------------------------------------
 
 type resultRow struct {
-	Name             string
-	Score            string
-	ScoreProvisional bool
-	Status           string
-	StartedAt        string
-	Submitted        string
-	TabSwitch        int
+	Name                                             string
+	Score                                            string
+	ScoreProvisional                                 bool
+	Status                                           string
+	StartedAt                                        string
+	Submitted                                        string
+	TabSwitch                                        int
+	IP, RelatedNames, TerminationReason, MonitorMode string
+	RelatedCount                                     int
 }
 
 type resultsData struct {
@@ -1362,8 +1375,20 @@ func (a *App) Results(w http.ResponseWriter, r *http.Request) {
 		if filter.Sort == "name" {
 			order = `lower(translate(a.participant_name,'۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩يك','01234567890123456789یک')) ASC,a.id ASC`
 		}
-		rows, e := tx.QueryContext(ctx, `SELECT a.participant_name,a.score,a.status,a.started_at,
-			a.submitted_at,a.tab_switch_count`+where+` ORDER BY `+order+` LIMIT 15 OFFSET $5`,
+		// Compare the IP captured at attempt start and approximate overlapping
+		// attempt intervals. Only the 15 visible rows drive indexed lookups;
+		// the related set is not limited by the current search or page.
+		rows, e := tx.QueryContext(ctx, `WITH page AS (SELECT a.*`+where+` ORDER BY `+order+` LIMIT 15 OFFSET $5)
+          SELECT a.participant_name,a.score,a.status,a.started_at,a.submitted_at,a.tab_switch_count,
+                 COALESCE(host(a.ip),''),COALESCE(a.termination_reason,''), COALESCE(m.matches,0),COALESCE(m.names,''),a.monitor_mode
+          FROM page a LEFT JOIN LATERAL (
+            SELECT count(DISTINCT b.participant_identifier_norm) AS matches,
+              string_agg(DISTINCT b.participant_name, '، ' ORDER BY b.participant_name) AS names
+            FROM attempts b WHERE b.tenant_id=a.tenant_id AND b.exam_id=a.exam_id AND b.deleted_at IS NULL
+              AND a.ip IS NOT NULL AND b.ip=a.ip AND b.id<>a.id AND b.participant_identifier_norm<>a.participant_identifier_norm
+              AND b.started_at < LEAST(a.expires_at,COALESCE(a.submitted_at,statement_timestamp()))
+              AND a.started_at < LEAST(b.expires_at,COALESCE(b.submitted_at,statement_timestamp()))
+          ) m ON true ORDER BY `+order,
 			u.TenantID, id, search, filter.Status, (d.List.Page-1)*15)
 		if e != nil {
 			return e
@@ -1374,7 +1399,7 @@ func (a *App) Results(w http.ResponseWriter, r *http.Request) {
 			var sc sql.NullFloat64
 			var started time.Time
 			var submitted sql.NullTime
-			if e := rows.Scan(&rr.Name, &sc, &rr.Status, &started, &submitted, &rr.TabSwitch); e != nil {
+			if e := rows.Scan(&rr.Name, &sc, &rr.Status, &started, &submitted, &rr.TabSwitch, &rr.IP, &rr.TerminationReason, &rr.RelatedCount, &rr.RelatedNames, &rr.MonitorMode); e != nil {
 				return e
 			}
 			rr.Score, rr.ScoreProvisional = resultScoreDisplay(rr.Status, sc)

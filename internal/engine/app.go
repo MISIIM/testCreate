@@ -15,6 +15,7 @@ import (
 	"errors"
 	"log/slog"
 	"math/big"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -38,23 +39,25 @@ type App struct {
 
 // Exam اطلاعات عمومی آزمون برای صفحه ورود.
 type Exam struct {
-	ID          int64
-	TenantID    int64
-	Title       string
-	Description string
-	Code        string
-	Duration    int
-	StartsAt    time.Time
-	EndsAt      time.Time
-	ServerNow   time.Time
-	Status      string
-	OneAttempt  bool
-	ShowResult  bool
-	Shuffle     bool
-	AllowBack   bool
-	AccessMode  string
-	Questions   int
-	Joined      int
+	ID           int64
+	TenantID     int64
+	Title        string
+	Description  string
+	Code         string
+	Duration     int
+	StartsAt     time.Time
+	EndsAt       time.Time
+	ServerNow    time.Time
+	Status       string
+	OneAttempt   bool
+	ShowResult   bool
+	Shuffle      bool
+	AllowBack    bool
+	MonitorMode  string
+	MonitorLimit int
+	AccessMode   string
+	Questions    int
+	Joined       int
 }
 
 // resolve آزمون را از کد عمومی پیدا می‌کند. این تنها مسیری است که بدون
@@ -114,6 +117,7 @@ func (a *App) resolve(ctx context.Context, code string) (*Exam, error) {
 		}
 		var st map[string]any
 		_ = json.Unmarshal(settings, &st)
+		e.MonitorMode, e.MonitorLimit = monitorSettings(settings)
 		e.AllowBack = true
 		if v, ok := st["allow_back"].(bool); ok {
 			e.AllowBack = v
@@ -200,6 +204,7 @@ func lockAndValidateExamStart(ctx context.Context, tx *sql.Tx, e *Exam, ident, n
 		AllowBack *bool `json:"allow_back"`
 	}
 	_ = json.Unmarshal(settings, &st)
+	e.MonitorMode, e.MonitorLimit = monitorSettings(settings)
 	e.Shuffle = st.Shuffle == nil || *st.Shuffle
 	e.AllowBack = st.AllowBack == nil || *st.AllowBack
 	if mode == "password" {
@@ -368,12 +373,12 @@ func (a *App) Start(w http.ResponseWriter, r *http.Request) {
 			INSERT INTO attempts (exam_id, tenant_id, participant_name, participant_identifier,
 			                      participant_identifier_norm, participant_identifier_hash,
 			                      session_token_hash, question_order, option_order,
-			                      one_attempt_only, started_at, expires_at, ip, user_agent, status, allow_back)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10,$11,$12,$13,$14,'in_progress',$15)
+			                      one_attempt_only, started_at, expires_at, ip, user_agent, status, allow_back,monitor_mode,monitor_limit)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10,$11,$12,$13,$14,'in_progress',$15,$16,$17)
 			RETURNING id`,
 			e.ID, e.TenantID, name, ident, norm, identHash[:], tokenHash[:],
 			string(orderJSON), string(optJSON), e.OneAttempt, started, attemptExpiry,
-			nullIP(ip), truncate(r.UserAgent(), 300), e.AllowBack).Scan(&attemptID)
+			nullIP(ip), truncate(r.UserAgent(), 300), e.AllowBack, e.MonitorMode, e.MonitorLimit).Scan(&attemptID)
 	})
 	if err != nil {
 		if errors.Is(err, errRosterChanged) {
@@ -460,17 +465,22 @@ func (a *App) State(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	type out struct {
-		Title     string        `json:"title"`
-		Status    string        `json:"status"`
-		Remaining int           `json:"remaining"`
-		Clock     clockSnapshot `json:"clock"`
-		LastSeq   int64         `json:"last_seq"`
-		Total     int           `json:"total"`
-		AllowBack bool          `json:"allow_back"`
-		Position  int           `json:"position"`
-		Questions []questionOut `json:"questions"`
+		Title             string        `json:"title"`
+		Status            string        `json:"status"`
+		Remaining         int           `json:"remaining"`
+		Clock             clockSnapshot `json:"clock"`
+		LastSeq           int64         `json:"last_seq"`
+		Total             int           `json:"total"`
+		AllowBack         bool          `json:"allow_back"`
+		Position          int           `json:"position"`
+		AttemptID         int64         `json:"attempt_id"`
+		MonitorMode       string        `json:"monitor_mode"`
+		MonitorLimit      int           `json:"monitor_limit"`
+		ExitCount         int           `json:"exit_count"`
+		TerminationReason string        `json:"termination_reason"`
+		Questions         []questionOut `json:"questions"`
 	}
-	res := out{Title: e.Title, Status: att.Status, Total: len(att.Order), AllowBack: att.AllowBack, Position: att.Position}
+	res := out{Title: e.Title, Status: att.Status, Total: len(att.Order), AllowBack: att.AllowBack, Position: att.Position, AttemptID: att.ID, MonitorMode: att.MonitorMode, MonitorLimit: att.MonitorLimit, ExitCount: att.ExitCount, TerminationReason: att.TerminationReason}
 
 	err = a.DB.InScope(ctx, db.Scope{TenantID: e.TenantID}, func(ctx context.Context, tx *sql.Tx) error {
 		// ترتیب سوال‌ها از تلاش خوانده می‌شود
@@ -698,52 +708,24 @@ func (a *App) Submit(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true, "redirect": "/e/" + code + "/done"})
 }
 
-// Event رویدادهای رفتاری (تغییر تب، خروج از تمام‌صفحه) را ثبت می‌کند.
-func (a *App) Event(w http.ResponseWriter, r *http.Request) {
-	code := strings.ToUpper(r.PathValue("code"))
-	e, att, err := a.currentAttempt(r, code)
-	if err != nil {
-		writeJSON(w, 401, map[string]any{"error": "expired"})
-		return
-	}
-	var in struct {
-		Type string `json:"type"`
-	}
-	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in)
-	switch in.Type {
-	case "tab_hidden", "tab_visible", "reconnect", "fullscreen_exit", "paste":
-	default:
-		writeJSON(w, 400, map[string]any{"error": "bad_type"})
-		return
-	}
-	_ = a.DB.InScope(r.Context(), db.Scope{TenantID: e.TenantID}, func(ctx context.Context, tx *sql.Tx) error {
-		if in.Type == "tab_hidden" {
-			_, _ = tx.ExecContext(ctx,
-				`UPDATE attempts SET tab_switch_count = tab_switch_count + 1 WHERE id = $1`, att.ID)
-		}
-		_, err := tx.ExecContext(ctx, `
-			INSERT INTO attempt_events (tenant_id, exam_id, attempt_id, type)
-			VALUES ($1,$2,$3,$4)`, e.TenantID, e.ID, att.ID, in.Type)
-		return err
-	})
-	writeJSON(w, 200, map[string]any{"ok": true})
-}
-
 // ---------------------------------------------------------------------
 //  تصحیح
 // ---------------------------------------------------------------------
 
 type attemptInfo struct {
-	ID          int64
-	Name        string
-	Status      string
-	ExpiresAt   time.Time
-	Order       []int64
-	OptionOrder map[string][]string
-	Score       float64
-	Submitted   bool
-	AllowBack   bool
-	Position    int
+	ID                      int64
+	Name                    string
+	Status                  string
+	ExpiresAt               time.Time
+	Order                   []int64
+	OptionOrder             map[string][]string
+	Score                   float64
+	Submitted               bool
+	AllowBack               bool
+	Position                int
+	MonitorMode             string
+	MonitorLimit, ExitCount int
+	TerminationReason       string
 }
 
 func (a *App) currentAttempt(r *http.Request, code string) (*Exam, *attemptInfo, error) {
@@ -762,10 +744,10 @@ func (a *App) currentAttempt(r *http.Request, code string) (*Exam, *attemptInfo,
 		var submitted sql.NullTime
 		err := tx.QueryRowContext(ctx, `
 			SELECT id, participant_name, status, expires_at, question_order, option_order,
-			       COALESCE(score,0), submitted_at, allow_back, current_position
+			       COALESCE(score,0), submitted_at, allow_back, current_position,monitor_mode,monitor_limit,tab_switch_count,COALESCE(termination_reason,'')
 			  FROM attempts WHERE session_token_hash = $1 AND exam_id = $2 AND deleted_at IS NULL`,
 			h[:], e.ID).Scan(&att.ID, &att.Name, &att.Status, &att.ExpiresAt,
-			&orderJSON, &optJSON, &att.Score, &submitted, &att.AllowBack, &att.Position)
+			&orderJSON, &optJSON, &att.Score, &submitted, &att.AllowBack, &att.Position, &att.MonitorMode, &att.MonitorLimit, &att.ExitCount, &att.TerminationReason)
 		if err != nil {
 			return err
 		}
@@ -1128,8 +1110,9 @@ func truncate(s string, n int) string {
 }
 
 func nullIP(ip string) any {
-	if ip == "" {
+	parsed := net.ParseIP(ip)
+	if parsed == nil {
 		return nil
 	}
-	return ip
+	return parsed.String()
 }
