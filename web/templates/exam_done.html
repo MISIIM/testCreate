@@ -2,6 +2,7 @@
 {{$d := .Data}}{{$a := $d.Attempt}}
 <main id="main" tabindex="-1" class="done-wrap">
   <div class="done-card">
+    {{if eq $a.TerminationReason "exit_limit"}}<p class="p-alert err" role="alert">آزمون به علت عبور از حد مجاز خروج از صفحه قطع شد. فقط پاسخ‌های تأییدشده روی سرور در نتیجه لحاظ شده‌اند.</p>{{end}}
     {{if $d.ShowScore}}
     <div class="done-ring" style="--p:{{$d.Percent}}">
       <span>{{fa $d.Percent}}٪</span>

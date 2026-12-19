@@ -39,21 +39,23 @@
 <p class="p-hint results-live" role="status" aria-live="polite" data-results-status></p>
 <a class="p-btn sm" data-results-reload hidden>بارگذاری فهرست با تنظیمات فعلی</a>
 
+<p class="p-hint">IP هنگام شروع ثبت شده است؛ هم‌پوشانی بازه آزمون با IP مشترک صرفاً هشدار تقریبی است، نه مدرک تقلب. شبکه مشترک یا پراکسی نادرست می‌تواند هشدار ایجاد کند.</p>
 <div data-results-list data-results-exam="{{$d.Exam.ID}}" data-results-url="{{$d.List.URL}}" tabindex="-1">
   {{if $d.Rows}}
   <p class="p-hint" data-results-summary>نمایش {{fa $d.List.First}} تا {{fa $d.List.Last}} از {{fa $d.List.Total}} نتیجه{{if or $d.Search $d.Status}} مطابق جست‌وجو و فیلتر{{end}}</p>
   <div class="p-table-wrap results-table-wrap" role="region" aria-label="فهرست نتایج آزمون" tabindex="0">
     <table class="p-table p-table-results" role="table">
       <caption class="sr-only">نتایج شرکت‌کنندگان آزمون</caption>
-      <thead role="rowgroup"><tr role="row"><th scope="col">#</th><th scope="col">نام</th><th scope="col">نمره</th><th scope="col">وضعیت</th><th scope="col">شروع</th><th scope="col">ارسال</th><th scope="col">تغییر تب</th></tr></thead>
+      <thead role="rowgroup"><tr role="row"><th scope="col">#</th><th scope="col">نام</th><th scope="col">نمره</th><th scope="col">وضعیت</th><th scope="col">شروع</th><th scope="col">ارسال</th><th scope="col">تغییر تب</th><th scope="col">IP و هم‌پوشانی</th></tr></thead>
       <tbody role="rowgroup">
         {{range $i, $r := $d.Rows}}<tr role="row" data-results-row>
           <td role="cell" data-label="ردیف" class="p-num u-muted">{{fa (add $i $d.List.First)}}</td>
           <td role="cell" data-label="نام"><strong>{{$r.Name}}</strong></td>
           <td role="cell" data-label="نمره" class="p-num">{{fa $r.Score}}{{if $r.ScoreProvisional}} <span class="b b-amber">موقت</span>{{end}}</td>
-          <td role="cell" data-label="وضعیت">{{if eq $r.Status "تصحیح‌شده"}}<span class="b b-green">{{$r.Status}}</span>{{else if eq $r.Status "در انتظار تصحیح"}}<span class="b b-amber">{{$r.Status}}</span>{{else if eq $r.Status "در حال آزمون"}}<span class="b b-blue">{{$r.Status}}</span>{{else}}<span class="b b-gray">{{$r.Status}}</span>{{end}}</td>
+          <td role="cell" data-label="وضعیت">{{if eq $r.Status "تصحیح‌شده"}}<span class="b b-green">{{$r.Status}}</span>{{else if eq $r.Status "در انتظار تصحیح"}}<span class="b b-amber">{{$r.Status}}</span>{{else if eq $r.Status "در حال آزمون"}}<span class="b b-blue">{{$r.Status}}</span>{{else}}<span class="b b-gray">{{$r.Status}}</span>{{end}}{{if eq $r.TerminationReason "exit_limit"}} <span class="b b-amber">قطع به علت حد خروج</span>{{end}}</td>
           <td role="cell" data-label="شروع" class="u-dim-nowrap">{{fa $r.StartedAt}}</td><td role="cell" data-label="ارسال" class="u-dim-nowrap">{{fa $r.Submitted}}</td>
-          <td role="cell" data-label="تغییر تب" class="p-num">{{if $r.TabSwitch}}<span class="b b-amber">{{fa $r.TabSwitch}}</span>{{else}}—{{end}}</td>
+          <td role="cell" data-label="تغییر تب" class="p-num">{{if eq $r.MonitorMode "off"}}غیرفعال{{else if $r.TabSwitch}}<span class="b b-amber">{{fa $r.TabSwitch}}</span>{{else}}۰{{end}}</td>
+          <td role="cell" data-label="IP و هم‌پوشانی">{{if $r.IP}}<bdi dir="ltr">{{$r.IP}}</bdi>{{if $r.RelatedCount}}<br><span class="b b-amber">{{fa $r.RelatedCount}} نفر دیگر با IP مشترک</span><br><small>{{$r.RelatedNames}}</small>{{end}}{{else}}نامشخص{{end}}</td>
         </tr>{{end}}
       </tbody>
     </table>

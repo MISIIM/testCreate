@@ -98,6 +98,7 @@
       <dd class="xd-spec-val">{{if $d.OneAttempt}}فعال{{else}}آزاد{{end}}</dd>
     </div>
     <div><dt class="u-kicker">بازگشت به سؤال قبل</dt><dd class="xd-spec-val">{{if $d.AllowBack}}مجاز{{else}}غیرفعال{{end}}</dd></div>
+    <div><dt class="u-kicker">نظارت خروج</dt><dd class="xd-spec-val">{{if eq $d.MonitorMode "off"}}خاموش{{else if eq $d.MonitorMode "terminate"}}قطع پس از {{fa $d.MonitorLimit}} خروج مجاز{{else}}فقط ثبت تعداد{{end}}</dd></div>
     {{if $d.Desc}}
     <div class="xd-full xd-description">
       <dt class="u-kicker">توضیح</dt>
@@ -116,6 +117,10 @@
     <button class="p-btn sm" type="submit">ذخیره تنظیم بازگشت</button>
   </form>
   {{end}}
+  {{if $d.MonitorNotice}}<p class="p-alert" role="status">{{$d.MonitorNotice}}</p>{{end}}
+  {{if $d.ScheduleEditable}}<form method="post" action="/app/exams/{{$e.ID}}/monitoring" class="p-form p-exam-advanced-body"><input type="hidden" name="_csrf" value="{{.CSRF}}"><h3>نظارت بر خروج (فقط پیش‌نویس)</h3>
+  <label for="edit-monitor-mode">رفتار هنگام خروج</label><select class="p-select" id="edit-monitor-mode" name="monitor_mode"><option value="off" {{if eq $d.MonitorMode "off"}}selected{{end}}>خاموش</option><option value="count" {{if eq $d.MonitorMode "count"}}selected{{end}}>فقط ثبت تعداد</option><option value="terminate" {{if eq $d.MonitorMode "terminate"}}selected{{end}}>ثبت و قطع پس از حد مجاز</option></select>
+  <label for="edit-monitor-limit">تعداد خروج مجاز (۰ تا ۱۰۰)</label><input class="p-input" id="edit-monitor-limit" name="monitor_limit" type="number" min="0" max="100" value="{{$d.MonitorLimit}}"><p class="p-hint">پس از بیشتر شدن خروج از حد، پاسخ‌های تأییدشده ثبت می‌شوند؛ تشخیص قطعی نیست.</p><button class="p-btn sm" type="submit">ذخیره نظارت</button></form>{{end}}
   {{if $d.ScheduleNotice}}<div class="p-alert{{if $d.ScheduleErrors}} err{{end}}" role="{{if $d.ScheduleErrors}}alert{{else}}status{{end}}">{{$d.ScheduleNotice}}</div>{{end}}
   {{if $d.ScheduleEditable}}
   <details class="p-exam-advanced p-schedule-edit" {{if $d.ScheduleNotice}}open{{end}}>

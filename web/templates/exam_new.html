@@ -111,6 +111,14 @@
       <p class="p-hint" id="allow-back-hint">پس از انتشار قابل تغییر نیست؛ عبور از سؤال بی‌پاسخ با هشدار مجاز است.</p>
       {{if fieldErr $d.Errors "allow_back"}}<p class="p-field-err" role="alert">{{fieldErr $d.Errors "allow_back"}}</p>{{end}}
     </div>
+    <fieldset class="p-exam-section"><legend>نظارت بر خروج از صفحه آزمون</legend>
+      <label for="monitor-mode">رفتار هنگام خروج</label>
+      <select class="p-select" id="monitor-mode" name="monitor_mode"><option value="off" {{if eq $f.monitor_mode "off"}}selected{{end}}>خاموش</option><option value="count" {{if or (eq $f.monitor_mode "count") (eq $f.monitor_mode "")}}selected{{end}}>فقط ثبت تعداد</option><option value="terminate" {{if eq $f.monitor_mode "terminate"}}selected{{end}}>ثبت و قطع پس از حد مجاز</option></select>
+      <label for="monitor-limit">تعداد خروج مجاز (۰ تا ۱۰۰؛ فقط در حالت قطع)</label>
+      <input class="p-input" id="monitor-limit" name="monitor_limit" type="number" min="0" max="100" value="{{if ne $f.monitor_limit ""}}{{$f.monitor_limit}}{{else}}3{{end}}" aria-describedby="monitor-hint">
+      <p class="p-hint" id="monitor-hint">مثلاً با حد ۳، خروج چهارم آزمون را قطع می‌کند. مقدار ۰ یعنی قطع پس از اولین خروج. تشخیص مرورگر قطعی نیست و تماس یا اعلان می‌تواند خروج محسوب شود.</p>
+      {{if fieldErr $d.Errors "monitor"}}<p class="p-field-err" role="alert">{{fieldErr $d.Errors "monitor"}}</p>{{end}}
+    </fieldset>
     <details class="p-exam-advanced" {{if $d.Errors}}open{{end}}>
       <summary>تنظیمات بیشتر <span>ترتیب سؤال‌ها و محدودیت شرکت</span></summary>
       <div class="p-exam-advanced-body">

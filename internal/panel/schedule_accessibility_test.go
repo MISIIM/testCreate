@@ -124,6 +124,8 @@ func TestExamScheduleAndOptionsIntegration(t *testing.T) {
 		t.Fatal("submitted values not retained")
 	}
 	v.Set("allow_back", "no")
+	v.Set("monitor_mode", "terminate")
+	v.Set("monitor_limit", "0")
 	v.Set("starts_date", "1404/09/12")
 	v.Set("ends_date", "1404/09/13")
 	v.Set("ends_time", "10:00")
@@ -136,6 +138,12 @@ func TestExamScheduleAndOptionsIntegration(t *testing.T) {
 	must(d.SQL().QueryRow(`SELECT id,(settings->>'show_result')::boolean,(settings->>'shuffle')::boolean,(settings->>'one_attempt_only')::boolean FROM exams WHERE tenant_id=$1`, tenant).Scan(&exam, &show, &shuffle, &one))
 	if show || shuffle || !one {
 		t.Fatalf("wrong settings: %v %v %v", show, shuffle, one)
+	}
+	var mode string
+	var limit int
+	must(d.SQL().QueryRow(`SELECT settings->>'monitor_mode',(settings->>'monitor_limit')::int FROM exams WHERE id=$1`, exam).Scan(&mode, &limit))
+	if mode != "terminate" || limit != 0 {
+		t.Fatalf("monitor creation: %s %d", mode, limit)
 	}
 	var back bool
 	must(d.SQL().QueryRow(`SELECT (settings->>'allow_back')::boolean FROM exams WHERE id=$1`, exam).Scan(&back))

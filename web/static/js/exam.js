@@ -35,6 +35,7 @@
   var nextBtn = document.getElementById("next");
   var posEl = document.getElementById("pos");
   var navigationStatus = document.getElementById("navigation-status");
+  var monitorAlert = document.getElementById("monitor-alert");
   var allowBack = true, advancePending = null, advancing = false, modalAction = "submit";
 
   var state = null;
@@ -50,10 +51,11 @@
   // Track confirmation separately from whether a field currently contains an answer.
   var saveStates = {};
 
-  function api(path, body) {
+  function api(path, body, keepalive) {
     return fetch(base + path, {
       method: body === undefined ? "GET" : "POST",
       credentials: "same-origin",
+      keepalive: !!keepalive,
       headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
       body: body === undefined ? undefined : JSON.stringify(body)
     }).then(function (r) {
@@ -506,6 +508,7 @@
 
   function render(data) {
     state = data;
+    setupMonitoring(data);
     remaining = data.remaining;
     if (Number.isSafeInteger(data.last_seq) && data.last_seq >= 0) seq = Math.max(seq, data.last_seq);
     paintTimer();
@@ -694,11 +697,12 @@
   }
 
   function doSubmit(auto) {
-    if (submitting || finished) return;
+    if (submitting || finished || (!auto && exitEventsPending())) return;
     submitting = true;
     toast("در حال بررسی ذخیره پاسخ‌ها…");
     var limit = new Promise(function (resolve) { setTimeout(resolve, 3000); });
     Promise.race([flushPending(), limit]).then(function () {
+      if (!auto && exitEventsPending()) { submitting = false; return; }
       if (!auto && hasUnconfirmedSaves() && !warnedBeforeSubmit) {
         submitting = false;
         toast("برخی پاسخ‌ها تأیید نشده‌اند؛ پیش از ارسال دوباره بررسی کنید.");
@@ -724,7 +728,14 @@
 
   var lastFocus = null;
 
+  function exitEventsPending() {
+    if (!monitorReady || monitorMode === "off" || !pendingExits.length) return false;
+    monitorMessage("ابتدا باید ثبت خروج‌های شناسایی‌شده روی سرور تأیید شود؛ اتصال را بررسی کنید. پس از تأیید دوباره ارسال را بزنید.");
+    flushExitEvents(); return true;
+  }
+
   function askSubmit() {
+    if (exitEventsPending()) return;
     var total = questionsEl.querySelectorAll(".tk-q").length;
     var answered = questionsEl.querySelectorAll(".tk-q.is-answered").length;
     var unanswered = total - answered;
@@ -788,18 +799,91 @@
     }
   });
 
-  /* رویداد تغییر تب — فقط برای پایش، بدون جریمه خودکار */
-  var hiddenAt = 0;
+  /* Visibility is a best-effort signal, not proof of cheating. Each observed
+     exit has a retryable id; the server is authoritative for deduplication. */
+  var monitorReady = false, monitorMode = "count", monitorLimit = 3, exitCount = 0;
+  var pendingExits = [], monitorBusy = false, monitorTimer = null, monitorPrefix = "", lastWasHidden = false;
+  function monitorMessage(text) {
+    if (!monitorAlert) return;
+    monitorAlert.hidden = !text;
+    if (monitorAlert.textContent !== text) monitorAlert.textContent = text;
+  }
+  function eventId() {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
+    return Date.now().toString(36) + "-" + Math.random().toString(36).slice(2) + "-" + Math.random().toString(36).slice(2);
+  }
+  function persistExit(id) {
+    if (!monitorPrefix) return;
+    try { localStorage.setItem(monitorPrefix + id, "1"); } catch (_) { /* only in-memory retry available */ }
+  }
+  function removeExit(id) {
+    try { if (monitorPrefix) localStorage.removeItem(monitorPrefix + id); } catch (_) {}
+  }
+  function describeExit(pending) {
+    var text = "هشدار: خروج از صفحه آزمون شناسایی شد. ";
+    if (pending) text += "ثبت آخرین خروج روی سرور هنوز تأیید نشده است. ";
+    text += "تعداد ثبت‌شده در سرور: " + toFa(exitCount) + ". ";
+    if (monitorMode === "terminate") text += "حد مجاز: " + toFa(monitorLimit) + "؛ پس از عبور از آن آزمون قطع می‌شود.";
+    else text += "این آزمون در حالت ثبت تعداد است.";
+    monitorMessage(text);
+  }
+  function setupMonitoring(data) {
+    monitorMode = data.monitor_mode || "count";
+    monitorLimit = Number.isInteger(data.monitor_limit) ? data.monitor_limit : 3;
+    exitCount = Number.isInteger(data.exit_count) ? data.exit_count : 0;
+    monitorReady = true;
+    if (Number.isSafeInteger(data.attempt_id) && data.attempt_id > 0) {
+      monitorPrefix = "of-exit-" + code + "-" + data.attempt_id + "-";
+      try {
+        for (var i = 0; i < localStorage.length; i++) {
+          var key = localStorage.key(i);
+          if (key && key.indexOf(monitorPrefix) === 0) {
+            var id = key.slice(monitorPrefix.length);
+            if (/^[a-zA-Z0-9_-]{1,80}$/.test(id) && pendingExits.indexOf(id) < 0) pendingExits.push(id);
+          }
+        }
+      } catch (_) {}
+    }
+    if (monitorMode === "off") { pendingExits = []; return; }
+    pendingExits.forEach(persistExit);
+    if (pendingExits.length) { describeExit(true); flushExitEvents(); }
+  }
+  function flushExitEvents() {
+    if (!monitorReady || monitorMode === "off" || monitorBusy || !pendingExits.length || finished) return;
+    var id = pendingExits[0]; monitorBusy = true;
+    var timeoutId;
+    var timeout = new Promise(function (_, reject) { timeoutId = setTimeout(function () { reject(new Error("timeout")); }, 8000); });
+    Promise.race([api("/event", {type:"tab_hidden", id:id}, true), timeout]).then(function (result) {
+      clearTimeout(timeoutId); monitorBusy = false;
+      if (!result || result.ok !== true) throw new Error("invalid response");
+      var idx = pendingExits.indexOf(id); if (idx >= 0) pendingExits.splice(idx, 1);
+      removeExit(id);
+      if (Number.isInteger(result.count)) exitCount = result.count;
+      if (typeof result.mode === "string") monitorMode = result.mode;
+      if (Number.isInteger(result.limit)) monitorLimit = result.limit;
+      describeExit(pendingExits.length > 0);
+      if (result.terminated) {
+        monitorMessage("آزمون به علت عبور از حد مجاز خروج قطع شد. فقط پاسخ‌های تأییدشده ثبت شده‌اند.");
+        finishAttempt(); return;
+      }
+      flushExitEvents();
+    }).catch(function () {
+      clearTimeout(timeoutId); monitorBusy = false;
+      describeExit(true);
+      clearTimeout(monitorTimer);
+      if (!finished && !stopping && !document.hidden) monitorTimer = setTimeout(flushExitEvents, 10000);
+    });
+  }
   document.addEventListener("visibilitychange", function () {
     if (document.hidden) {
       pauseClock();
-      hiddenAt = Date.now();
-      api("/event", { type: "tab_hidden" }).catch(function () {});
+      if (finished || (monitorReady && monitorMode === "off")) return;
+      var id = eventId(); pendingExits.push(id); persistExit(id); lastWasHidden = true;
+      flushPending(); flushForwardPending(); flushExitEvents();
     } else {
       if (!stopping && !finished) { setClockStatus("در حال بررسی زمان با سرور…"); scheduleClock(0); }
-      if (hiddenAt && Date.now() - hiddenAt > 1500) {
-        api("/event", { type: "tab_visible" }).catch(function () {});
-      }
+      if (lastWasHidden && (!monitorReady || monitorMode !== "off")) { describeExit(pendingExits.length > 0); lastWasHidden = false; }
+      flushExitEvents();
     }
   });
 
@@ -807,10 +891,10 @@
   window.addEventListener("pageshow", function () {
     if (!stopping) return;
     stopping = false;
-    if (!finished) { setClockStatus("در حال بررسی زمان با سرور…"); scheduleClock(0); }
+    if (!finished) { setClockStatus("در حال بررسی زمان با سرور…"); scheduleClock(0); flushExitEvents(); }
   });
   window.addEventListener("online", function () {
-    if (!stopping && !finished) { setClockStatus("اتصال برقرار شد؛ در حال بررسی زمان…"); scheduleClock(0); }
+    if (!stopping && !finished) { setClockStatus("اتصال برقرار شد؛ در حال بررسی زمان…"); scheduleClock(0); flushExitEvents(); }
   });
   window.addEventListener("offline", function () {
     if (!finished) setClockStatus("ارتباط قطع است؛ زمان نمایش‌داده‌شده تخمینی است و ذخیره پاسخ‌ها تضمین نمی‌شود.");
