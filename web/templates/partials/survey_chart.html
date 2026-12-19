@@ -1,0 +1,14 @@
+{{define "survey_chart"}}
+<section class="survey-chart {{if eq .Kind "scale"}}survey-chart--scale{{end}}" data-survey-chart>
+  <h3 data-chart-title>{{.Title}}</h3>
+  <p data-chart-description>{{.Description}}</p>
+  {{if eq .Kind "scale"}}<p data-chart-detail>پاسخ‌های سؤال: {{fa .Answered}}؛ پاسخ معتبر برای میانگین: {{fa .Valid}}؛ تجربه ندارم: {{fa .Unavailable}}. {{if .Valid}}میانگین {{fa .Average}} از {{fa .ScaleMax}} است.{{else}}میانگین محاسبه نمی‌شود.{{end}}</p>{{else if or (eq .Kind "single_choice") (eq .Kind "multi_choice")}}<p data-chart-detail>تعداد پاسخ به این سؤال: {{fa .Answered}}.</p>{{end}}
+  {{if and (or (eq .Kind "scale") (eq .Kind "single_choice") (eq .Kind "multi_choice")) (gt .Answered 0) (lt .Answered 5)}}<p class="p-alert" data-chart-warning>نمونه کم است (کمتر از ۵ پاسخ)؛ نتیجه ممکن است قابل اتکا نباشد و هویت پاسخ‌دهنده آشکار شود.</p>{{end}}
+  {{if and (eq .Kind "scale") .Answered}}<div class="survey-chart-stack" aria-hidden="true">{{range .Rows}}<span style="flex-grow: {{.Count}}" title="{{.Label}}"></span>{{end}}</div><p class="p-hint">نوار، توزیع پاسخ‌های سؤال را نشان می‌دهد؛ مقدار هر بخش در فهرست زیر آمده است.</p>{{end}}
+  {{if .Rows}}<ul class="survey-chart-list">{{range .Rows}}<li class="survey-chart-row" data-chart-row data-chart-width="{{.Width}}">
+    <span class="survey-chart-label" data-chart-label>{{.Label}}</span>
+    {{if .Available}}<progress class="survey-chart-bar" max="100" value="{{.Width}}" aria-hidden="true"></progress><span class="survey-chart-value" data-chart-value>{{fa .Value}} {{.Unit}}؛ {{if eq $.Kind "compare-average"}}{{fa .Count}} پاسخ معتبر؛ {{fa .Unavailable}} تجربه ندارم{{else}}{{fa .Count}} انتخاب از {{fa .Denominator}} پاسخ به سؤال{{end}}{{if and (or (eq $.Kind "compare") (eq $.Kind "compare-average")) (lt .Denominator 5)}} (نمونه کم){{end}}</span>{{else}}<span class="survey-chart-empty" data-chart-value>{{if eq $.Kind "compare-average"}}بدون پاسخ معتبر؛ {{fa .Unavailable}} تجربه ندارم{{if and (gt .Answered 0) (lt .Answered 5)}} (نمونه کم){{end}}{{else}}بدون پاسخ به این سؤال{{end}}</span>{{end}}
+  </li>{{end}}</ul>{{else}}<p>داده‌ای برای نمایش وجود ندارد.</p>{{end}}
+  <button type="button" class="p-btn sm survey-chart-download" data-chart-download aria-label="دریافت تصویر نمودار {{.Title}}" hidden>دریافت تصویر PNG</button><span data-chart-status role="status" aria-live="polite"></span>
+</section>
+{{end}}

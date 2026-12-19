@@ -148,6 +148,9 @@ func TestSurveyLifecycleIntegration(t *testing.T) {
 	if result.Code != 200 || !strings.Contains(result.Body.String(), "First") || !strings.Contains(result.Body.String(), "۱ انتخاب") {
 		t.Fatalf("results %d %s", result.Code, result.Body.String())
 	}
+	if result.Header().Get("Cache-Control") != "no-store" || !strings.Contains(result.Body.String(), "data-survey-chart") || !strings.Contains(result.Body.String(), "value=\"100.0\"") {
+		t.Fatal("ordinary private chart missing or incorrect")
+	}
 	outsider := &auth.User{ID: uid, TenantID: other, WorkspaceRole: "owner"}
 	foreign := request(outsider, "GET", "/app/surveys/1/results", nil, id, "", nil, a.SurveyResults)
 	if foreign.Code != 404 {
@@ -310,6 +313,22 @@ func TestSurveyLifecycleIntegration(t *testing.T) {
 	result = request(owner, "GET", "/app/surveys/1/results?item=0&filter="+url.QueryEscape(strconv.FormatInt(generalID, 10)+":0"), nil, eid, "", nil, a.SurveyResults)
 	if result.Code != 200 || !strings.Contains(result.Body.String(), "Good") || !strings.Contains(result.Body.String(), "میانگین") || !strings.Contains(result.Body.String(), "Buyer") {
 		t.Fatalf("evaluation results %d %s", result.Code, result.Body.String())
+	}
+	if !strings.Contains(result.Body.String(), "data-survey-chart") || !strings.Contains(result.Body.String(), "data-chart-filter=\"Role — Buyer\"") || !strings.Contains(result.Body.String(), "۱۰۰.۰ ٪") {
+		t.Fatalf("filtered chart data: %s", result.Body.String())
+	}
+	if strings.Contains(result.Body.String(), "ZgotmplZ") || !strings.Contains(result.Body.String(), "flex-grow: 2") {
+		t.Fatalf("scale distribution broken: %s", result.Body.String())
+	}
+	params := url.Values{"filter": {strconv.FormatInt(generalID, 10) + ":0"}, "compare_apply": {"1"}, "compare": {strconv.FormatInt(eqid, 10) + ":na"}, "compare_item": {"1"}}
+	compared := request(owner, "GET", "/app/surveys/1/results?"+params.Encode(), nil, eid, "", nil, a.SurveyResults)
+	if compared.Code != 200 || !strings.Contains(compared.Body.String(), "data-chart-filter=\"Role — Buyer\"") || !strings.Contains(compared.Body.String(), "compare_item=1") || !strings.Contains(compared.Body.String(), "تجربه ندارم") {
+		t.Fatalf("comparison %d %s", compared.Code, compared.Body.String())
+	}
+	params.Set("compare", strconv.FormatInt(eqid, 10)+":99")
+	compared = request(owner, "GET", "/app/surveys/1/results?"+params.Encode(), nil, eid, "", nil, a.SurveyResults)
+	if compared.Code != 400 {
+		t.Fatalf("invalid comparison %d", compared.Code)
 	}
 	summary := request(owner, "GET", "/app/surveys/1/results?format=csv&filter="+url.QueryEscape(strconv.FormatInt(generalID, 10)+":0"), nil, eid, "", nil, a.SurveyResults)
 	reader = csv.NewReader(strings.NewReader(strings.TrimPrefix(summary.Body.String(), "\ufeff")))
