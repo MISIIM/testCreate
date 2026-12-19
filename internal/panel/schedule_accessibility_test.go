@@ -92,6 +92,14 @@ func TestExamScheduleAndOptionsIntegration(t *testing.T) {
 	if get.Code != 200 {
 		t.Fatalf("new form: %d", get.Code)
 	}
+	for _, section := range []string{"access", "questions", "monitor"} {
+		if !strings.Contains(get.Body.String(), `data-setting="`+section+`"`) || !strings.Contains(get.Body.String(), `data-summary="`+section+`"`) {
+			t.Fatalf("missing collapsed section or summary: %s", section)
+		}
+	}
+	if !strings.Contains(get.Body.String(), `data-exam-review hidden`) || !strings.Contains(get.Body.String(), `<noscript>`) {
+		t.Fatal("review must progressively enhance the usable server form")
+	}
 	for _, name := range []string{"show_result", "shuffle"} {
 		if !strings.Contains(inputTag(t, get.Body.String(), "name", name), "checked") {
 			t.Fatalf("%s not enabled by default", name)
@@ -122,6 +130,21 @@ func TestExamScheduleAndOptionsIntegration(t *testing.T) {
 	}
 	if !strings.Contains(inputTag(t, h, "name", "one_attempt_only"), "checked") || !strings.Contains(h, `value="invalid"`) || !strings.Contains(h, "keep text") || !strings.Contains(h, `value="password" selected`) {
 		t.Fatal("submitted values not retained")
+	}
+	// Server validation opens the affected collapsed sections and retains the
+	// submitted choices, even when client-side validation is unavailable.
+	v.Set("allow_back", "invalid")
+	v.Set("monitor_mode", "terminate")
+	v.Set("monitor_limit", "-1")
+	invalidSettings := request(owner, "POST", "/app/exams", v, 0, app.CreateExam)
+	settingsHTML := invalidSettings.Body.String()
+	for _, section := range []string{"questions", "monitor"} {
+		if !strings.Contains(settingsHTML, `data-setting="`+section+`" open`) {
+			t.Errorf("section %s was not opened after server validation", section)
+		}
+	}
+	if !strings.Contains(inputTag(t, settingsHTML, "id", "monitor-limit"), `value="-1"`) || !strings.Contains(settingsHTML, `id="monitor-err"`) || !strings.Contains(settingsHTML, `id="allow-back-err"`) || !strings.Contains(settingsHTML, "keep text") {
+		t.Fatal("settings error messages or submitted data were lost")
 	}
 	v.Set("allow_back", "no")
 	v.Set("monitor_mode", "terminate")

@@ -1849,3 +1849,31 @@ html[data-theme="dark"] .dash-stat { box-shadow:none;border-color:var(--border);
 .survey-chart--scale .survey-chart-bar::-webkit-progress-value { background: var(--chart-fill); }
 .survey-chart--scale .survey-chart-bar::-moz-progress-bar { background: var(--chart-fill); }
 @media (forced-colors: active) { .survey-chart-stack { display:none; } }
+
+/* Compact, progressively enhanced exam creation. */
+.p-exam-form [hidden] { display: none !important; }
+.p-exam-settings { gap: 0; }
+.p-exam-settings .p-exam-section-head { margin-bottom: 14px; }
+.p-exam-setting { padding: 14px 0; }
+.p-exam-setting > summary { align-items: flex-start; line-height: 1.65; }
+.p-exam-setting > summary strong { flex: 0 0 130px; color: var(--text); font-size: .9rem; }
+.p-exam-setting > summary span { min-width: 0; overflow-wrap: anywhere; line-height: 1.7; }
+.p-exam-setting > summary:focus-visible, .p-exam-description-toggle > summary:focus-visible {
+  outline: 2px solid var(--brand-600); outline-offset: 4px; border-radius: 4px;
+}
+.p-exam-setting .p-exam-advanced-body { gap: 14px; }
+.p-exam-duration { max-width: 280px; }
+.p-exam-review { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface-2); padding: clamp(16px, 2.5vw, 22px); }
+.p-exam-review h2 { margin: 0; font-size: .95rem; }
+.p-exam-review p { color: var(--text-2); font-size: .875rem; line-height: 1.8; margin: .45rem 0; }
+.p-exam-review dl { display: grid; gap: .45rem; margin: .75rem 0; }
+.p-exam-review dl > div { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: .5rem; }
+.p-exam-review dt { font-weight: 700; font-size: .875rem; }
+.p-exam-review dd { margin: 0; font-size: .875rem; overflow-wrap: anywhere; line-height: 1.7; }
+@media (max-width: 520px) {
+  .p-exam-setting > summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; }
+  .p-exam-setting > summary strong { grid-column: 1; }
+  .p-exam-setting > summary span { grid-column: 1; grid-row: 2; }
+  .p-exam-setting > summary::before { grid-column: 2; grid-row: 1; }
+  .p-exam-review dl > div { grid-template-columns: 1fr; gap: .1rem; }
+}
