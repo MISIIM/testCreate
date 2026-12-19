@@ -549,30 +549,34 @@ func (q questionRow) TypeLabel() string {
 }
 
 type examDetailData struct {
-	Exam             ExamRow
-	Desc             string
-	StartsDate       string
-	StartsTime       string
-	EndsDate         string
-	EndsTime         string
-	ScheduleEditable bool
-	ScheduleNotice   string
-	NavigationNotice string
-	MonitorMode      string
-	MonitorLimit     int
-	MonitorNotice    string
-	ScheduleErrors   Errors
-	Negative         float64
-	OneAttempt       bool
-	AllowBack        bool
-	Questions        []questionRow
-	Limits           Limits
-	PublicURL        string
-	CanEdit          bool
-	CanManageRoster  bool
-	RosterCount      int
-	AccessMode       string
-	AvgScore         string
+	Exam                  ExamRow
+	Desc                  string
+	StartsDate            string
+	StartsTime            string
+	EndsDate              string
+	EndsTime              string
+	ScheduleEditable      bool
+	DraftSettingsEditable bool
+	CanEditQuestion       bool
+	HasAnyAttempt         bool
+	ScheduleNotice        string
+	NavigationNotice      string
+	MonitorMode           string
+	MonitorLimit          int
+	MonitorNotice         string
+	QuestionNotice        string
+	ScheduleErrors        Errors
+	Negative              float64
+	OneAttempt            bool
+	AllowBack             bool
+	Questions             []questionRow
+	Limits                Limits
+	PublicURL             string
+	CanEdit               bool
+	CanManageRoster       bool
+	RosterCount           int
+	AccessMode            string
+	AvgScore              string
 }
 
 // ExamDetail صفحه یک آزمون.
@@ -603,11 +607,12 @@ func (a *App) renderExamDetail(w http.ResponseWriter, r *http.Request, scheduleE
 			       e.starts_at, e.ends_at, e.created_at,
 			       COALESCE(e.description,''), e.negative_marking_ratio, e.settings,
 			       (SELECT count(*) FROM questions q WHERE q.exam_id = e.id AND q.deleted_at IS NULL),
-			       (SELECT count(*) FROM attempts  a WHERE a.exam_id = e.id AND a.deleted_at IS NULL)
+			       (SELECT count(*) FROM attempts  a WHERE a.exam_id = e.id AND a.deleted_at IS NULL),
+			       EXISTS (SELECT 1 FROM attempts a WHERE a.exam_id=e.id)
 			  FROM exams e WHERE e.id = $1 AND e.tenant_id = $2 AND e.deleted_at IS NULL`,
 			id, u.TenantID).Scan(&d.Exam.ID, &d.Exam.Title, &d.Exam.Code, &d.Exam.Status,
 			&d.Exam.Duration, &starts, &ends, &created, &d.Desc, &d.Negative, &settings,
-			&d.Exam.Questions, &d.Exam.Attempts)
+			&d.Exam.Questions, &d.Exam.Attempts, &d.HasAnyAttempt)
 		if err != nil {
 			return err
 		}
@@ -658,9 +663,14 @@ func (a *App) renderExamDetail(w http.ResponseWriter, r *http.Request, scheduleE
 		return
 	}
 	d.PublicURL = a.PublicURL(d.Exam.Code)
-	d.CanEdit = d.Exam.Status != "published" && lim.CanWrite() && u.CanOperate()
+	d.CanEdit = d.Exam.Status != "published" && !d.HasAnyAttempt && lim.CanWrite() && u.CanOperate()
+	d.CanEditQuestion = !d.HasAnyAttempt && lim.CanWrite() && u.CanOperate()
 	d.CanManageRoster = u.CanOperate() && lim.CanWrite()
-	d.ScheduleEditable = d.Exam.Status == "draft" && lim.CanWrite() && u.CanOperate()
+	d.ScheduleEditable = lim.CanWrite() && u.CanOperate()
+	d.DraftSettingsEditable = d.Exam.Status == "draft" && lim.CanWrite() && u.CanOperate()
+	if r.URL.Query().Get("question") == "updated" {
+		d.QuestionNotice = "تغییرات سؤال ذخیره شد."
+	}
 	if r.URL.Query().Get("monitoring") == "saved" {
 		d.MonitorNotice = "تنظیمات نظارت به‌روزرسانی شد."
 	}
@@ -675,7 +685,7 @@ func (a *App) renderExamDetail(w http.ResponseWriter, r *http.Request, scheduleE
 	case "range":
 		d.ScheduleNotice = "زمان پایان باید بعد از زمان شروع باشد."
 	case "locked":
-		d.ScheduleNotice = "زمان‌بندی فقط تا پیش از انتشار آزمون قابل تغییر است."
+		d.ScheduleNotice = "زمان‌بندی این آزمون در وضعیت فعلی قابل تغییر نیست."
 	}
 	if len(scheduleErrors) > 0 {
 		if d.ScheduleEditable {
@@ -684,7 +694,7 @@ func (a *App) renderExamDetail(w http.ResponseWriter, r *http.Request, scheduleE
 			d.StartsDate, d.StartsTime = values["starts_date"], values["starts_time"]
 			d.EndsDate, d.EndsTime = values["ends_date"], values["ends_time"]
 		} else {
-			d.ScheduleNotice = "زمان‌بندی فقط تا پیش از انتشار آزمون قابل تغییر است."
+			d.ScheduleNotice = "زمان‌بندی این آزمون در وضعیت فعلی قابل تغییر نیست."
 		}
 	}
 	a.render(w, r, "panel", "exam_detail", d.Exam.Title+" — OmegaForm",
@@ -729,8 +739,16 @@ func (a *App) NewQuestionForm(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, 404, "آزمون یافت نشد.")
 		return
 	}
-	if d.Exam.Status == "published" {
-		a.fail(w, r, http.StatusConflict, "سوالات آزمون منتشرشده قفل است. ابتدا آزمون را ببند یا کپی کن.")
+	var hasAttempt bool
+	err = a.DB.InScope(r.Context(), db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM attempts WHERE exam_id=$1)`, id).Scan(&hasAttempt)
+	})
+	if err != nil {
+		a.fail(w, r, 500, "بررسی وضعیت آزمون ناموفق بود.")
+		return
+	}
+	if d.Exam.Status == "published" || hasAttempt {
+		a.fail(w, r, http.StatusConflict, "افزودن سؤال به آزمون منتشرشده یا دارای تلاش مجاز نیست.")
 		return
 	}
 	a.render(w, r, "panel", "question_new", "سوال جدید — OmegaForm", "افزودن سوال به آزمون.", d)
@@ -931,7 +949,11 @@ func (a *App) CreateQuestion(w http.ResponseWriter, r *http.Request) {
 		if e := tx.QueryRowContext(ctx, `SELECT status FROM exams WHERE id=$1 AND tenant_id=$2 AND deleted_at IS NULL FOR UPDATE`, id, u.TenantID).Scan(&status); e != nil {
 			return e
 		}
-		if status == "published" {
+		var hasAttempt bool
+		if e := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM attempts WHERE exam_id=$1)`, id).Scan(&hasAttempt); e != nil {
+			return e
+		}
+		if status == "published" || hasAttempt {
 			examLocked = true
 			return errors.New("exam locked")
 		}
@@ -968,9 +990,9 @@ func (a *App) CreateQuestion(w http.ResponseWriter, r *http.Request) {
 		}
 		if examLocked {
 			if modalRequest {
-				writeJSON(http.StatusConflict, map[string]string{"message": "آزمون منتشر شده است؛ افزودن سؤال ممکن نیست."})
+				writeJSON(http.StatusConflict, map[string]string{"message": "افزودن سؤال به آزمون منتشرشده یا دارای تلاش ممکن نیست."})
 			} else {
-				a.fail(w, r, http.StatusConflict, "آزمون منتشر شده است؛ افزودن سؤال ممکن نیست.")
+				a.fail(w, r, http.StatusConflict, "افزودن سؤال به آزمون منتشرشده یا دارای تلاش ممکن نیست.")
 			}
 			return
 		}

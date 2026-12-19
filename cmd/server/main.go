@@ -624,6 +624,8 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	mux.Handle("POST /app/exams/{id}/delete", user(http.HandlerFunc(pnl.DeleteExam)))
 	mux.Handle("GET /app/exams/{id}/questions/new", user(http.HandlerFunc(pnl.NewQuestionForm)))
 	mux.Handle("POST /app/exams/{id}/questions", user(http.HandlerFunc(pnl.CreateQuestion)))
+	mux.Handle("GET /app/exams/{id}/questions/{question}/edit", user(http.HandlerFunc(pnl.EditQuestionForm)))
+	mux.Handle("POST /app/exams/{id}/questions/{question}/edit", user(http.HandlerFunc(pnl.UpdateQuestion)))
 	mux.Handle("GET /app/exams/{id}/questions/{question}/image-description", user(http.HandlerFunc(pnl.QuestionImageDescriptionForm)))
 	mux.Handle("POST /app/exams/{id}/questions/{question}/image-description", user(http.HandlerFunc(pnl.UpdateQuestionImageDescription)))
 	mux.Handle("GET /app/exams/{id}/results", user(http.HandlerFunc(pnl.Results)))
