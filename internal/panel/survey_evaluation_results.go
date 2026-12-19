@@ -18,13 +18,14 @@ type evaluationOption struct {
 	Percent string
 }
 type evaluationQuestion struct {
+	ID                           int64
 	Body, Type, Average          string
 	Answered, Valid, Unavailable int
 	Options                      []evaluationOption
 }
 type evaluationItem struct {
 	Index, Responses int
-	Name             string
+	Name, Link       string
 	Questions        []evaluationQuestion
 }
 type evaluationFilter struct {
@@ -32,15 +33,18 @@ type evaluationFilter struct {
 	Selected     bool
 }
 type evaluationReport struct {
-	Survey                  survey
-	Items                   []evaluationItem
-	Selected                evaluationItem
-	Rows                    []surveyResponse
-	General                 []evaluationQuestion
-	Responses               int
-	Filters                 []evaluationFilter
-	Filter, FilterLabel     string
-	Page, Prev, Next, Total int
+	Survey                      survey
+	Items                       []evaluationItem
+	Selected                    evaluationItem
+	Rows                        []surveyResponse
+	General                     []evaluationQuestion
+	Responses                   int
+	Filters                     []evaluationFilter
+	Filter, FilterLabel         string
+	Page, Prev, Next, Total     int
+	EvaluatedItems, Evaluations int
+	Comparison                  surveyComparison
+	PrevURL, NextURL            string
 }
 
 func (a *App) surveyIsEvaluation(ctx context.Context, u *auth.User, id int64) (bool, error) {
@@ -80,6 +84,7 @@ func surveyFilterOptions(qs []surveyQuestion, selected string) ([]evaluationFilt
 }
 func (a *App) surveyEvaluationResults(w http.ResponseWriter, r *http.Request, u *auth.User, id int64) {
 	d := evaluationReport{Page: surveyPageNumber(r), Filter: r.URL.Query().Get("filter")}
+	var perQuestions []surveyQuestion
 	itemIndex, err := strconv.Atoi(r.URL.Query().Get("item"))
 	if err != nil {
 		itemIndex = 0
@@ -98,9 +103,10 @@ func (a *App) surveyEvaluationResults(w http.ResponseWriter, r *http.Request, u 
 			return e
 		}
 		generalQs, per := surveySplitQuestions(qs)
+		perQuestions = per
 		generalSums := make([]int, len(generalQs))
 		for _, q := range generalQs {
-			stat := evaluationQuestion{Body: q.Body, Type: q.Type}
+			stat := evaluationQuestion{ID: q.ID, Body: q.Body, Type: q.Type}
 			for _, o := range q.Options {
 				stat.Options = append(stat.Options, evaluationOption{Text: o.Text})
 			}
@@ -127,7 +133,7 @@ func (a *App) surveyEvaluationResults(w http.ResponseWriter, r *http.Request, u 
 			d.Items[i] = evaluationItem{Index: i, Name: it.Name, Questions: make([]evaluationQuestion, len(per))}
 			sums[i] = make([]int, len(per))
 			for j, q := range per {
-				a := evaluationQuestion{Body: q.Body, Type: q.Type}
+				a := evaluationQuestion{ID: q.ID, Body: q.Body, Type: q.Type}
 				for _, o := range q.Options {
 					a.Options = append(a.Options, evaluationOption{Text: o.Text})
 				}
@@ -262,6 +268,12 @@ func (a *App) surveyEvaluationResults(w http.ResponseWriter, r *http.Request, u 
 				}
 			}
 		}
+		for _, item := range d.Items {
+			if item.Responses > 0 {
+				d.EvaluatedItems++
+			}
+			d.Evaluations += item.Responses
+		}
 		d.Selected = d.Items[itemIndex]
 		if d.Page > 1 {
 			d.Prev = d.Page - 1
@@ -282,6 +294,20 @@ func (a *App) surveyEvaluationResults(w http.ResponseWriter, r *http.Request, u 
 	if r.URL.Query().Get("format") == "csv" {
 		surveyEvaluationSummaryCSV(w, &d)
 		return
+	}
+	d.Comparison, err = buildSurveyComparison(d.Items, perQuestions, r.URL.Query())
+	if err != nil {
+		a.fail(w, r, http.StatusBadRequest, "تنظیمات مقایسه معتبر نیست.")
+		return
+	}
+	for i := range d.Items {
+		d.Items[i].Link = surveyComparisonURL(r.URL.Path, d.Filter, i, 0, d.Comparison)
+	}
+	if d.Prev > 0 {
+		d.PrevURL = surveyComparisonURL(r.URL.Path, d.Filter, itemIndex, d.Prev, d.Comparison)
+	}
+	if d.Next > 0 {
+		d.NextURL = surveyComparisonURL(r.URL.Path, d.Filter, itemIndex, d.Next, d.Comparison)
 	}
 	lastPage := (d.Total + 14) / 15
 	if lastPage < 1 {
