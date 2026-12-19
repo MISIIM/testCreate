@@ -43,7 +43,7 @@ type questionImageDescriptionData struct {
 }
 
 // imageDescriptionForm loads and optionally updates only image accessibility metadata.
-// Lock the exam on writes so a simultaneous publish cannot race the status check.
+// Lock the exam on writes so a simultaneous start cannot race the attempt check.
 func (a *App) imageDescriptionForm(w http.ResponseWriter, r *http.Request, save bool) {
 	u := a.need(w, r)
 	if u == nil {
@@ -76,16 +76,20 @@ func (a *App) imageDescriptionForm(w http.ResponseWriter, r *http.Request, save 
 	}
 	data := questionImageDescriptionData{ExamID: examID, QuestionID: questionID}
 	var legacy sql.NullString
-	var status, imageID string
+	var imageID string
+	var hasAttempt bool
 	err = a.DB.InScope(r.Context(), db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
-		query := `SELECT title, status FROM exams WHERE id=$1 AND tenant_id=$2 AND deleted_at IS NULL`
+		query := `SELECT title FROM exams WHERE id=$1 AND tenant_id=$2 AND deleted_at IS NULL`
 		if save {
 			query += ` FOR UPDATE`
 		}
-		if e := tx.QueryRowContext(ctx, query, examID, u.TenantID).Scan(&data.ExamTitle, &status); e != nil {
+		if e := tx.QueryRowContext(ctx, query, examID, u.TenantID).Scan(&data.ExamTitle); e != nil {
 			return e
 		}
-		if status == "published" {
+		if e := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM attempts WHERE exam_id=$1)`, examID).Scan(&hasAttempt); e != nil {
+			return e
+		}
+		if hasAttempt {
 			return errImageQuestionLocked
 		}
 		if e := tx.QueryRowContext(ctx, `SELECT body_html_clean, image_file_id::text, image_description FROM questions WHERE id=$1 AND exam_id=$2 AND image_file_id IS NOT NULL AND deleted_at IS NULL`, questionID, examID).Scan(&data.Body, &imageID, &legacy); e != nil {
@@ -118,7 +122,7 @@ func (a *App) imageDescriptionForm(w http.ResponseWriter, r *http.Request, save 
 		return
 	}
 	if errors.Is(err, errImageQuestionLocked) {
-		a.fail(w, r, http.StatusConflict, "سؤال‌های آزمون منتشرشده قفل هستند. ابتدا آزمون را ببندید.")
+		a.fail(w, r, http.StatusConflict, "با شروع اولین تلاش، ویرایش سؤال‌ها قفل می‌شود.")
 		return
 	}
 	if err != nil {
@@ -127,13 +131,14 @@ func (a *App) imageDescriptionForm(w http.ResponseWriter, r *http.Request, save 
 		return
 	}
 	if save && data.Error == "" {
+		a.logAudit(r.Context(), u, "exam.question.image_description.update", "question", questionID)
 		http.Redirect(w, r, fmt.Sprintf("/app/exams/%d#question-%s", examID, strconv.FormatInt(questionID, 10)), http.StatusSeeOther)
 		return
 	}
 	a.render(w, r, "panel", "question_image_description", "توضیح تصویر سؤال — OmegaForm", "توضیح تصویر سؤال", data)
 }
 
-var errImageQuestionLocked = errors.New("published question is locked")
+var errImageQuestionLocked = errors.New("question is locked after an attempt")
 
 func (a *App) QuestionImageDescriptionForm(w http.ResponseWriter, r *http.Request) {
 	a.imageDescriptionForm(w, r, false)

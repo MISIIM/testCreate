@@ -10,7 +10,7 @@ import (
 	"github.com/misiim/omegaform/internal/db"
 )
 
-// UpdateSchedule changes an exam's start/end only while it remains a draft.
+// UpdateSchedule changes entry times for draft, published, or closed exams. Existing attempt deadlines remain unchanged.
 func (a *App) UpdateSchedule(w http.ResponseWriter, r *http.Request) {
 	u := a.need(w, r)
 	if u == nil {
@@ -43,7 +43,7 @@ func (a *App) UpdateSchedule(w http.ResponseWriter, r *http.Request) {
 	updated := false
 	err := a.DB.InScope(r.Context(), db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
 		res, e := tx.ExecContext(ctx, `UPDATE exams SET starts_at=$1, ends_at=$2, updated_at=now()
-			WHERE id=$3 AND tenant_id=$4 AND status='draft' AND deleted_at IS NULL`, starts, ends, id, u.TenantID)
+			WHERE id=$3 AND tenant_id=$4 AND status IN ('draft','published','closed') AND deleted_at IS NULL`, starts, ends, id, u.TenantID)
 		if e != nil {
 			return e
 		}

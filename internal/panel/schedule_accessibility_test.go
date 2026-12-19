@@ -227,18 +227,32 @@ func TestExamScheduleAndOptionsIntegration(t *testing.T) {
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("foreign invalid edit revealed detail: %d", w.Code)
 	}
-	// A published exam cannot be edited, including when the submitted values are invalid.
+	// Published exam scheduling remains editable; invalid submissions preserve errors.
 	_, err = d.SQL().Exec(`UPDATE exams SET status='published' WHERE id=$1`, exam)
 	must(err)
 	w = request(owner, "POST", "/app/exams/1/schedule", edit, exam, app.UpdateSchedule)
-	if w.Code != 200 || strings.Contains(w.Body.String(), `id="schedule_starts_date"`) {
-		t.Fatal("published exam showed editable form")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `id="schedule_starts_date"`) || !strings.Contains(w.Body.String(), `id="schedule-starts-err"`) {
+		t.Fatal("published exam did not show editable form and validation")
 	}
 	edit.Set("starts_time", "11:30")
 	w = request(owner, "POST", "/app/exams/1/schedule", edit, exam, app.UpdateSchedule)
-	if w.Code != 303 || !strings.Contains(w.Header().Get("Location"), "locked") {
-		t.Fatal("published exam accepted schedule change")
+	if w.Code != 303 || !strings.Contains(w.Header().Get("Location"), "saved") {
+		t.Fatal("published exam rejected schedule change")
 	}
+	// Closed exams can be rescheduled to permit a later explicit reopening.
+	_, err = d.SQL().Exec(`UPDATE exams SET status='closed' WHERE id=$1`, exam)
+	must(err)
+	w = request(owner, "POST", "/app/exams/1/schedule", edit, exam, app.UpdateSchedule)
+	if w.Code != 303 || !strings.Contains(w.Header().Get("Location"), "saved") {
+		t.Fatalf("closed schedule %d", w.Code)
+	}
+	var status string
+	must(d.SQL().QueryRow(`SELECT status FROM exams WHERE id=$1`, exam).Scan(&status))
+	if status != "closed" {
+		t.Fatal("rescheduling reopened closed exam")
+	}
+	_, err = d.SQL().Exec(`UPDATE exams SET status='published' WHERE id=$1`, exam)
+	must(err)
 	if resp := request(owner, "POST", "/app/exams/1/navigation", url.Values{"allow_back": {"no"}}, exam, app.UpdateExamNavigation); resp.Code != 409 {
 		t.Fatalf("published navigation was changed: %d", resp.Code)
 	}

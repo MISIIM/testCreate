@@ -108,7 +108,7 @@
   </dl>
 
   {{if $d.NavigationNotice}}<p class="p-alert" role="status">{{$d.NavigationNotice}}</p>{{end}}
-  {{if $d.ScheduleEditable}}
+  {{if $d.DraftSettingsEditable}}
   <form method="post" action="/app/exams/{{$e.ID}}/navigation" class="p-form p-exam-advanced-body">
     <input type="hidden" name="_csrf" value="{{.CSRF}}">
     <label for="edit-allow-back">تنظیم بازگشت به سؤال قبل (فقط پیش‌نویس)</label>
@@ -118,13 +118,13 @@
   </form>
   {{end}}
   {{if $d.MonitorNotice}}<p class="p-alert" role="status">{{$d.MonitorNotice}}</p>{{end}}
-  {{if $d.ScheduleEditable}}<form method="post" action="/app/exams/{{$e.ID}}/monitoring" class="p-form p-exam-advanced-body"><input type="hidden" name="_csrf" value="{{.CSRF}}"><h3>نظارت بر خروج (فقط پیش‌نویس)</h3>
+  {{if $d.DraftSettingsEditable}}<form method="post" action="/app/exams/{{$e.ID}}/monitoring" class="p-form p-exam-advanced-body"><input type="hidden" name="_csrf" value="{{.CSRF}}"><h3>نظارت بر خروج (فقط پیش‌نویس)</h3>
   <label for="edit-monitor-mode">رفتار هنگام خروج</label><select class="p-select" id="edit-monitor-mode" name="monitor_mode"><option value="off" {{if eq $d.MonitorMode "off"}}selected{{end}}>خاموش</option><option value="count" {{if eq $d.MonitorMode "count"}}selected{{end}}>فقط ثبت تعداد</option><option value="terminate" {{if eq $d.MonitorMode "terminate"}}selected{{end}}>ثبت و قطع پس از حد مجاز</option></select>
   <label for="edit-monitor-limit">تعداد خروج مجاز (۰ تا ۱۰۰)</label><input class="p-input" id="edit-monitor-limit" name="monitor_limit" type="number" min="0" max="100" value="{{$d.MonitorLimit}}"><p class="p-hint">پس از بیشتر شدن خروج از حد، پاسخ‌های تأییدشده ثبت می‌شوند؛ تشخیص قطعی نیست.</p><button class="p-btn sm" type="submit">ذخیره نظارت</button></form>{{end}}
   {{if $d.ScheduleNotice}}<div class="p-alert{{if $d.ScheduleErrors}} err{{end}}" role="{{if $d.ScheduleErrors}}alert{{else}}status{{end}}">{{$d.ScheduleNotice}}</div>{{end}}
   {{if $d.ScheduleEditable}}
   <details class="p-exam-advanced p-schedule-edit" {{if $d.ScheduleNotice}}open{{end}}>
-    <summary>ویرایش تاریخ و ساعت آزمون <span>فقط تا پیش از انتشار</span></summary>
+    <summary>ویرایش تاریخ و ساعت آزمون <span>بازه ورود شرکت‌کنندگان</span></summary>
     <form class="p-form" method="post" action="/app/exams/{{$e.ID}}/schedule">
       <input type="hidden" name="_csrf" value="{{.CSRF}}">
       <div class="p-dt-field">
@@ -155,7 +155,7 @@
           </div></div>
         </div>
       </div>
-      <p class="p-hint" id="schedule-hint">زمان‌ها بر اساس ساعت تهران هستند. پایان باید بعد از شروع باشد.</p>
+      <p class="p-hint" id="schedule-hint">زمان‌ها بر اساس ساعت تهران هستند. پایان باید بعد از شروع باشد. زمان‌بندی جدید برای ورودهای بعدی اعمال می‌شود؛ مهلت تلاش‌های شروع‌شده تغییر نمی‌کند. آزمون بسته‌شده با این تغییر خودکار باز نمی‌شود.</p>
       <div class="p-actions"><button class="p-btn primary" type="submit">ذخیره زمان‌بندی</button></div>
     </form>
   </details>
@@ -173,12 +173,14 @@
 {{end}}
 
 <section id="questions" aria-labelledby="questions-title">
+{{if $d.QuestionNotice}}<p class="p-alert" role="status">{{$d.QuestionNotice}}</p>{{end}}
 <div class="xd-qhead">
   <h2 id="questions-title">سوال‌ها <span class="b b-gray">{{fa $e.Questions}}</span></h2>
   {{if $d.CanEdit}}
   <a class="p-btn primary sm" href="/app/exams/{{$e.ID}}/questions/new" data-question-open>افزودن سوال</a>
   {{end}}
 </div>
+{{if $d.HasAnyAttempt}}<p class="p-hint">با آغاز اولین تلاش، ویرایش سؤال‌ها برای حفظ نتایج قفل می‌شود.</p>{{else}}<p class="p-hint">سؤال‌ها تا قبل از آغاز اولین تلاش قابل ویرایش هستند.</p>{{end}}
 
 {{if $d.Questions}}
 <ol class="xd-qlist" aria-label="سوال‌های آزمون">
@@ -190,15 +192,16 @@
       {{if $q.ImageURL}}
         {{if not $q.ImageDescription.Valid}}
           <img class="p-question-image" src="{{$q.ImageURL}}" alt="تصویر سؤال؛ توضیح جایگزین ثبت نشده است" loading="lazy">
-          <p class="p-hint">توضیح قابل دسترس برای این تصویر ثبت نشده است.{{if not $d.CanEdit}} با دسترسی مناسب و هنگامی که ویرایش آزمون باز باشد می‌توان آن را تکمیل کرد.{{end}}</p>
+          <p class="p-hint">توضیح قابل دسترس برای این تصویر ثبت نشده است.{{if not $d.CanEditQuestion}} با دسترسی مناسب و هنگامی که ویرایش آزمون باز باشد می‌توان آن را تکمیل کرد.{{end}}</p>
         {{else if $q.ImageDescription.String}}
           <img class="p-question-image" src="{{$q.ImageURL}}" alt="تصویر سؤال" aria-describedby="image-description-{{$q.ID}}" loading="lazy">
           <p class="p-image-description" id="image-description-{{$q.ID}}">{{$q.ImageDescription.String}}</p>
         {{else}}
           <img class="p-question-image" src="{{$q.ImageURL}}" alt="" loading="lazy">
         {{end}}
-        {{if $d.CanEdit}}<a class="p-btn sm" href="/app/exams/{{$e.ID}}/questions/{{$q.ID}}/image-description">{{if $q.ImageDescription.Valid}}ویرایش{{else}}افزودن{{end}} توضیح تصویر</a>{{end}}
+        {{if $d.CanEditQuestion}}<a class="p-btn sm" href="/app/exams/{{$e.ID}}/questions/{{$q.ID}}/image-description">{{if $q.ImageDescription.Valid}}ویرایش{{else}}افزودن{{end}} توضیح تصویر</a>{{end}}
       {{end}}
+      {{if $d.CanEditQuestion}}<a class="p-btn sm" href="/app/exams/{{$e.ID}}/questions/{{$q.ID}}/edit">ویرایش سؤال</a>{{end}}
       <div class="p-q-meta">
         <span class="b b-blue">{{$q.TypeLabel}}</span>
         <span>بارم {{fa $q.Score}}</span>

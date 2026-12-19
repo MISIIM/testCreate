@@ -147,9 +147,16 @@ func TestQuestionImageDescriptionIntegration(t *testing.T) {
 	must(err)
 	_, err = d.SQL().Exec(`UPDATE exams SET status='published' WHERE id=$1`, exam)
 	must(err)
-	if w := edit(owner, "POST", url.Values{"image_kind": {"described"}, "image_description": {"changed"}}); w.Code != 409 {
-		t.Fatalf("published status %d", w.Code)
+	if w := edit(owner, "POST", url.Values{"image_kind": {"described"}, "image_description": {"changed"}}); w.Code != 303 {
+		t.Fatalf("published without attempts status %d", w.Code)
 	}
+	_, err = d.SQL().Exec(`INSERT INTO attempts(exam_id,tenant_id,participant_name,participant_identifier,participant_identifier_norm,participant_identifier_hash,session_token_hash,question_order,expires_at) VALUES($1,$2,'P','p','p',decode('aa','hex'),decode('bb','hex'),'[]',now()+interval '1 hour')`, exam, tenant)
+	must(err)
+	if w := edit(owner, "POST", url.Values{"image_kind": {"described"}, "image_description": {"locked"}}); w.Code != 409 {
+		t.Fatalf("started status %d", w.Code)
+	}
+	_, err = d.SQL().Exec(`DELETE FROM attempts WHERE exam_id=$1`, exam)
+	must(err)
 	_, err = d.SQL().Exec(`UPDATE exams SET status='draft' WHERE id=$1`, exam)
 	must(err)
 	// Exercise a real multipart submission without JavaScript, including file cleanup on validation failure.
