@@ -51,6 +51,7 @@ type Exam struct {
 	OneAttempt  bool
 	ShowResult  bool
 	Shuffle     bool
+	AllowBack   bool
 	AccessMode  string
 	Questions   int
 	Joined      int
@@ -113,6 +114,10 @@ func (a *App) resolve(ctx context.Context, code string) (*Exam, error) {
 		}
 		var st map[string]any
 		_ = json.Unmarshal(settings, &st)
+		e.AllowBack = true
+		if v, ok := st["allow_back"].(bool); ok {
+			e.AllowBack = v
+		}
 		e.OneAttempt, _ = st["one_attempt_only"].(bool)
 		e.AccessMode, _ = st["access_mode"].(string)
 		if v, ok := st["show_result"].(bool); ok {
@@ -191,10 +196,12 @@ func lockAndValidateExamStart(ctx context.Context, tx *sql.Tx, e *Exam, ident, n
 	}
 	// Missing shuffle settings retain the historical randomized behavior.
 	var st struct {
-		Shuffle *bool `json:"shuffle"`
+		Shuffle   *bool `json:"shuffle"`
+		AllowBack *bool `json:"allow_back"`
 	}
 	_ = json.Unmarshal(settings, &st)
 	e.Shuffle = st.Shuffle == nil || *st.Shuffle
+	e.AllowBack = st.AllowBack == nil || *st.AllowBack
 	if mode == "password" {
 		var currentName, currentHash string
 		if err := tx.QueryRowContext(ctx, `SELECT full_name,COALESCE(password_hash,'') FROM exam_roster WHERE exam_id=$1 AND tenant_id=$2 AND identifier=$3`, e.ID, e.TenantID, ident).Scan(&currentName, &currentHash); err != nil {
@@ -361,12 +368,12 @@ func (a *App) Start(w http.ResponseWriter, r *http.Request) {
 			INSERT INTO attempts (exam_id, tenant_id, participant_name, participant_identifier,
 			                      participant_identifier_norm, participant_identifier_hash,
 			                      session_token_hash, question_order, option_order,
-			                      one_attempt_only, started_at, expires_at, ip, user_agent, status)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10,$11,$12,$13,$14,'in_progress')
+			                      one_attempt_only, started_at, expires_at, ip, user_agent, status, allow_back)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10,$11,$12,$13,$14,'in_progress',$15)
 			RETURNING id`,
 			e.ID, e.TenantID, name, ident, norm, identHash[:], tokenHash[:],
 			string(orderJSON), string(optJSON), e.OneAttempt, started, attemptExpiry,
-			nullIP(ip), truncate(r.UserAgent(), 300)).Scan(&attemptID)
+			nullIP(ip), truncate(r.UserAgent(), 300), e.AllowBack).Scan(&attemptID)
 	})
 	if err != nil {
 		if errors.Is(err, errRosterChanged) {
@@ -459,9 +466,11 @@ func (a *App) State(w http.ResponseWriter, r *http.Request) {
 		Clock     clockSnapshot `json:"clock"`
 		LastSeq   int64         `json:"last_seq"`
 		Total     int           `json:"total"`
+		AllowBack bool          `json:"allow_back"`
+		Position  int           `json:"position"`
 		Questions []questionOut `json:"questions"`
 	}
-	res := out{Title: e.Title, Status: att.Status, Total: len(att.Order)}
+	res := out{Title: e.Title, Status: att.Status, Total: len(att.Order), AllowBack: att.AllowBack, Position: att.Position}
 
 	err = a.DB.InScope(ctx, db.Scope{TenantID: e.TenantID}, func(ctx context.Context, tx *sql.Tx) error {
 		// ترتیب سوال‌ها از تلاش خوانده می‌شود
@@ -611,6 +620,21 @@ func (a *App) Answer(w http.ResponseWriter, r *http.Request) {
 		if current.Phase == "due" {
 			return errAttemptExpired
 		}
+		var allowBack bool
+		var position int
+		if err := tx.QueryRowContext(ctx, `SELECT allow_back,current_position FROM attempts WHERE id=$1`, att.ID).Scan(&allowBack, &position); err != nil {
+			return err
+		}
+		idx := -1
+		for i, id := range att.Order {
+			if id == in.QuestionID {
+				idx = i
+				break
+			}
+		}
+		if idx < 0 || (!allowBack && idx != position) {
+			return errNavigationConflict
+		}
 		res, err := tx.ExecContext(ctx, `
 			INSERT INTO attempt_answers (exam_id, attempt_id, tenant_id, question_id,
 			                             selected_options, descriptive_text, client_seq, updated_at)
@@ -628,6 +652,10 @@ func (a *App) Answer(w http.ResponseWriter, r *http.Request) {
 		affected, err = res.RowsAffected()
 		return err
 	})
+	if errors.Is(err, errNavigationConflict) {
+		writeJSON(w, 409, map[string]any{"error": "navigation_conflict"})
+		return
+	}
 	if errors.Is(err, errAttemptClosed) {
 		writeJSON(w, 409, map[string]any{"error": "closed"})
 		return
@@ -714,6 +742,8 @@ type attemptInfo struct {
 	OptionOrder map[string][]string
 	Score       float64
 	Submitted   bool
+	AllowBack   bool
+	Position    int
 }
 
 func (a *App) currentAttempt(r *http.Request, code string) (*Exam, *attemptInfo, error) {
@@ -732,10 +762,10 @@ func (a *App) currentAttempt(r *http.Request, code string) (*Exam, *attemptInfo,
 		var submitted sql.NullTime
 		err := tx.QueryRowContext(ctx, `
 			SELECT id, participant_name, status, expires_at, question_order, option_order,
-			       COALESCE(score,0), submitted_at
+			       COALESCE(score,0), submitted_at, allow_back, current_position
 			  FROM attempts WHERE session_token_hash = $1 AND exam_id = $2 AND deleted_at IS NULL`,
 			h[:], e.ID).Scan(&att.ID, &att.Name, &att.Status, &att.ExpiresAt,
-			&orderJSON, &optJSON, &att.Score, &submitted)
+			&orderJSON, &optJSON, &att.Score, &submitted, &att.AllowBack, &att.Position)
 		if err != nil {
 			return err
 		}

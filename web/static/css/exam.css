@@ -311,3 +311,9 @@
 #finished-notice { margin: 0 0 12px; padding: 10px; border: 1px solid var(--danger); border-radius: var(--r-sm); }
 #finished-notice a { text-decoration: underline; }
 #finished-draft { white-space: pre-wrap; overflow-wrap: anywhere; direction: auto; }
+
+/* One question is visible to participants at a time. */
+.tk-q[hidden], .tk-jump-grid[hidden], .tk-jump-legend[hidden], .tk-jump-hint[hidden] { display: none !important; }
+
+.tk-bar-count { margin: .2rem auto; padding-inline: 1rem; max-width: 960px; }
+.tk-nav-btn[hidden] { display: none !important; }

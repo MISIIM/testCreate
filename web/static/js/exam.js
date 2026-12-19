@@ -34,6 +34,8 @@
   var prevBtn = document.getElementById("prev");
   var nextBtn = document.getElementById("next");
   var posEl = document.getElementById("pos");
+  var navigationStatus = document.getElementById("navigation-status");
+  var allowBack = true, advancePending = null, advancing = false, modalAction = "submit";
 
   var state = null;
   var seq = 0;
@@ -154,6 +156,7 @@
         announceTime("زمان آزمون تمام شده است؛ در حال ثبت پاسخ‌های باقی‌مانده.");
         retryUnconfirmed();
         flushPending();
+        flushForwardPending();
       }
       scheduleClock(Math.max(500, Math.min(2000, cutoff - now - latency + 100)));
       return true;
@@ -268,7 +271,7 @@
         var current = saveStates[String(q)];
         if (!current || current.seq !== payload.seq) return;
         current.status = "error";
-        current.retryable = e.message !== "expired" && e.message !== "closed";
+        current.retryable = e.message !== "expired" && e.message !== "closed" && e.message !== "navigation_conflict";
         paintSaveStatus();
         if (!current.retryable) scheduleClock(0);
       });
@@ -338,7 +341,9 @@
   function paintPosition() {
     if (!cardList.length) return;
     posEl.textContent = toFa(current + 1) + " از " + toFa(cardList.length);
-    prevBtn.disabled = current <= 0;
+    prevBtn.disabled = !allowBack || current <= 0;
+    prevBtn.hidden = !allowBack;
+    paintCount();
     nextBtn.disabled = current >= cardList.length - 1;
     var buttons = qmapGrid.querySelectorAll(".tk-jump-btn");
     for (var i = 0; i < buttons.length; i++) {
@@ -353,68 +358,130 @@
     for (var i = 0; i < cardList.length; i++) {
       if (cardList[i].classList.contains("is-answered")) answered++;
     }
-    var text = toFa(answered) + " از " + toFa(total) + " پاسخ داده‌شده";
+    var text = toFa(answered) + " از " + toFa(total) + " پاسخ داده‌شده؛ " + toFa(total - answered) + " بی‌پاسخ؛ " + toFa(Math.max(0, total - current - 1)) + " سؤال پیش‌رو";
     if (qcount.textContent !== text) qcount.textContent = text;
   }
 
-  function goTo(i, focus) {
+  function showQuestion(i, focus) {
     if (i < 0 || i >= cardList.length) return;
     current = i;
-    var card = cardList[i];
-    card.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+    cardList.forEach(function (card, index) { card.hidden = index !== i; });
     paintPosition();
     if (focus) {
-      var first = card.querySelector("input, textarea");
+      var first = cardList[i].querySelector("input, textarea");
       if (first) first.focus({ preventScroll: true });
+      else { cardList[i].tabIndex = -1; cardList[i].focus({ preventScroll: true }); }
     }
+    if (typeof questionsEl.scrollIntoView === "function") questionsEl.scrollIntoView({behavior: reduced ? "auto" : "smooth", block: "start"});
+  }
+
+  function goTo(i, focus) {
+    if (!allowBack || advancePending || advancing || finished) return;
+    showQuestion(i, focus);
   }
 
   function buildNav(data) {
     cardList = Array.prototype.slice.call(questionsEl.querySelectorAll(".tk-q"));
     if (!cardList.length) return;
-    qmap.hidden = false;
-    navbar.hidden = false;
-
+    allowBack = data.allow_back !== false;
+    qmap.hidden = false; navbar.hidden = false;
+    qmapGrid.hidden = !allowBack;
+    var legend = document.getElementById("qmap-legend"), hint = document.getElementById("qmap-hint");
+    if (legend) legend.hidden = !allowBack;
+    if (hint) { hint.hidden = false; if (!allowBack) hint.textContent = "بازگشت غیرفعال است. پاسخ‌داده به معنی وجود پاسخ در صفحه است؛ وضعیت ذخیره روی سرور جداگانه اعلام می‌شود."; }
+    var mapTitle = document.getElementById("qmap-title"); if (mapTitle && !allowBack) mapTitle.textContent = "وضعیت پاسخ‌ها";
     qmapGrid.innerHTML = "";
-    cardList.forEach(function (card, i) {
+    if (allowBack) cardList.forEach(function (card, i) {
       var b = document.createElement("button");
-      b.type = "button";
-      b.className = "tk-jump-btn";
-      // دکمه باید دکمه بماند؛ role=listitem معنای دکمه را از بین می‌برد.
-      b.textContent = toFa(i + 1);
-      var mark = document.createElement("span");
-      mark.className = "tk-jump-mark";
-      mark.textContent = "✓";
-      mark.setAttribute("aria-hidden", "true");
-      b.appendChild(mark);
-      var saveMark = document.createElement("span");
-      saveMark.className = "tk-jump-save-mark";
-      saveMark.textContent = "!";
-      saveMark.setAttribute("aria-hidden", "true");
-      b.appendChild(saveMark);
+      b.type = "button"; b.className = "tk-jump-btn"; b.textContent = toFa(i + 1);
+      var mark = document.createElement("span"); mark.className = "tk-jump-mark"; mark.textContent = "✓"; mark.setAttribute("aria-hidden", "true"); b.appendChild(mark);
+      var saveMark = document.createElement("span"); saveMark.className = "tk-jump-save-mark"; saveMark.textContent = "!"; saveMark.setAttribute("aria-hidden", "true"); b.appendChild(saveMark);
       paintJumpAnswered(b, card, i);
       b.addEventListener("click", function () { goTo(i, true); });
       qmapGrid.appendChild(b);
     });
+    var position = !allowBack && Number.isInteger(data.position) ? data.position : 0;
+    if (position < 0 || position >= cardList.length) position = 0;
+    showQuestion(position, false); paintCount();
+  }
 
-    current = 0;
-    paintPosition();
-    paintCount();
+  function freezeCurrent(freeze) {
+    cardList[current].querySelectorAll("input, textarea").forEach(function (el) { el.disabled = freeze; });
+    document.getElementById("submit").disabled = freeze;
+    document.getElementById("submit2").disabled = freeze;
+  }
 
-    if ("IntersectionObserver" in window) {
-      if (observer) observer.disconnect();
-      observer = new IntersectionObserver(function (entries) {
-        entries.forEach(function (entry) {
-          if (!entry.isIntersecting) return;
-          var idx = cardList.indexOf(entry.target);
-          if (idx >= 0 && idx !== current) {
-            current = idx;
-            paintPosition();
-          }
-        });
-      }, { rootMargin: "-45% 0px -45% 0px", threshold: 0 });
-      cardList.forEach(function (c) { observer.observe(c); });
+  function forwardOnly() {
+    if (advancing || finished || current >= cardList.length - 1) return;
+    var card = cardList[current], qid = card.dataset.questionId;
+    if (!advancePending) {
+      var options = [];
+      card.querySelectorAll('input:checked').forEach(function (el) { options.push(el.value); });
+      var textarea = card.querySelector('textarea');
+      var proposed = {q: Number(qid), options: options, text: textarea ? textarea.value : "", seq: seq + 1, position: current};
+      if (new Blob([JSON.stringify(proposed)]).size > 32 * 1024) {
+        if (navigationStatus) navigationStatus.textContent = "پاسخ بیش از حد طولانی است؛ برای ثبت و رفتن به سؤال بعد آن را کوتاه کنید.";
+        return;
+      }
+      seq++; advancePending = proposed;
+      clearTimeout(timers[qid]); delete timers[qid];
+      saveStates[qid] = {seq: advancePending.seq, status: "pending", payload: advancePending};
+      draftSet(qid, advancePending);
     }
+    var payload = advancePending;
+    advancing = true; freezeCurrent(true); nextBtn.disabled = true;
+    if (navigationStatus) navigationStatus.textContent = "در حال ثبت پاسخ و رفتن به سؤال بعد…";
+    paintSaveStatus();
+    var timeoutHandle;
+    var timeout = new Promise(function (_, reject) { timeoutHandle = setTimeout(function () { reject(new Error("timeout")); }, 10000); });
+    Promise.race([api("/advance", payload), timeout]).then(function (result) {
+      clearTimeout(timeoutHandle);
+      if (finished) return;
+      if (!result || result.ok !== true || result.position !== payload.position + 1) throw new Error("navigation_conflict");
+      saveStates[qid] = {seq: payload.seq, status: "saved"};
+      advancePending = null; advancing = false;
+      freezeCurrent(false);
+      if (navigationStatus) navigationStatus.textContent = "پاسخ ثبت شد؛ بازگشت به سؤال قبل ممکن نیست.";
+      showQuestion(result.position, true); paintSaveStatus();
+    }).catch(function (error) {
+      clearTimeout(timeoutHandle);
+      if (finished) return;
+      advancing = false; nextBtn.disabled = false;
+      var prior = saveStates[qid];
+      if (!prior || prior.seq !== payload.seq || prior.status !== "saved")
+        saveStates[qid] = {seq: payload.seq, status: "error", payload: payload, retryable: false};
+      if (navigationStatus) navigationStatus.textContent = error.message === "navigation_conflict"
+        ? "وضعیت آزمون تغییر کرده است؛ صفحه را تازه کنید. پیش‌نویس این مرورگر حفظ شده است."
+        : "رفتن به سؤال بعد تأیید نشد. اتصال را بررسی و دکمه بعدی را دوباره بزنید؛ پاسخ تا تأیید سرور قابل ویرایش نیست.";
+      paintSaveStatus();
+      if (error.message === "closed" || error.message === "expired") scheduleClock(0);
+    });
+  }
+
+  // If the deadline arrives during an uncertain transition, still try to
+  // persist the visible answer during the server's normal grace window.
+  function flushForwardPending() {
+    if (!advancePending) return;
+    var payload = advancePending, qid = String(payload.q);
+    api("/answer", payload).then(function (result) {
+      var entry = saveStates[qid];
+      if (entry && entry.seq === payload.seq && result && result.ok && !result.stale) {
+        entry.status = "saved"; entry.retryable = false; paintSaveStatus();
+      }
+    }).catch(function () { /* Cursor may already have advanced; do not claim confirmation. */ });
+  }
+
+  function nextQuestion() {
+    if (allowBack) { goTo(current + 1, true); return; }
+    if (advancePending) { forwardOnly(); return; }
+    if (current >= cardList.length - 1 || advancing || finished) return;
+    if (!cardList[current].classList.contains("is-answered")) {
+      modalAction = "skip"; modalOk.textContent = "بله، سؤال بعدی"; modalTitle.textContent = "عبور از سؤال بی‌پاسخ";
+      modalText.textContent = "این سؤال بی‌پاسخ است. با رفتن به سؤال بعد امکان بازگشت و پاسخ دادن وجود ندارد. ادامه می‌دهید؟";
+      lastFocus = document.activeElement; modal.hidden = false; modalCancel.focus();
+      return;
+    }
+    forwardOnly();
   }
 
   function paintJumpAnswered(button, card, index) {
@@ -662,6 +729,8 @@
     var answered = questionsEl.querySelectorAll(".tk-q.is-answered").length;
     var unanswered = total - answered;
     warnedBeforeSubmit = hasUnconfirmedSaves();
+    modalAction = "submit";
+    modalOk.textContent = "بله، ارسال کن";
     modalTitle.textContent = "ارسال پاسخ‌ها";
     modalText.textContent =
       "به " + toFa(answered) + " سوال از " + toFa(total) + " سوال پاسخ داده‌ای. " +
@@ -688,14 +757,14 @@
   });
 
   prevBtn.addEventListener("click", function () { goTo(current - 1, false); });
-  nextBtn.addEventListener("click", function () { goTo(current + 1, false); });
+  nextBtn.addEventListener("click", nextQuestion);
 
   document.addEventListener("keydown", function (e) {
     if (modal.hidden === false) return;
     var tag = (e.target && e.target.tagName) || "";
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
     if (e.key === "ArrowRight") { goTo(current - 1, false); }
-    if (e.key === "ArrowLeft") { goTo(current + 1, false); }
+    if (e.key === "ArrowLeft") { nextQuestion(); }
   });
 
   document.getElementById("submit").addEventListener("click", askSubmit);
@@ -703,7 +772,7 @@
   modalCancel.addEventListener("click", closeModal);
   modalOk.addEventListener("click", function () {
     modal.hidden = true;
-    doSubmit(false);
+    if (modalAction === "skip") forwardOnly(); else doSubmit(false);
   });
 
   // Tab داخل مودال می‌ماند (focus trap ساده؛ دو دکمه دارد).
