@@ -102,6 +102,15 @@
       <span><strong>نمایش فوری نتیجه</strong><small>نمره بلافاصله پس از ارسال به شرکت‌کننده نشان داده می‌شود.</small></span>
     </label>
 
+    <div class="p-field">
+      <label for="allow-back">امکان بازگشت به سؤال‌های قبلی</label>
+      <select class="p-select" id="allow-back" name="allow_back" aria-describedby="allow-back-hint">
+        <option value="yes" {{if ne $f.allow_back "no"}}selected{{end}}>فعال؛ بازگشت و پرش مستقیم مجاز است</option>
+        <option value="no" {{if eq $f.allow_back "no"}}selected{{end}}>غیرفعال؛ پس از عبور پاسخ قطعی می‌شود</option>
+      </select>
+      <p class="p-hint" id="allow-back-hint">پس از انتشار قابل تغییر نیست؛ عبور از سؤال بی‌پاسخ با هشدار مجاز است.</p>
+      {{if fieldErr $d.Errors "allow_back"}}<p class="p-field-err" role="alert">{{fieldErr $d.Errors "allow_back"}}</p>{{end}}
+    </div>
     <details class="p-exam-advanced" {{if $d.Errors}}open{{end}}>
       <summary>تنظیمات بیشتر <span>ترتیب سؤال‌ها و محدودیت شرکت</span></summary>
       <div class="p-exam-advanced-body">

@@ -40,7 +40,7 @@ func TestShuffleSettingControlsNewAttempt(t *testing.T) {
 	code := fmt.Sprintf("%08d", xid%100000000)
 	must(d.SQL().QueryRow(`INSERT INTO tenants(name,slug,plan_id) VALUES('shuffle',$1,(SELECT id FROM plans WHERE code='free')) RETURNING id`, fmt.Sprintf("shuffle-%d", xid)).Scan(&tenant))
 	defer d.SQL().Exec(`DELETE FROM tenants WHERE id=$1`, tenant)
-	must(d.SQL().QueryRow(`INSERT INTO exams(tenant_id,unique_code,title,status,duration_minutes,starts_at,ends_at,settings) VALUES($1,$2,'test','published',60,now()-interval '1 hour',now()+interval '1 hour','{"shuffle":false,"show_result":false}') RETURNING id`, tenant, code).Scan(&exam))
+	must(d.SQL().QueryRow(`INSERT INTO exams(tenant_id,unique_code,title,status,duration_minutes,starts_at,ends_at,settings) VALUES($1,$2,'test','published',60,now()-interval '1 hour',now()+interval '1 hour','{"shuffle":false,"show_result":false,"allow_back":false}') RETURNING id`, tenant, code).Scan(&exam))
 	var ids []int64
 	for i := 1; i <= 3; i++ {
 		var id int64
@@ -66,6 +66,11 @@ func TestShuffleSettingControlsNewAttempt(t *testing.T) {
 		}
 	}
 	start("first")
+	var back bool
+	must(d.SQL().QueryRow(`SELECT allow_back FROM attempts WHERE exam_id=$1 AND participant_identifier='first'`, exam).Scan(&back))
+	if back {
+		t.Fatal("forward-only setting was not snapshotted")
+	}
 	var orderJSON, optionsJSON []byte
 	must(d.SQL().QueryRow(`SELECT question_order,option_order FROM attempts WHERE exam_id=$1 AND participant_identifier='first'`, exam).Scan(&orderJSON, &optionsJSON))
 	var order []int64
@@ -86,7 +91,11 @@ func TestShuffleSettingControlsNewAttempt(t *testing.T) {
 	must(d.InScope(context.Background(), db.Scope{TenantID: tenant}, func(ctx context.Context, tx *sql.Tx) error {
 		return lockAndValidateExamStart(ctx, tx, e, "other", "P", "")
 	}))
-	if !e.Shuffle {
-		t.Fatal("missing setting should default to random order")
+	if !e.Shuffle || !e.AllowBack {
+		t.Fatal("missing settings should retain historical defaults")
+	}
+	must(d.SQL().QueryRow(`SELECT allow_back FROM attempts WHERE exam_id=$1 AND participant_identifier='first'`, exam).Scan(&back))
+	if back {
+		t.Fatal("attempt snapshot changed")
 	}
 }

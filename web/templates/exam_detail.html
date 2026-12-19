@@ -97,6 +97,7 @@
       <dt class="u-kicker">یک‌بار شرکت</dt>
       <dd class="xd-spec-val">{{if $d.OneAttempt}}فعال{{else}}آزاد{{end}}</dd>
     </div>
+    <div><dt class="u-kicker">بازگشت به سؤال قبل</dt><dd class="xd-spec-val">{{if $d.AllowBack}}مجاز{{else}}غیرفعال{{end}}</dd></div>
     {{if $d.Desc}}
     <div class="xd-full xd-description">
       <dt class="u-kicker">توضیح</dt>
@@ -105,6 +106,16 @@
     {{end}}
   </dl>
 
+  {{if $d.NavigationNotice}}<p class="p-alert" role="status">{{$d.NavigationNotice}}</p>{{end}}
+  {{if $d.ScheduleEditable}}
+  <form method="post" action="/app/exams/{{$e.ID}}/navigation" class="p-form p-exam-advanced-body">
+    <input type="hidden" name="_csrf" value="{{.CSRF}}">
+    <label for="edit-allow-back">تنظیم بازگشت به سؤال قبل (فقط پیش‌نویس)</label>
+    <select class="p-select" id="edit-allow-back" name="allow_back"><option value="yes" {{if $d.AllowBack}}selected{{end}}>فعال</option><option value="no" {{if not $d.AllowBack}}selected{{end}}>غیرفعال</option></select>
+    <p class="p-hint">اگر غیرفعال باشد، پاسخ هر سؤال با رفتن به بعدی قطعی می‌شود.</p>
+    <button class="p-btn sm" type="submit">ذخیره تنظیم بازگشت</button>
+  </form>
+  {{end}}
   {{if $d.ScheduleNotice}}<div class="p-alert{{if $d.ScheduleErrors}} err{{end}}" role="{{if $d.ScheduleErrors}}alert{{else}}status{{end}}">{{$d.ScheduleNotice}}</div>{{end}}
   {{if $d.ScheduleEditable}}
   <details class="p-exam-advanced p-schedule-edit" {{if $d.ScheduleNotice}}open{{end}}>

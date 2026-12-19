@@ -123,6 +123,7 @@ func TestExamScheduleAndOptionsIntegration(t *testing.T) {
 	if !strings.Contains(inputTag(t, h, "name", "one_attempt_only"), "checked") || !strings.Contains(h, `value="invalid"`) || !strings.Contains(h, "keep text") || !strings.Contains(h, `value="password" selected`) {
 		t.Fatal("submitted values not retained")
 	}
+	v.Set("allow_back", "no")
 	v.Set("starts_date", "1404/09/12")
 	v.Set("ends_date", "1404/09/13")
 	v.Set("ends_time", "10:00")
@@ -135,6 +136,24 @@ func TestExamScheduleAndOptionsIntegration(t *testing.T) {
 	must(d.SQL().QueryRow(`SELECT id,(settings->>'show_result')::boolean,(settings->>'shuffle')::boolean,(settings->>'one_attempt_only')::boolean FROM exams WHERE tenant_id=$1`, tenant).Scan(&exam, &show, &shuffle, &one))
 	if show || shuffle || !one {
 		t.Fatalf("wrong settings: %v %v %v", show, shuffle, one)
+	}
+	var back bool
+	must(d.SQL().QueryRow(`SELECT (settings->>'allow_back')::boolean FROM exams WHERE id=$1`, exam).Scan(&back))
+	if back {
+		t.Fatal("forward-only creation was not saved")
+	}
+	nav := url.Values{"allow_back": {"yes"}}
+	navResponse := request(owner, "POST", "/app/exams/1/navigation", nav, exam, app.UpdateExamNavigation)
+	if navResponse.Code != 303 {
+		t.Fatalf("draft navigation: %d %s", navResponse.Code, navResponse.Body.String())
+	}
+	must(d.SQL().QueryRow(`SELECT (settings->>'allow_back')::boolean FROM exams WHERE id=$1`, exam).Scan(&back))
+	if !back {
+		t.Fatal("draft edit not saved")
+	}
+	viewer := &auth.User{ID: userID, TenantID: tenant, WorkspaceRole: "viewer"}
+	if resp := request(viewer, "POST", "/app/exams/1/navigation", url.Values{"allow_back": {"no"}}, exam, app.UpdateExamNavigation); resp.Code != 403 {
+		t.Fatalf("viewer updated navigation: %d", resp.Code)
 	}
 	// Invalid edit remains on the form with all submitted values and does not update the database.
 	before := request(owner, "GET", "/app/exams/1", nil, exam, app.ExamDetail)
@@ -188,6 +207,9 @@ func TestExamScheduleAndOptionsIntegration(t *testing.T) {
 	w = request(owner, "POST", "/app/exams/1/schedule", edit, exam, app.UpdateSchedule)
 	if w.Code != 303 || !strings.Contains(w.Header().Get("Location"), "locked") {
 		t.Fatal("published exam accepted schedule change")
+	}
+	if resp := request(owner, "POST", "/app/exams/1/navigation", url.Values{"allow_back": {"no"}}, exam, app.UpdateExamNavigation); resp.Code != 409 {
+		t.Fatalf("published navigation was changed: %d", resp.Code)
 	}
 	// A pre-marker integration still receives the original default settings.
 	v.Del("exam_options_present")

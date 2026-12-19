@@ -10,8 +10,8 @@ const domTest = JSDOM ? test : test.skip;
 const tick = () => new Promise(r=>setImmediate(r));
 const q = (id,type='descriptive',extra={}) => ({id,index:id,score:1,body:'Question',type,options:type==='descriptive'?[]:[{id:'a',text:'A'},{id:'b',text:'B'}],selected:[],text:'',...extra});
 
-function setup({questions=[q(1)], remaining=600,lastSeq=0,drafts={}, clockHandler}={}) {
-  const dom=new JSDOM(`<div class="tk" data-exam="EXAM"><div id="timer" role="timer" aria-live="off"><span id="timer-value"></span></div><p id="timer-alert" role="status" aria-live="polite"></p><p id="clock-status"></p><div id="finished-notice" hidden><pre id="finished-draft"></pre></div><div id="progress"></div><div id="save-status" aria-live="polite"></div><div id="qmap" hidden><span id="qcount" aria-live="polite"></span><div id="qmap-grid"></div><p id="answer-save-status" role="status" aria-live="polite"></p></div><div id="questions"></div><div id="navbar" hidden><button id="prev"></button><button id="next"></button><span id="pos"></span></div><button id="submit"></button><button id="submit2"></button></div><div id="modal" hidden><div id="modal-title"></div><div id="modal-text"></div><button id="modal-ok"></button><button id="modal-cancel"></button></div>`,{url:'https://example.test/e/EXAM/take',runScripts:'outside-only',pretendToBeVisual:true});
+function setup({questions=[q(1)], remaining=600,lastSeq=0,drafts={}, clockHandler,allowBack=true,position=0}={}) {
+  const dom=new JSDOM(`<div class="tk" data-exam="EXAM"><div id="timer" role="timer" aria-live="off"><span id="timer-value"></span></div><p id="timer-alert" role="status" aria-live="polite"></p><p id="clock-status"></p><div id="finished-notice" hidden><pre id="finished-draft"></pre></div><div id="progress"></div><div id="save-status" aria-live="polite"></div><div id="qmap" hidden><span id="qcount" aria-live="polite"></span><div id="qmap-grid"></div><p id="answer-save-status" role="status" aria-live="polite"></p></div><p id="navigation-status"></p><div id="questions"></div><div id="navbar" hidden><button id="prev"></button><button id="next"></button><span id="pos"></span></div><button id="submit"></button><button id="submit2"></button></div><div id="modal" hidden><div id="modal-title"></div><div id="modal-text"></div><button id="modal-ok"></button><button id="modal-cancel"></button></div>`,{url:'https://example.test/e/EXAM/take',runScripts:'outside-only',pretendToBeVisual:true});
   const w=dom.window,d=w.document,requests=[];let now=0,id=0;const tasks=new Map();
   w.HTMLElement.prototype.scrollIntoView=function(){};
   const epoch=Date.parse('2026-01-01T00:00:00Z');
@@ -24,7 +24,7 @@ function setup({questions=[q(1)], remaining=600,lastSeq=0,drafts={}, clockHandle
   const advance=ms=>{const end=now+ms;while(true){let key,task;for(const [k,v] of tasks){if(v.at<=end&&(!task||v.at<task.at)){key=k;task=v}}if(!task)break;now=task.at;if(task.interval)task.at+=task.interval;else tasks.delete(key);task.fn()}now=end};
   w.localStorage.setItem('of-draft-EXAM',JSON.stringify(drafts));
   w.fetch=(url,options)=>{
-    if(url.endsWith('/state'))return Promise.resolve({ok:true,status:200,json:async()=>({status:'in_progress',remaining,last_seq:lastSeq,questions,clock:clock()})});
+    if(url.endsWith('/state'))return Promise.resolve({ok:true,status:200,json:async()=>({status:'in_progress',remaining,last_seq:lastSeq,questions,allow_back:allowBack,position,clock:clock()})});
     if(url.endsWith('/clock') && !clockHandler)return Promise.resolve({ok:true,status:200,json:async()=>clock(now<remaining*1000?'active':now<(remaining+10)*1000?'grace':'finished')});
     if(url.endsWith('/clock') && clockHandler)return clockHandler({now,clock});
     return new Promise((resolve,reject)=>requests.push({url,options,resolve,reject}));
@@ -111,4 +111,25 @@ domTest('offline clock errors warn and reconnect triggers a fresh authoritative 
   const {w,d,advance,clock,close}=setup({remaining:5,clockHandler:({now})=>{calls++;return calls===1?Promise.reject(new Error('offline')):Promise.resolve({ok:true,json:async()=>clock('grace',now)});}});await tick();
   advance(5000);await tick();advance(0);await tick();assert.match(d.querySelector('#clock-status').textContent,/ارتباط/);
   w.dispatchEvent(new w.Event('online'));advance(0);await tick();assert.equal(calls,2);assert.match(d.querySelector('#clock-status').textContent,/۱۰ ثانیه/);close();
+});
+
+
+domTest('one question at a time and direct jumps when returning is allowed',async()=>{
+ const {d,close}=setup({questions:[q(1),q(2),q(3)]});await tick();
+ assert.deepEqual([...d.querySelectorAll('.tk-q')].map(x=>x.hidden),[false,true,true]);
+ d.querySelectorAll('.tk-jump-btn')[2].click();assert.deepEqual([...d.querySelectorAll('.tk-q')].map(x=>x.hidden),[true,true,false]);assert.match(d.querySelector('#pos').textContent,/۳ از ۳/);assert.match(d.querySelector('#qcount').textContent,/۳ بی‌پاسخ/);close();
+});
+
+domTest('forward-only warns, waits for atomic confirmation, and safely retries a lost response',async()=>{
+ const {w,d,requests,ok,close}=setup({questions:[q(1),q(2),q(3)],allowBack:false});await tick();
+ assert.equal(d.querySelector('#prev').hidden,true);assert.equal(d.querySelector('#qmap-grid').hidden,true);d.querySelector('#next').click();
+ assert.match(d.querySelector('#modal-text').textContent,/بی‌پاسخ/);assert.equal(requests.length,0);d.querySelector('#modal-ok').click();await tick();
+ assert.equal(d.querySelector('textarea').disabled,true);assert.equal(d.querySelector('#submit').disabled,true);
+ const first=requests.find(r=>r.url.endsWith('/advance'));const body=first.options.body;assert.equal(JSON.parse(body).position,0);first.reject(new Error('offline'));await tick();assert.equal(d.querySelector('#q-1').hidden,false);assert.match(d.querySelector('#navigation-status').textContent,/تأیید نشد/);
+ d.querySelector('#next').click();await tick();const next=requests.filter(r=>r.url.endsWith('/advance'))[1];assert.equal(next.options.body,body);ok(next,{ok:true,position:1});await tick();assert.equal(d.querySelector('#q-2').hidden,false);assert.equal(d.querySelector('#q-1').hidden,true);assert.equal(d.querySelector('#submit').disabled,false);
+ d.dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));assert.equal(d.querySelector('#q-2').hidden,false);close();
+});
+
+domTest('forward-only resumes the server cursor after refresh',async()=>{
+ const {d,close}=setup({questions:[q(1),q(2),q(3)],allowBack:false,position:1});await tick();assert.deepEqual([...d.querySelectorAll('.tk-q')].map(x=>x.hidden),[true,false,true]);assert.match(d.querySelector('#pos').textContent,/۲ از ۳/);close();
 });

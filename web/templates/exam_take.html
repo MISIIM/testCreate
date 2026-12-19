@@ -16,6 +16,7 @@
       </div>
       <button class="tk-submit" id="submit" type="button">ارسال پاسخ‌ها</button>
     </div>
+    <p class="tk-jump-count tk-bar-count" id="qcount" aria-live="polite">۰ از ۰ پاسخ داده‌شده</p>
     <p class="tk-timer-alert" id="timer-alert" role="status" aria-live="polite" aria-atomic="true"></p>
     <p class="tk-timer-alert" id="clock-status" role="status" aria-live="polite" aria-atomic="true"></p>
     <div class="tk-progress"><div class="tk-progress-fill" id="progress"></div></div>
@@ -27,18 +28,19 @@
 
     <nav class="tk-jump" id="qmap" aria-label="فهرست سوال‌های آزمون" hidden>
       <div class="tk-jump-head">
-        <span class="tk-jump-title">فهرست سوال‌ها</span>
-        <span class="tk-jump-count" id="qcount" aria-live="polite">۰ از ۰ پاسخ داده‌شده</span>
+        <span class="tk-jump-title" id="qmap-title">فهرست سؤال‌ها</span>
+
       </div>
       <div class="tk-jump-grid" id="qmap-grid"></div>
-      <p class="tk-jump-legend">
+      <p class="tk-jump-legend" id="qmap-legend">
         <span class="tk-legend is-answered">پاسخ‌داده</span>
         <span class="tk-legend">بی‌پاسخ</span>
       </p>
-      <p class="tk-jump-hint">«پاسخ‌داده» به معنی وجود پاسخ در صفحه است؛ وضعیت ذخیره روی سرور جداگانه اعلام می‌شود.</p>
+      <p class="tk-jump-hint" id="qmap-hint">«پاسخ‌داده» به معنی وجود پاسخ در صفحه است؛ وضعیت ذخیره روی سرور جداگانه اعلام می‌شود.</p>
       <p class="tk-save-status" id="answer-save-status" role="status" aria-live="polite" aria-atomic="true"></p>
     </nav>
 
+    <p id="navigation-status" class="tk-save-status" role="status" aria-live="polite"></p>
     <div id="questions" class="tk-questions">
       <div class="tk-loading">در حال بارگذاری آزمون…</div>
     </div>

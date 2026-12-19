@@ -376,7 +376,7 @@ func (a *App) NewExamForm(w http.ResponseWriter, r *http.Request) {
 				"starts_time":      fmtJalaliClock(startAt),
 				"ends_date":        fmtJalaliDate(endAt),
 				"ends_time":        fmtJalaliClock(endAt),
-				"duration_minutes": "60", "show_result": "on", "shuffle": "on",
+				"duration_minutes": "60", "show_result": "on", "shuffle": "on", "allow_back": "yes",
 			},
 		})
 }
@@ -415,6 +415,8 @@ func (a *App) CreateExam(w http.ResponseWriter, r *http.Request) {
 		showResult, shuffle = r.FormValue("show_result") == "on", r.FormValue("shuffle") == "on"
 	}
 	oneAttempt := r.FormValue("one_attempt_only") == "on"
+	backValue := r.FormValue("allow_back")
+	allowBack := backValue != "no"
 	checkedValue := func(value bool) string {
 		if value {
 			return "on"
@@ -432,13 +434,16 @@ func (a *App) CreateExam(w http.ResponseWriter, r *http.Request) {
 				"duration_minutes": r.FormValue("duration_minutes"),
 				"negative_ratio":   negStr,
 				"access_mode":      r.FormValue("access_mode"),
-				"show_result":      checkedValue(showResult), "shuffle": checkedValue(shuffle), "one_attempt_only": checkedValue(oneAttempt),
+				"show_result":      checkedValue(showResult), "shuffle": checkedValue(shuffle), "one_attempt_only": checkedValue(oneAttempt), "allow_back": backValue,
 			},
 		})
 	}
 
 	// همه خطاها یک‌بار جمع می‌شوند تا کاربر چند دور فرم را اصلاح نکند.
 	var errs Errors
+	if backValue != "" && backValue != "yes" && backValue != "no" {
+		errs.Add("allow_back", "تنظیم بازگشت معتبر نیست.")
+	}
 	if n := len([]rune(title)); n < 3 || n > 200 {
 		errs.Add("title", "عنوان آزمون باید بین ۳ تا ۲۰۰ کاراکتر باشد.")
 	}
@@ -463,8 +468,8 @@ func (a *App) CreateExam(w http.ResponseWriter, r *http.Request) {
 	if accessMode != "open" && accessMode != "password" {
 		accessMode = "open"
 	}
-	settings := fmt.Sprintf(`{"one_attempt_only":%t,"show_result":%t,"shuffle":%t,"require_password":false,"access_mode":%q}`,
-		oneAttempt, showResult, shuffle, accessMode)
+	settings := fmt.Sprintf(`{"one_attempt_only":%t,"show_result":%t,"shuffle":%t,"allow_back":%t,"require_password":false,"access_mode":%q}`,
+		oneAttempt, showResult, shuffle, allowBack, accessMode)
 
 	var id int64
 	err := a.DB.InScope(ctx, db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
@@ -548,9 +553,11 @@ type examDetailData struct {
 	EndsTime         string
 	ScheduleEditable bool
 	ScheduleNotice   string
+	NavigationNotice string
 	ScheduleErrors   Errors
 	Negative         float64
 	OneAttempt       bool
+	AllowBack        bool
 	Questions        []questionRow
 	Limits           Limits
 	PublicURL        string
@@ -602,10 +609,12 @@ func (a *App) renderExamDetail(w http.ResponseWriter, r *http.Request, scheduleE
 		d.EndsDate, d.EndsTime = fmtJalaliDate(ends), fmtJalaliClock(ends)
 		d.OneAttempt = strings.Contains(string(settings), `"one_attempt_only":true`)
 		var access struct {
-			Mode string `json:"access_mode"`
+			Mode      string `json:"access_mode"`
+			AllowBack *bool  `json:"allow_back"`
 		}
 		_ = json.Unmarshal(settings, &access)
 		d.AccessMode = access.Mode
+		d.AllowBack = access.AllowBack == nil || *access.AllowBack
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM exam_roster WHERE exam_id=$1 AND tenant_id=$2`, id, u.TenantID).Scan(&d.RosterCount); err != nil {
 			return err
 		}
@@ -644,6 +653,9 @@ func (a *App) renderExamDetail(w http.ResponseWriter, r *http.Request, scheduleE
 	d.CanEdit = d.Exam.Status != "published" && lim.CanWrite() && u.CanOperate()
 	d.CanManageRoster = u.CanOperate() && lim.CanWrite()
 	d.ScheduleEditable = d.Exam.Status == "draft" && lim.CanWrite() && u.CanOperate()
+	if r.URL.Query().Get("navigation") == "saved" {
+		d.NavigationNotice = "تنظیم بازگشت به‌روزرسانی شد."
+	}
 	switch r.URL.Query().Get("schedule") {
 	case "saved":
 		d.ScheduleNotice = "زمان‌بندی آزمون به‌روزرسانی شد."
