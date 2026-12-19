@@ -4,7 +4,7 @@
 
 {{if $d.Errors}}<div class="p-alert err u-mb1" role="alert">لطفاً فیلدهای مشخص‌شده را اصلاح کنید.</div>{{end}}
 
-<form class="p-form p-exam-form" method="post" action="/app/exams">
+<form class="p-form p-exam-form" method="post" action="/app/exams" novalidate>
   <input type="hidden" name="_csrf" value="{{.CSRF}}">
   <input type="hidden" name="exam_options_present" value="1">
 
@@ -16,16 +16,19 @@
     <div class="p-field">
       <label for="title">عنوان آزمون <span class="p-required">الزامی</span></label>
       <input class="p-input{{if fieldBad $d.Errors "title"}} is-bad{{end}}" id="title" name="title" required maxlength="200"
-             placeholder="مثلاً: آزمون میان‌ترم ریاضی — پایه دهم" value="{{$f.title}}"
+             placeholder="مثلاً: آزمون استخدامی یا ارزیابی دانش محصول" value="{{$f.title}}"
              {{if fieldBad $d.Errors "title"}}aria-invalid="true" aria-describedby="title-err"{{end}}>
       {{if fieldErr $d.Errors "title"}}<p class="p-field-err" id="title-err">{{fieldErr $d.Errors "title"}}</p>{{end}}
     </div>
-    <div class="p-field">
-      <label for="description">توضیح آزمون <span class="p-hint">اختیاری</span></label>
-      <textarea class="p-textarea p-exam-description" id="description" name="description" maxlength="1000"
-                placeholder="قوانین، منابع مجاز یا اطلاعاتی که شرکت‌کننده لازم است بداند...">{{$f.description}}</textarea>
-      <span class="p-hint">این توضیح به شرکت‌کنندگان نمایش داده می‌شود.</span>
-    </div>
+    <details class="p-exam-advanced p-exam-description-toggle" {{if $f.description}}open{{end}}>
+      <summary>توضیحات آزمون <span>اختیاری؛ برای شرکت‌کنندگان</span></summary>
+      <div class="p-exam-advanced-body p-field">
+        <label for="description">توضیح آزمون</label>
+        <textarea class="p-textarea p-exam-description" id="description" name="description" maxlength="1000"
+                  placeholder="قوانین، منابع مجاز یا اطلاعاتی که شرکت‌کننده لازم است بداند...">{{$f.description}}</textarea>
+        <span class="p-hint">این توضیح به شرکت‌کنندگان نمایش داده می‌شود.</span>
+      </div>
+    </details>
   </section>
 
   <fieldset class="p-dt-group p-exam-section">
@@ -62,77 +65,105 @@
       </div>
     </div>
     <p class="p-hint p-dt-hint" id="exam-schedule-hint">همه زمان‌ها به وقت تهران هستند. زمان پایان باید بعد از زمان شروع باشد.</p>
+    <div class="p-field p-exam-duration">
+      <label for="duration_minutes">مدت پاسخ‌گویی <span class="p-hint">(دقیقه)</span></label>
+      <input class="p-input{{if fieldBad $d.Errors "duration_minutes"}} is-bad{{end}}" id="duration_minutes" name="duration_minutes" type="number" min="1" max="600" required value="{{$f.duration_minutes}}"
+             {{if fieldBad $d.Errors "duration_minutes"}}aria-invalid="true" aria-describedby="duration-err"{{else}}aria-describedby="duration-hint"{{end}}>
+      {{if fieldErr $d.Errors "duration_minutes"}}<p class="p-field-err" id="duration-err">{{fieldErr $d.Errors "duration_minutes"}}</p>{{else}}<span class="p-hint" id="duration-hint">از لحظه شروع هر شرکت‌کننده محاسبه می‌شود.</span>{{end}}
+    </div>
   </fieldset>
 
-  <section class="p-exam-section" aria-labelledby="exam-settings-title">
+  <section class="p-exam-section p-exam-settings" aria-labelledby="exam-settings-title">
     <div class="p-exam-section-head">
       <span class="p-exam-step" aria-hidden="true">۳</span>
-      <div><h2 id="exam-settings-title">تنظیمات آزمون</h2><p>مدت آزمون و شیوهٔ نمایش نتیجه را انتخاب کنید.</p></div>
-    </div>
-    <div class="p-row">
-      <div class="p-field">
-        <label for="duration_minutes">مدت پاسخ‌گویی <span class="p-hint">(دقیقه)</span></label>
-        <input class="p-input{{if fieldBad $d.Errors "duration_minutes"}} is-bad{{end}}" id="duration_minutes" name="duration_minutes" type="number" min="1" max="600" required value="{{$f.duration_minutes}}"
-               {{if fieldBad $d.Errors "duration_minutes"}}aria-invalid="true" aria-describedby="duration-err"{{end}}>
-        {{if fieldErr $d.Errors "duration_minutes"}}<p class="p-field-err" id="duration-err">{{fieldErr $d.Errors "duration_minutes"}}</p>{{else}}<span class="p-hint">از لحظهٔ ورود هر نفر محاسبه می‌شود.</span>{{end}}
-      </div>
-      <div class="p-field">
-        <label for="negative_ratio">نمره منفی</label>
-        <select class="p-select" id="negative_ratio" name="negative_ratio">
-          <option value="0" {{if eq $f.negative_ratio "0"}}selected{{end}}>ندارد</option>
-          <option value="0.25" {{if eq $f.negative_ratio "0.25"}}selected{{end}}>یک‌چهارم (۰٫۲۵)</option>
-          <option value="0.333" {{if eq $f.negative_ratio "0.333"}}selected{{end}}>یک‌سوم (۰٫۳۳)</option>
-          <option value="0.5" {{if eq $f.negative_ratio "0.5"}}selected{{end}}>نصف (۰٫۵)</option>
-        </select>
-        <span class="p-hint">فقط برای پاسخ‌های غلط اعمال می‌شود.</span>
-      </div>
+      <div><h2 id="exam-settings-title">تنظیمات آزمون</h2><p>برای تغییر هر بخش، آن را باز کنید.</p></div>
     </div>
 
-    <div class="p-field">
-      <label for="access_mode">دسترسی شرکت‌کنندگان</label>
-      <select class="p-select" id="access_mode" name="access_mode">
-        <option value="open" {{if or (eq $f.access_mode "") (eq $f.access_mode "open")}}selected{{end}}>آزاد؛ ورود برای همه</option>
-        <option value="password" {{if eq $f.access_mode "password"}}selected{{end}}>فقط فهرست مجاز با رمز</option>
-      </select>
-      <span class="p-hint">پس از ساخت آزمون، فهرست را از فایل Excel در صفحه جزئیات آزمون بارگذاری کنید.</span>
-    </div>
-
-    <label class="p-check">
-      <input type="checkbox" name="show_result" {{if eq $f.show_result "on"}}checked{{end}}>
-      <span><strong>نمایش فوری نتیجه</strong><small>نمره بلافاصله پس از ارسال به شرکت‌کننده نشان داده می‌شود.</small></span>
-    </label>
-
-    <div class="p-field">
-      <label for="allow-back">امکان بازگشت به سؤال‌های قبلی</label>
-      <select class="p-select" id="allow-back" name="allow_back" aria-describedby="allow-back-hint">
-        <option value="yes" {{if ne $f.allow_back "no"}}selected{{end}}>فعال؛ بازگشت و پرش مستقیم مجاز است</option>
-        <option value="no" {{if eq $f.allow_back "no"}}selected{{end}}>غیرفعال؛ پس از عبور پاسخ قطعی می‌شود</option>
-      </select>
-      <p class="p-hint" id="allow-back-hint">پس از انتشار قابل تغییر نیست؛ عبور از سؤال بی‌پاسخ با هشدار مجاز است.</p>
-      {{if fieldErr $d.Errors "allow_back"}}<p class="p-field-err" role="alert">{{fieldErr $d.Errors "allow_back"}}</p>{{end}}
-    </div>
-    <fieldset class="p-exam-section"><legend>نظارت بر خروج از صفحه آزمون</legend>
-      <label for="monitor-mode">رفتار هنگام خروج</label>
-      <select class="p-select" id="monitor-mode" name="monitor_mode"><option value="off" {{if eq $f.monitor_mode "off"}}selected{{end}}>خاموش</option><option value="count" {{if or (eq $f.monitor_mode "count") (eq $f.monitor_mode "")}}selected{{end}}>فقط ثبت تعداد</option><option value="terminate" {{if eq $f.monitor_mode "terminate"}}selected{{end}}>ثبت و قطع پس از حد مجاز</option></select>
-      <label for="monitor-limit">تعداد خروج مجاز (۰ تا ۱۰۰؛ فقط در حالت قطع)</label>
-      <input class="p-input" id="monitor-limit" name="monitor_limit" type="number" min="0" max="100" value="{{if ne $f.monitor_limit ""}}{{$f.monitor_limit}}{{else}}3{{end}}" aria-describedby="monitor-hint">
-      <p class="p-hint" id="monitor-hint">مثلاً با حد ۳، خروج چهارم آزمون را قطع می‌کند. مقدار ۰ یعنی قطع پس از اولین خروج. تشخیص مرورگر قطعی نیست و تماس یا اعلان می‌تواند خروج محسوب شود.</p>
-      {{if fieldErr $d.Errors "monitor"}}<p class="p-field-err" role="alert">{{fieldErr $d.Errors "monitor"}}</p>{{end}}
-    </fieldset>
-    <details class="p-exam-advanced" {{if $d.Errors}}open{{end}}>
-      <summary>تنظیمات بیشتر <span>ترتیب سؤال‌ها و محدودیت شرکت</span></summary>
+    <details class="p-exam-advanced p-exam-setting" data-setting="access">
+      <summary><strong>دسترسی و شرکت</strong><span data-summary="access">برای مشاهده تنظیمات باز کنید</span></summary>
       <div class="p-exam-advanced-body">
+        <div class="p-field">
+          <label for="access_mode">دسترسی شرکت‌کنندگان</label>
+          <select class="p-select" id="access_mode" name="access_mode" aria-describedby="access-hint">
+            <option value="open" {{if or (eq $f.access_mode "") (eq $f.access_mode "open")}}selected{{end}}>آزاد؛ ورود برای همه</option>
+            <option value="password" {{if eq $f.access_mode "password"}}selected{{end}}>فقط فهرست مجاز با رمز</option>
+          </select>
+          <span class="p-hint" id="access-hint">برای ورود با رمز، پس از ساخت فهرست مجاز را از فایل Excel در صفحه جزئیات بارگذاری کنید.</span>
+        </div>
+        <label class="p-check">
+          <input type="checkbox" name="one_attempt_only" {{if eq $f.one_attempt_only "on"}}checked{{end}}>
+          <span><strong>هر نفر فقط یک بار بتواند شرکت کند</strong><small>بر اساس شناسه واردشده توسط شرکت‌کننده.</small></span>
+        </label>
+      </div>
+    </details>
+
+    <details class="p-exam-advanced p-exam-setting" data-setting="questions" {{if fieldErr $d.Errors "allow_back"}}open{{end}}>
+      <summary><strong>سؤال‌ها و نتیجه</strong><span data-summary="questions">برای مشاهده تنظیمات باز کنید</span></summary>
+      <div class="p-exam-advanced-body">
+        <div class="p-field">
+          <label for="allow-back">امکان بازگشت به سؤال‌های قبلی</label>
+          <select class="p-select" id="allow-back" name="allow_back" aria-describedby="allow-back-hint{{if fieldErr $d.Errors "allow_back"}} allow-back-err{{end}}" {{if fieldBad $d.Errors "allow_back"}}aria-invalid="true"{{end}}>
+            <option value="yes" {{if ne $f.allow_back "no"}}selected{{end}}>فعال؛ بازگشت و پرش مستقیم مجاز است</option>
+            <option value="no" {{if eq $f.allow_back "no"}}selected{{end}}>غیرفعال؛ پس از عبور پاسخ قطعی می‌شود</option>
+          </select>
+          <p class="p-hint" id="allow-back-hint">پس از انتشار قابل تغییر نیست؛ عبور از سؤال بی‌پاسخ با هشدار مجاز است.</p>
+          {{if fieldErr $d.Errors "allow_back"}}<p class="p-field-err" id="allow-back-err">{{fieldErr $d.Errors "allow_back"}}</p>{{end}}
+        </div>
+        <div class="p-field">
+          <label for="negative_ratio">نمره منفی</label>
+          <select class="p-select" id="negative_ratio" name="negative_ratio">
+            <option value="0" {{if eq $f.negative_ratio "0"}}selected{{end}}>ندارد</option>
+            <option value="0.25" {{if eq $f.negative_ratio "0.25"}}selected{{end}}>یک‌چهارم (۰٫۲۵)</option>
+            <option value="0.333" {{if eq $f.negative_ratio "0.333"}}selected{{end}}>یک‌سوم (۰٫۳۳)</option>
+            <option value="0.5" {{if eq $f.negative_ratio "0.5"}}selected{{end}}>نصف (۰٫۵)</option>
+          </select>
+          <span class="p-hint">فقط برای پاسخ‌های غلط اعمال می‌شود.</span>
+        </div>
+        <label class="p-check">
+          <input type="checkbox" name="show_result" {{if eq $f.show_result "on"}}checked{{end}}>
+          <span><strong>نمایش فوری نتیجه</strong><small>نمره پس از ارسال به شرکت‌کننده نشان داده می‌شود.</small></span>
+        </label>
         <label class="p-check">
           <input type="checkbox" name="shuffle" {{if eq $f.shuffle "on"}}checked{{end}}>
           <span><strong>ترتیب سؤال‌ها و گزینه‌ها تصادفی باشد</strong><small>برای هر شرکت‌کننده متفاوت می‌شود.</small></span>
         </label>
-        <label class="p-check">
-          <input type="checkbox" name="one_attempt_only" {{if eq $f.one_attempt_only "on"}}checked{{end}}>
-          <span><strong>هر نفر فقط یک بار بتواند شرکت کند</strong><small>بر اساس شناسه‌ای که وارد می‌کند، مثل کد ملی یا شماره دانشجویی.</small></span>
-        </label>
+      </div>
+    </details>
+
+    <details class="p-exam-advanced p-exam-setting" data-setting="monitor" {{if fieldErr $d.Errors "monitor"}}open{{end}}>
+      <summary><strong>نظارت بر خروج</strong><span data-summary="monitor">برای مشاهده تنظیمات باز کنید</span></summary>
+      <div class="p-exam-advanced-body">
+        <div class="p-field">
+          <label for="monitor-mode">رفتار هنگام خروج</label>
+          <select class="p-select" id="monitor-mode" name="monitor_mode" aria-describedby="monitor-warning{{if fieldErr $d.Errors "monitor"}} monitor-err{{end}}" {{if fieldBad $d.Errors "monitor"}}aria-invalid="true"{{end}}>
+            <option value="off" {{if eq $f.monitor_mode "off"}}selected{{end}}>خاموش</option>
+            <option value="count" {{if or (eq $f.monitor_mode "count") (eq $f.monitor_mode "")}}selected{{end}}>فقط ثبت تعداد</option>
+            <option value="terminate" {{if eq $f.monitor_mode "terminate"}}selected{{end}}>ثبت و قطع پس از حد مجاز</option>
+          </select>
+        </div>
+        <div class="p-field" data-monitor-limit>
+          <label for="monitor-limit">تعداد خروج مجاز (۰ تا ۱۰۰؛ فقط در حالت قطع)</label>
+          <input class="p-input" id="monitor-limit" name="monitor_limit" type="number" min="0" max="100" value="{{if ne $f.monitor_limit ""}}{{$f.monitor_limit}}{{else}}3{{end}}" aria-describedby="monitor-hint{{if fieldErr $d.Errors "monitor"}} monitor-err{{end}}" {{if fieldBad $d.Errors "monitor"}}aria-invalid="true"{{end}}>
+          <p class="p-hint" id="monitor-hint">با حد ۳، خروج چهارم آزمون را قطع می‌کند؛ حد ۰ یعنی خروج اول.</p>
+        </div>
+        <p class="p-hint" id="monitor-warning">تشخیص مرورگر قطعی نیست؛ تماس یا اعلان هم می‌تواند خروج محسوب شود. تنظیم نظارت پس از انتشار قابل تغییر نیست.</p>
+        {{if fieldErr $d.Errors "monitor"}}<p class="p-field-err" id="monitor-err">{{fieldErr $d.Errors "monitor"}}</p>{{end}}
       </div>
     </details>
   </section>
+
+  <section class="p-exam-review" data-exam-review hidden aria-labelledby="exam-review-title">
+    <h2 id="exam-review-title">مرور پیش از ساخت</h2>
+    <p>آزمون ابتدا به‌صورت پیش‌نویس ساخته می‌شود؛ ساخت به معنی انتشار نیست.</p>
+    <dl>
+      <div><dt>دسترسی و شرکت</dt><dd data-review="access"></dd></div>
+      <div><dt>سؤال‌ها و نتیجه</dt><dd data-review="questions"></dd></div>
+      <div><dt>نظارت بر خروج</dt><dd data-review="monitor"></dd></div>
+    </dl>
+    <p data-review-warning hidden>قطع خودکار ممکن است اشتباه باشد؛ تماس یا اعلان هم می‌تواند خروج محسوب شود.</p>
+    <p>تنظیم بازگشت و نظارت پس از انتشار قابل تغییر نیست.</p>
+  </section>
+  <noscript><p class="p-hint">ساخت آزمون به معنی انتشار نیست. پیش از ساخت، بخش‌های تنظیمات را باز و بررسی کنید؛ تنظیم بازگشت و نظارت پس از انتشار قابل تغییر نیست.</p></noscript>
 
   <div class="p-actions p-exam-actions">
     <button class="p-btn primary" type="submit">ساخت آزمون</button>
@@ -141,4 +172,5 @@
 </form>
 
 <script src="{{asset "/static/js/datepicker.js"}}" defer></script>
+<script src="{{asset "/static/js/exam-create.js"}}" defer></script>
 {{end}}
