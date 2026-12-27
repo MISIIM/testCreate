@@ -471,6 +471,21 @@ func configureOTP(s *auth.Service, cfg *config.Config, log *slog.Logger) {
 	if cfg.ExposeOTP && cfg.Env != "development" {
 		log.Error("EXPOSE_OTP ignored outside development")
 	}
+	// Enabling SMS must never silently fall back to exposed development codes.
+	if cfg.SMSEnabled {
+		s.ExposeOTP = false
+		if cfg.SMSIRConfigured() && s.Sender == nil {
+			sender, err := auth.NewSMSIRSender(auth.SMSIRConfig{
+				APIKey: cfg.SMSIRAPIKey, TemplateID: cfg.SMSIRTemplateID,
+				ParamName: cfg.SMSIRParamName, BaseURL: cfg.SMSIRBaseURL,
+			})
+			if err != nil {
+				log.Error("sms.ir sender configuration failed")
+			} else {
+				s.Sender = sender
+			}
+		}
+	}
 	s.SuperPhone = cfg.SuperAdminPhone
 	s.OTPEnabled = cfg.SMSEnabled || s.ExposeOTP
 	if cfg.SMSEnabled && !s.OTPAvailable() {
