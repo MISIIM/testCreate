@@ -1304,6 +1304,8 @@ func (a *App) DeleteExam(w http.ResponseWriter, r *http.Request) {
 // ---------------------------------------------------------------------
 
 type resultRow struct {
+	ID                                               int64
+	CanGrade                                         bool
 	Name                                             string
 	Score                                            string
 	ScoreProvisional                                 bool
@@ -1401,7 +1403,7 @@ func (a *App) Results(w http.ResponseWriter, r *http.Request) {
 		// attempt intervals. Only the 15 visible rows drive indexed lookups;
 		// the related set is not limited by the current search or page.
 		rows, e := tx.QueryContext(ctx, `WITH page AS (SELECT a.*`+where+` ORDER BY `+order+` LIMIT 15 OFFSET $5)
-          SELECT a.participant_name,a.score,a.status,a.started_at,a.submitted_at,a.tab_switch_count,
+          SELECT a.id,a.participant_name,a.score,a.status,a.started_at,a.submitted_at,a.tab_switch_count,
                  COALESCE(host(a.ip),''),COALESCE(a.termination_reason,''), COALESCE(m.matches,0),COALESCE(m.names,''),a.monitor_mode
           FROM page a LEFT JOIN LATERAL (
             SELECT count(DISTINCT b.participant_identifier_norm) AS matches,
@@ -1421,9 +1423,10 @@ func (a *App) Results(w http.ResponseWriter, r *http.Request) {
 			var sc sql.NullFloat64
 			var started time.Time
 			var submitted sql.NullTime
-			if e := rows.Scan(&rr.Name, &sc, &rr.Status, &started, &submitted, &rr.TabSwitch, &rr.IP, &rr.TerminationReason, &rr.RelatedCount, &rr.RelatedNames, &rr.MonitorMode); e != nil {
+			if e := rows.Scan(&rr.ID, &rr.Name, &sc, &rr.Status, &started, &submitted, &rr.TabSwitch, &rr.IP, &rr.TerminationReason, &rr.RelatedCount, &rr.RelatedNames, &rr.MonitorMode); e != nil {
 				return e
 			}
+			rr.CanGrade = u.CanOperate() && lim.CanWrite() && (rr.Status == "pending_manual" || rr.Status == "graded" || rr.Status == "auto_graded")
 			rr.Score, rr.ScoreProvisional = resultScoreDisplay(rr.Status, sc)
 			rr.StartedAt, rr.Submitted = fmtLocal(started), resultSubmittedDisplay(rr.Status, submitted)
 			switch rr.Status {

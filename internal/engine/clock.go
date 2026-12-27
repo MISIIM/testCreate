@@ -74,13 +74,20 @@ func (a *App) finalize(ctx context.Context, e *Exam, attemptID int64, manual boo
 	return current, err
 }
 
+// expireLegacyAttemptCookie removes the older path-scoped cookie. Otherwise a
+// browser can send it before a newer root-scoped cookie with the same name.
+func (a *App) expireLegacyAttemptCookie(w http.ResponseWriter, r *http.Request, code string) {
+	http.SetCookie(w, &http.Cookie{Name: attemptCookie(code), Value: "", Path: "/e/" + code, MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: a.secure(r)})
+}
+
 // Renew already-authenticated legacy cookies too, before their old six-hour expiry.
 func (a *App) refreshAttemptCookie(w http.ResponseWriter, r *http.Request, code string, deadline time.Time) {
 	c, err := r.Cookie(attemptCookie(code))
 	if err != nil || c.Value == "" {
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: attemptCookie(code), Value: c.Value, Path: "/e/" + code, HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: a.secure(r), Expires: deadline.Add(24 * time.Hour)})
+	http.SetCookie(w, &http.Cookie{Name: attemptCookie(code), Value: c.Value, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: a.secure(r), Expires: deadline.Add(24 * time.Hour)})
+	a.expireLegacyAttemptCookie(w, r, code)
 }
 
 // Clock is a lightweight, no-store resynchronization endpoint.

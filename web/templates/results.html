@@ -46,7 +46,7 @@
   <div class="p-table-wrap results-table-wrap" role="region" aria-label="فهرست نتایج آزمون" tabindex="0">
     <table class="p-table p-table-results" role="table">
       <caption class="sr-only">نتایج شرکت‌کنندگان آزمون</caption>
-      <thead role="rowgroup"><tr role="row"><th scope="col">#</th><th scope="col">نام</th><th scope="col">نمره</th><th scope="col">وضعیت</th><th scope="col">شروع</th><th scope="col">ارسال</th><th scope="col">تغییر تب</th><th scope="col">IP و هم‌پوشانی</th></tr></thead>
+      <thead role="rowgroup"><tr role="row"><th scope="col">#</th><th scope="col">نام</th><th scope="col">نمره</th><th scope="col">وضعیت</th><th scope="col">شروع</th><th scope="col">ارسال</th><th scope="col">تغییر تب</th><th scope="col">IP و هم‌پوشانی</th><th scope="col">تصحیح</th></tr></thead>
       <tbody role="rowgroup">
         {{range $i, $r := $d.Rows}}<tr role="row" data-results-row>
           <td role="cell" data-label="ردیف" class="p-num u-muted">{{fa (add $i $d.List.First)}}</td>
@@ -56,6 +56,7 @@
           <td role="cell" data-label="شروع" class="u-dim-nowrap">{{fa $r.StartedAt}}</td><td role="cell" data-label="ارسال" class="u-dim-nowrap">{{fa $r.Submitted}}</td>
           <td role="cell" data-label="تغییر تب" class="p-num">{{if eq $r.MonitorMode "off"}}غیرفعال{{else if $r.TabSwitch}}<span class="b b-amber">{{fa $r.TabSwitch}}</span>{{else}}۰{{end}}</td>
           <td role="cell" data-label="IP و هم‌پوشانی">{{if $r.IP}}<bdi dir="ltr">{{$r.IP}}</bdi>{{if $r.RelatedCount}}<br><span class="b b-amber">{{fa $r.RelatedCount}} نفر دیگر با IP مشترک</span><br><small>{{$r.RelatedNames}}</small>{{end}}{{else}}نامشخص{{end}}</td>
+          <td role="cell" data-label="تصحیح">{{if $r.CanGrade}}<a class="p-btn sm" href="/app/exams/{{$d.Exam.ID}}/attempts/{{$r.ID}}/grade">تصحیح</a>{{else}}—{{end}}</td>
         </tr>{{end}}
       </tbody>
     </table>

@@ -79,8 +79,8 @@ func TestStateQuestionImageDescriptions(t *testing.T) {
 		t.Fatal("legacy state should be null")
 	}
 	for _, q := range response.Questions {
-		if q.ImageURL != "/media/"+imageID {
-			t.Fatal("image URL lost")
+		if q.ImageURL != "/media/"+imageID+"?code="+code {
+			t.Fatalf("unexpected image URL: %s", q.ImageURL)
 		}
 	}
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -127,5 +128,46 @@ func TestOTPConfigurationFailsClosedOutsideDevelopment(t *testing.T) {
 		if tc.env != "development" && svc.ExposeOTP {
 			t.Fatal("production OTP exposure")
 		}
+	}
+}
+
+func TestExamRateKeysSeparateAttemptsBehindSameIP(t *testing.T) {
+	clientIP := func(*http.Request) string { return "192.0.2.1" }
+	rate := httpx.NewRateLimiter(120, 40).Middleware(func(r *http.Request) string { return examRequestRateKey(r, clientIP) })
+	handler := rate(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	request := func(token string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", "/e/12345678/state", nil)
+		r.SetPathValue("code", "12345678")
+		if token != "" {
+			r.AddCookie(&http.Cookie{Name: "of_att_12345678", Value: token})
+		}
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		return w
+	}
+	for i := 0; i < 60; i++ {
+		for n := 0; n < 3; n++ {
+			token := fmt.Sprintf("participant-%d", i)
+			if w := request(token); w.Code != http.StatusNoContent {
+				t.Fatalf("shared IP participant %d rejected: %d", i, w.Code)
+			}
+		}
+	}
+	for i := 0; i < 40; i++ {
+		if w := request("one-participant"); w.Code != http.StatusNoContent {
+			t.Fatalf("unexpected limit at %d", i)
+		}
+	}
+	if w := request("one-participant"); w.Code != http.StatusTooManyRequests {
+		t.Fatalf("attempt not limited: %d", w.Code)
+	}
+	r := httptest.NewRequest("GET", "/e/12345678/state", nil)
+	r.SetPathValue("code", "12345678")
+	if got := examRequestRateKey(r, clientIP); got != "ip:192.0.2.1" {
+		t.Fatalf("no-cookie key: %q", got)
+	}
+	r.AddCookie(&http.Cookie{Name: "of_att_12345678", Value: "secret-token"})
+	if got := examRequestRateKey(r, clientIP); strings.Contains(got, "secret-token") || !strings.HasPrefix(got, "attempt:") {
+		t.Fatalf("unsafe attempt key: %q", got)
 	}
 }

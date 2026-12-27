@@ -7,6 +7,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"errors"
 	"flag"
@@ -425,6 +426,20 @@ func run(log *slog.Logger, migrateOnly bool) error {
 	return nil
 }
 
+// Rate-limit authenticated exam traffic per attempt, while a separate IP
+// ceiling still bounds arbitrary or forged cookies. This avoids treating an
+// entire classroom behind a shared NAT as one participant.
+func examRequestRateKey(r *http.Request, clientIP func(*http.Request) string) string {
+	code := r.PathValue("code")
+	if len(code) > 0 && len(code) <= 64 {
+		if c, err := r.Cookie("of_att_" + strings.ToLower(code)); err == nil && len(c.Value) > 0 && len(c.Value) <= 128 {
+			hash := sha256.Sum256([]byte(c.Value))
+			return fmt.Sprintf("attempt:%x", hash)
+		}
+	}
+	return "ip:" + clientIP(r)
+}
+
 func allowLargeRequestBody(r *http.Request) bool {
 	if r.Method != http.MethodPost {
 		return false
@@ -508,6 +523,7 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	})
 	// --- احراز هویت ---
 	authSvc := auth.New(database, log, cfg.Secret, secureCookies)
+	authSvc.RequireAuthForMultipart = allowLargeRequestBody
 	configureOTP(authSvc, cfg, log)
 	mux.Handle("GET /metrics", authSvc.RequireSuper(m.Handler()))
 	if cfg.TrustedProxies {
@@ -629,6 +645,8 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	mux.Handle("GET /app/exams/{id}/questions/{question}/image-description", user(http.HandlerFunc(pnl.QuestionImageDescriptionForm)))
 	mux.Handle("POST /app/exams/{id}/questions/{question}/image-description", user(http.HandlerFunc(pnl.UpdateQuestionImageDescription)))
 	mux.Handle("GET /app/exams/{id}/results", user(http.HandlerFunc(pnl.Results)))
+	mux.Handle("GET /app/exams/{id}/attempts/{attempt}/grade", user(http.HandlerFunc(pnl.AttemptGradeForm)))
+	mux.Handle("POST /app/exams/{id}/attempts/{attempt}/grade", user(http.HandlerFunc(pnl.GradeAttempt)))
 	mux.Handle("GET /app/exams/{id}/results.csv", user(http.HandlerFunc(pnl.ExportResults)))
 	mux.Handle("GET /app/billing", user(http.HandlerFunc(pnl.Billing)))
 	mux.Handle("POST /app/billing/request", user(http.HandlerFunc(pnl.RequestUpgrade)))
@@ -694,16 +712,21 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 
 	// --- موتور آزمون (شرکت‌کننده، بدون ورود) ---
 	eng := &engine.App{DB: database, Log: log, R: r, Secret: cfg.Secret, BaseURL: cfg.BaseURL, ClientIP: authSvc.ClientIP}
-	mux.HandleFunc("GET /e/{code}", eng.Join)
-	mux.HandleFunc("POST /e/{code}/start", eng.Start)
-	mux.HandleFunc("GET /e/{code}/take", eng.Take)
-	mux.HandleFunc("GET /e/{code}/state", eng.State)
-	mux.HandleFunc("GET /e/{code}/clock", eng.Clock)
-	mux.HandleFunc("POST /e/{code}/answer", eng.Answer)
-	mux.HandleFunc("POST /e/{code}/advance", eng.Advance)
-	mux.HandleFunc("POST /e/{code}/submit", eng.Submit)
-	mux.HandleFunc("POST /e/{code}/event", eng.Event)
-	mux.HandleFunc("GET /e/{code}/done", eng.Done)
+	examIPRate := httpx.NewRateLimiter(6000, 1000).Middleware(authSvc.ClientIP)
+	examRate := httpx.NewRateLimiter(120, 40).Middleware(func(req *http.Request) string {
+		return examRequestRateKey(req, authSvc.ClientIP)
+	})
+	examStartRate := httpx.NewRateLimiter(600, 200).Middleware(authSvc.ClientIP)
+	mux.Handle("GET /e/{code}", examIPRate(http.HandlerFunc(eng.Join)))
+	mux.Handle("POST /e/{code}/start", examIPRate(examStartRate(http.HandlerFunc(eng.Start))))
+	mux.Handle("GET /e/{code}/take", examIPRate(examRate(http.HandlerFunc(eng.Take))))
+	mux.Handle("GET /e/{code}/state", examIPRate(examRate(http.HandlerFunc(eng.State))))
+	mux.Handle("GET /e/{code}/clock", examIPRate(examRate(http.HandlerFunc(eng.Clock))))
+	mux.Handle("POST /e/{code}/answer", examIPRate(examRate(http.HandlerFunc(eng.Answer))))
+	mux.Handle("POST /e/{code}/advance", examIPRate(examRate(http.HandlerFunc(eng.Advance))))
+	mux.Handle("POST /e/{code}/submit", examIPRate(examRate(http.HandlerFunc(eng.Submit))))
+	mux.Handle("POST /e/{code}/event", examIPRate(examRate(http.HandlerFunc(eng.Event))))
+	mux.Handle("GET /e/{code}/done", examIPRate(examRate(http.HandlerFunc(eng.Done))))
 
 	// --- صفحه اصلی ---
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, req *http.Request) {
@@ -736,8 +759,8 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	h = httpx.Gzip(h) // فشرده‌سازی متن‌ها (~۸۵٪ کوچک‌تر)
 	h = httpx.Security(h)
 	h = m.Middleware(h)
-	h = authSvc.Middleware(h)
 	h = authSvc.CSRF(h)
+	h = authSvc.Middleware(h)
 	h = limitGroupPreviewForm(h)
 	// سقف بدنه باید بیرون CSRF باشد تا حتی خواندن فیلد توکن، بدنه نامحدود نخواند.
 	h = httpx.BodyLimitWhen(1<<20, allowLargeRequestBody, 42<<20)(h)
