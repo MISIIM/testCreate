@@ -2,7 +2,7 @@
 {{$d := .Data}}{{$a := $d.Attempt}}
 <main id="main" tabindex="-1" class="done-wrap">
   <div class="done-card">
-    {{if eq $a.TerminationReason "exit_limit"}}<p class="p-alert err" role="alert">آزمون به علت خروج مکرر از صفحه پایان یافت.</p>{{end}}
+    {{if eq $a.TerminationReason "exit_limit"}}<p class="p-alert err u-mb1" role="alert">آزمون به علت خروج مکرر از صفحه پایان یافت.</p>{{end}}
     {{if $d.ShowScore}}
     <div class="done-ring" style="--p:{{$d.Percent}}">
       <span>{{fa $d.Percent}}٪</span>
@@ -10,17 +10,21 @@
     <h1>پاسخ‌های شما ثبت شد</h1>
     <p class="done-name">{{$a.Name}}</p>
     <p class="done-sub">
-      نمره شما: <strong>{{fa $a.Score}}</strong>
+      نمره شما: <strong class="p-num">{{fa $a.Score}}</strong>
     </p>
     {{else if eq $a.Status "pending_manual"}}
-    <div class="done-icon">✍️</div>
+    <div class="done-icon is-pending" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+    </div>
     <h1>پاسخ‌های شما ثبت شد</h1>
     <p class="done-name">{{$a.Name}}</p>
     <p class="done-sub">
       این آزمون سوال تشریحی دارد و پس از تصحیح توسط مدرس، کارنامه شما اعلام می‌شود.
     </p>
     {{else}}
-    <div class="done-icon">✅</div>
+    <div class="done-icon is-ok" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+    </div>
     <h1>پاسخ‌های شما ثبت شد</h1>
     <p class="done-name">{{$a.Name}}</p>
     <p class="done-sub">پاسخ‌ها با موفقیت دریافت شد. نتیجه توسط برگزارکننده اعلام می‌شود.</p>
@@ -30,9 +34,7 @@
       <span>{{$d.Exam.Title}}</span>
     </div>
 
-    <a class="p-btn u-mt4" href="/">بازگشت به صفحه اصلی</a>
+    <a class="p-btn primary done-btn" href="/">بازگشت به صفحه اصلی</a>
   </div>
 </main>
-
-
 {{end}}
