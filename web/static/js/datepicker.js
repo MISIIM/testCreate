@@ -79,12 +79,27 @@
   }
   function todayJ() {
     var d = new Date();
+    try {
+      var parts = new Intl.DateTimeFormat("en-US", {
+        timeZone: "Asia/Tehran",
+        year: "numeric",
+        month: "numeric",
+        day: "numeric"
+      }).formatToParts(d);
+      var y = 0, m = 0, day = 0;
+      for (var i = 0; i < parts.length; i++) {
+        if (parts[i].type === "year") y = parseInt(parts[i].value, 10);
+        else if (parts[i].type === "month") m = parseInt(parts[i].value, 10);
+        else if (parts[i].type === "day") day = parseInt(parts[i].value, 10);
+      }
+      if (y && m && day) return gToJ(y, m, day);
+    } catch (_) {}
     return gToJ(d.getFullYear(), d.getMonth() + 1, d.getDate());
   }
   /* روز هفته: 0 = شنبه */
   function weekdayJ(jy, jm, jd) {
     var g = jToG(jy, jm, jd);
-    var w = new Date(g.gy, g.gm - 1, g.gd).getDay(); // 0=Sunday
+    var w = new Date(Date.UTC(g.gy, g.gm - 1, g.gd)).getUTCDay(); // 0=Sunday
     return (w + 1) % 7;
   }
   function parseDate(v) {

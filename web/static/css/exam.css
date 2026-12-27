@@ -74,7 +74,7 @@
     border-radius: var(--r-full);
     background: var(--text);
     color: var(--bg);
-    font-size: .75rem;
+    font-size: .8125rem;
     opacity: 0;
     transition: opacity .25s var(--ease);
     pointer-events: none;
@@ -91,7 +91,7 @@
     scroll-margin-top: 120px;
     scroll-margin-bottom: 84px;
   }
-  .tk-q.is-answered { border-color: var(--border); }
+  .tk-q.is-answered { border-color: color-mix(in srgb, var(--success-border) 60%, var(--border)); }
   .tk-q.is-answered .tk-q-num { background: var(--success-soft); color: var(--success-text); }
   .tk-q-head { display: flex; gap: .7rem; margin-bottom: .9rem; }
   .tk-q-num {
@@ -100,7 +100,7 @@
     border-radius: 9px;
     background: var(--brand-50);
     color: var(--accent-text);
-    font-size: .78rem;
+    font-size: .82rem;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
   }
@@ -121,6 +121,7 @@
     transition: border-color .15s var(--ease), background .15s var(--ease);
   }
   .tk-opt:hover { border-color: var(--brand-300); }
+  .tk-opt:focus-within { border-color: var(--brand-500); box-shadow: var(--ring); }
   /* Choice appearance is shared with the rest of the site. */
   .tk-opt input[type="radio"],
   .tk-opt input[type="checkbox"] { margin-top: .2rem; }
@@ -163,12 +164,13 @@
     background: var(--surface-2);
     color: var(--text);
     font-family: inherit;
-    font-size: .76rem;
+    font-size: .82rem;
     font-weight: 600;
     cursor: pointer;
     font-variant-numeric: tabular-nums;
   }
   .tk-jump-btn:hover { border-color: var(--brand-400); }
+  .tk-jump-btn:focus-visible { outline: 2px solid var(--brand-500); outline-offset: 2px; }
   .tk-jump-btn.is-answered {
     background: var(--success-soft);
     border-color: var(--success-border);
@@ -225,6 +227,7 @@
     cursor: pointer;
   }
   .tk-nav-btn:hover:not(:disabled) { border-color: var(--brand-400); color: var(--accent-text); }
+  .tk-nav-btn:focus-visible { outline: 2px solid var(--brand-500); outline-offset: 2px; }
   .tk-nav-btn:disabled { opacity: .45; cursor: not-allowed; }
   .tk-pos { font-size: .82rem; color: var(--muted); font-variant-numeric: tabular-nums; }
   .tk-end { margin-top: 1.75rem; text-align: center; }
@@ -285,7 +288,7 @@
 
 /* Text and symbols supplement colour in the question navigator. */
 .tk-jump-btn { position: relative; }
-.tk-jump-mark { position: absolute; inset-block-start: -4px; inset-inline-end: -3px; font-size: .7rem; font-weight: 800; line-height: 1; background: var(--surface); border: 1px solid currentColor; border-radius: 50%; padding: 1px; }
+.tk-jump-mark { position: absolute; inset-block-start: -5px; inset-inline-end: -4px; font-size: .75rem; font-weight: 800; line-height: 1; background: var(--surface); border: 1px solid currentColor; border-radius: 50%; padding: 1px; }
 .tk-jump-mark[hidden] { display: none; }
 .tk-jump-hint, .tk-save-status, .tk-timer-alert { font-size: .875rem; line-height: 1.6; color: var(--text-2); overflow-wrap: anywhere; }
 .tk-jump-hint { margin: 8px 0 0; }
@@ -301,7 +304,7 @@
 .tk-timer-alert:empty { padding: 0; }
 .tk-timer-alert { max-width: 860px; margin: 0 auto; padding: 0 var(--gutter) 4px; }
 
-.tk-jump-save-mark { position: absolute; inset-block-start: -5px; inset-inline-start: -3px; font-size: .7rem; font-weight: 800; line-height: 1; background: var(--surface); color: var(--error-text); border: 1px solid currentColor; border-radius: 50%; padding: 1px 3px; }
+.tk-jump-save-mark { position: absolute; inset-block-start: -5px; inset-inline-start: -4px; font-size: .75rem; font-weight: 800; line-height: 1; background: var(--surface); color: var(--error-text); border: 1px solid currentColor; border-radius: 50%; padding: 1px 3px; }
 .tk-jump-save-mark[hidden] { display: none; }
 .tk-question-save-status { font-size: .875rem; line-height: 1.6; color: var(--text-2); overflow-wrap: anywhere; margin: 8px 0 0; }
 .tk-question-save-status.is-error { color: var(--error-text); font-weight: 600; }
@@ -315,5 +318,9 @@
 /* One question is visible to participants at a time. */
 .tk-q[hidden], .tk-jump-grid[hidden], .tk-jump-legend[hidden], .tk-jump-hint[hidden] { display: none !important; }
 
-.tk-bar-count { margin: .2rem auto; padding-inline: 1rem; max-width: 960px; }
+.tk-bar-count { margin: .2rem auto; padding-inline: var(--gutter); max-width: 860px; }
+@media (prefers-reduced-motion: reduce) {
+  .tk-timer.is-crit .tk-timer-value { animation: none; }
+  .tk-progress-fill, .tk-opt, .tk-status { transition: none; }
+}
 .tk-nav-btn[hidden] { display: none !important; }

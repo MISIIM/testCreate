@@ -115,12 +115,12 @@
       {{range $d.Invites}}
       <div class="p-invite">
         <div class="p-invite-main">
-          <span class="mono">{{.Mobile}}</span>
+          <span class="mono" dir="ltr">{{.Mobile}}</span>
           <span class="b b-blue">{{.RoleText}}</span>
           <span class="p-invite-date">تا {{.Expires}}</span>
         </div>
         <div class="p-invite-row">
-          <input class="p-input sm mono p-invite-link" readonly value="{{.Link}}" aria-label="لینک دعوت برای {{.Mobile}}" aria-describedby="invite-copy-help" data-invite-copy-source>
+          <input class="p-input sm mono p-invite-link" dir="ltr" readonly value="{{.Link}}" aria-label="لینک دعوت برای {{.Mobile}}" aria-describedby="invite-copy-help" data-invite-copy-source>
           <button class="p-btn sm" type="button" aria-label="کپی لینک دعوت برای {{.Mobile}}" data-invite-copy hidden>کپی</button>
         </div>
         <p class="p-hint p-invite-copy-status" role="status" aria-live="polite" aria-atomic="true" data-invite-copy-status></p>
@@ -151,7 +151,7 @@
     <div class="p-member">
       <div class="p-member-id">
         <span class="p-member-name">{{.Name}}{{if .IsMe}} <span class="b b-gray">شما</span>{{end}}</span>
-        <span class="mono p-member-mobile">{{.Mobile}}</span>
+        <span class="mono p-member-mobile" dir="ltr">{{.Mobile}}</span>
       </div>
       <div class="p-member-role">
         {{if or .IsOwner (not $d.CanManage)}}

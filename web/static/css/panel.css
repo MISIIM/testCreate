@@ -587,9 +587,10 @@ html[data-theme="dark"] .b-gray  { color: var(--text-2); }
 .p-table tbody tr:hover { background: var(--surface-2); }
 .p-table .mono {
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  direction: ltr;
+  unicode-bidi: isolate;
   font-size: 12.5px;
   letter-spacing: .06em;
-  direction: ltr;
   display: inline-block;
   font-weight: 600;
 }
@@ -1244,7 +1245,7 @@ html[data-theme="dark"] .jdp { box-shadow: 0 18px 44px -12px rgba(0, 0, 0, .85);
 }
 .jdp-week span {
   text-align: center;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   padding: 3px 0;
 }
@@ -1289,7 +1290,9 @@ html[data-theme="dark"] .jdp { box-shadow: 0 18px 44px -12px rgba(0, 0, 0, .85);
 /* موبایل: پنل تمام‌عرض زیر فیلد (عرض را JS ست می‌کند) */
 @media (max-width: 560px) {
   .jdp { max-width: none; }
+  .jdp-nav { width: 38px; height: 38px; }
   .jdp-times { grid-template-columns: repeat(4, 1fr); max-height: 240px; }
+  .jdp-time-btn { min-height: 40px; font-size: 13px; }
 }
 
 /* لیست ساعت */
@@ -1876,4 +1879,15 @@ html[data-theme="dark"] .dash-stat { box-shadow:none;border-color:var(--border);
   .p-exam-setting > summary span { grid-column: 1; grid-row: 2; }
   .p-exam-setting > summary::before { grid-column: 2; grid-row: 1; }
   .p-exam-review dl > div { grid-template-columns: 1fr; gap: .1rem; }
+}
+
+/* Manual essay grading & submit busy state */
+button[data-busy="1"], .p-btn[data-busy="1"] { opacity: .7; cursor: wait; }
+.grade-card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .5rem; margin-bottom: .75rem; }
+.grade-card-title { margin: 0; font-size: 1rem; }
+.grade-body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; margin: 0 0 .75rem; }
+.grade-answer { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; }
+.grade-grid { display: grid; grid-template-columns: minmax(160px, 220px) minmax(0, 1fr); gap: 1rem; }
+@media (max-width: 640px) {
+  .grade-grid { grid-template-columns: 1fr; }
 }

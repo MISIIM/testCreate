@@ -14,13 +14,13 @@
   <input type="hidden" name="_csrf" value="{{.CSRF}}">
   {{range $i, $it := $d.Items}}
   <section class="p-card">
-    <div class="u-row" style="justify-content:space-between;align-items:baseline;margin-bottom:.75rem">
-      <h2 style="margin:0;font-size:1rem">سؤال تشریحی {{fa (add $i 1)}}</h2>
+    <div class="grade-card-head">
+      <h2 class="grade-card-title">سؤال تشریحی {{fa (add $i 1)}}</h2>
       <span class="p-hint">سقف نمره: <strong class="p-num">{{fa $it.MaxScoreStr}}</strong></span>
     </div>
-    <p style="white-space:pre-wrap;margin-bottom:.75rem">{{$it.Body}}</p>
-    <div class="p-alert info u-mb1" style="white-space:pre-wrap">{{if $it.AnswerText}}{{$it.AnswerText}}{{else}}<span class="u-muted">بدون پاسخ</span>{{end}}</div>
-    <div class="p-grid cols-2">
+    <p class="grade-body">{{$it.Body}}</p>
+    <div class="p-alert info u-mb1 grade-answer">{{if $it.AnswerText}}{{$it.AnswerText}}{{else}}<span class="u-muted">بدون پاسخ</span>{{end}}</div>
+    <div class="grade-grid">
       <div class="p-field">
         <label for="score_{{$it.QuestionID}}">نمره (۰ تا {{fa $it.MaxScoreStr}})</label>
         <input class="p-input p-num" id="score_{{$it.QuestionID}}" name="score_{{$it.QuestionID}}" type="number" step="0.01" min="0" max="{{$it.MaxScoreStr}}" value="{{$it.ManualScore}}" dir="ltr">
