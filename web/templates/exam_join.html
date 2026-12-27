@@ -6,24 +6,45 @@
       <span class="join-badge">آزمون آنلاین</span>
       <h1>{{$e.Title}}</h1>
       {{if $e.Description}}<p class="join-desc">{{$e.Description}}</p>{{end}}
-      <div class="join-meta">
-        <span>⏱ {{fa $e.Duration}} دقیقه</span>
-        <span>❓ {{fa $e.Questions}} سوال</span>
-        <span>👥 {{fa $e.Joined}} نفر شرکت کرده‌اند</span>
+      <div class="join-meta" aria-label="اطلاعات آزمون">
+        <span class="join-pill">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          <span>{{fa $e.Duration}} دقیقه</span>
+        </span>
+        <span class="join-pill">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>
+          <span>{{fa $e.Questions}} سؤال</span>
+        </span>
       </div>
     </div>
 
-    {{if not $e.AllowBack}}<p class="p-alert info">بازگشت به سؤال قبل ممکن نیست.</p>{{end}}
-    {{if eq $e.MonitorMode "terminate"}}<p class="p-alert info">خروج از صفحهٔ آزمون بیش از {{fa $e.MonitorLimit}} بار باعث پایان آزمون می‌شود.</p>{{end}}
-    {{if $d.Shortened}}<p class="p-alert info">فرصت پاسخ‌گویی کمتر است: حدود {{fa $d.AvailableMinutes}} دقیقه.</p>{{end}}
-    {{if $d.Error}}<div class="p-alert err u-mb1">{{$d.Error}}</div>{{end}}
+    <div class="join-rules">
+      <p class="join-rule">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 14-4-4 4-4"/><path d="M5 10h11a4 4 0 0 1 0 8h-1"/></svg>
+        <span>{{if $e.AllowBack}}بازگشت به سؤال‌ها مجاز است.{{else}}بازگشت به سؤال قبل ممکن نیست.{{end}}</span>
+      </p>
+      {{if eq $e.MonitorMode "terminate"}}
+      <p class="join-rule is-warn" role="note">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/><path d="M12 9v4M12 17h.01"/></svg>
+        <span>خروج از صفحهٔ آزمون بیش از {{fa $e.MonitorLimit}} بار باعث پایان آزمون می‌شود.</span>
+      </p>
+      {{end}}
+      {{if $d.Shortened}}
+      <p class="join-rule is-warn" role="note">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        <span>فرصت پاسخ‌گویی کمتر است: حدود {{fa $d.AvailableMinutes}} دقیقه.</span>
+      </p>
+      {{end}}
+    </div>
+
+    {{if $d.Error}}<div class="p-alert err join-alert" role="alert">{{$d.Error}}</div>{{end}}
 
     {{if $d.Message}}
-    <div class="p-alert err u-mb1">
+    <div class="p-alert err join-alert" role="alert">
       {{if eq $d.Message "once"}}شما قبلاً در این آزمون شرکت کرده‌اید و هر نفر فقط یک بار می‌تواند شرکت کند.
       {{else if eq $d.Message "full"}}ظرفیت این آزمون تکمیل شده است.
-      {{else if eq $d.Message "expired"}}زمان آزمون شما به پایان رسیده است.
-      {{else if eq $d.Message "empty"}}این آزمون هنوز سوالی ندارد.
+      {{else if eq $d.Message "expired"}}زمان آزمون به پایان رسیده است.
+      {{else if eq $d.Message "empty"}}این آزمون هنوز سؤالی ندارد.
       {{else if eq $d.Message "denied"}}اطلاعات ورود معتبر نیست یا در فهرست شرکت‌کنندگان نیستید.
       {{else if eq $d.Message "closed"}}این آزمون در حال حاضر باز نیست.
       {{else}}مشکلی پیش آمد؛ لطفاً دوباره تلاش کنید.{{end}}
@@ -31,34 +52,34 @@
     {{end}}
 
     {{if or $d.Closed $d.NotStart}}
-      <a class="p-btn" href="/">بازگشت به سایت</a>
+      <a class="p-btn join-back-btn" href="/">بازگشت به سایت</a>
     {{else}}
     <form method="post" action="/e/{{$e.Code}}/start" class="p-form join-start-form">
       <input type="hidden" name="_csrf" value="{{.CSRF}}">
       <div class="p-field">
         <label for="name">نام و نام خانوادگی</label>
-        <input class="p-input" id="name" name="name" required maxlength="100" value="{{$d.Name}}"
-               placeholder="مثلاً: علی رضایی">
+        <input class="p-input join-input" id="name" name="name" required maxlength="100" value="{{$d.Name}}"
+               autocomplete="name" placeholder="مثلاً: علی رضایی">
       </div>
       <div class="p-field">
         <label for="identifier">{{if eq $d.AccessMode "password"}}نام کاربری{{else}}کد ملی یا شماره دانشجویی{{end}}</label>
-        <input class="p-input" id="identifier" name="identifier" required maxlength="30"
-               dir="ltr" value="{{$d.Ident}}" placeholder="0012345678">
+        <input class="p-input join-input" id="identifier" name="identifier" required maxlength="30"
+               dir="ltr" value="{{$d.Ident}}"
+               placeholder="0012345678">
       </div>
       {{if eq $d.AccessMode "password"}}
-      <div class="p-field"><label for="password">رمز ورود</label><input class="p-input" id="password" name="password" type="password" required autocomplete="current-password"></div>
+      <div class="p-field">
+        <label for="password">رمز ورود</label>
+        <input class="p-input join-input" id="password" name="password" type="password" required autocomplete="current-password">
+      </div>
       {{end}}
-      <button class="p-btn primary join-start-btn" type="submit">
-        شروع آزمون
-      </button>
+      <button class="join-start-btn" type="submit">شروع آزمون</button>
     </form>
     {{end}}
 
-    <div class="join-foot">
+    <footer class="join-foot">
       قدرت‌گرفته از <a href="/">{{siteName}}</a>
-    </div>
+    </footer>
   </div>
 </main>
-
-
 {{end}}
