@@ -54,3 +54,17 @@ domTest('image preparation falls back to an image element when createImageBitmap
  w.eval(fs.readFileSync(path.join(root,'web/static/js/uploads.js'),'utf8'));
  const f=new w.File(['image'],'example.jpg',{type:'image/jpg'});assert.equal(await w.OmegaPrepareQuestionImage(f),f);assert.equal(revoked,'blob:fallback');w.close();
 });
+
+domTest('pasting and dropping images assigns real files; plain text and unsupported browsers are safe',()=>{
+ const dom=new JSDOM(`<form id="qform"><select id="type"><option value="descriptive">text</option></select><div id="options-block"><div id="options"></div></div><span id="correct-hint"></span><label id="image-dropzone"><input type="file" id="question_image"></label><div id="image-accessibility"></div><p id="image-upload-note"></p><div id="image-preview" hidden><img id="image-preview-img"><button type="button" id="change-image"></button><button type="button" id="remove-image"></button></div><button type="button" id="add-opt"></button><textarea id="body"></textarea></form>`,{url:'https://example.test',runScripts:'outside-only'});
+ const w=dom.window,d=w.document,file=d.querySelector('#question_image');let files=[];
+ Object.defineProperty(file,'files',{configurable:true,get(){return files},set(value){files=Array.from(value)}});
+ w.DataTransfer=class{constructor(){this.files=[];this.items={add:f=>this.files.push(f)}}};
+ w.URL.createObjectURL=()=> 'blob:preview';w.URL.revokeObjectURL=()=>{};w.eval(questionScript);
+ const form=d.querySelector('#qform'), zone=d.querySelector('#image-dropzone'),note=d.querySelector('#image-upload-note');
+ const text=new w.Event('paste',{bubbles:true,cancelable:true});Object.defineProperty(text,'clipboardData',{value:{items:[]}});form.dispatchEvent(text);assert.equal(text.defaultPrevented,false);
+ const image=new w.File(['image'],'image.png',{type:'image/png'});const paste=new w.Event('paste',{bubbles:true,cancelable:true});Object.defineProperty(paste,'clipboardData',{value:{items:[{kind:'file',type:'image/png',getAsFile:()=>image}]}});form.dispatchEvent(paste);
+ assert.equal(paste.defaultPrevented,true);assert.equal(file.files[0],image);assert.equal(d.querySelector('#image-preview').hidden,false);assert.equal(zone.classList.contains('has-image'),true);
+ const dropped=new w.File(['x'],'other.jpg',{type:'image/jpeg'}),drop=new w.Event('drop',{bubbles:true,cancelable:true});Object.defineProperty(drop,'dataTransfer',{value:{files:[dropped]}});zone.dispatchEvent(drop);assert.equal(file.files[0],dropped);
+ delete w.DataTransfer;const unsupported=new w.Event('paste',{bubbles:true,cancelable:true});Object.defineProperty(unsupported,'clipboardData',{value:{items:[{kind:'file',type:'image/png',getAsFile:()=>image}]}});form.dispatchEvent(unsupported);assert.equal(file.files[0],dropped);assert.match(note.textContent,/مرورگر/);w.close();
+});

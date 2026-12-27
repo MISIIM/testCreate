@@ -8,6 +8,7 @@
   <input type="hidden" name="revision" value="{{$d.Revision}}">
   <section class="p-question-section">
     <h2>نوع و محتوای سؤال</h2>
+    <div class="p-question-top-row">
     <div class="p-field"><label for="edit-type">نوع سؤال</label>
       <select class="p-select" id="edit-type" name="type" {{if fieldErr $d.Errors "type"}}aria-invalid="true" aria-describedby="edit-type-err"{{end}}>
         <option value="single_choice" {{if eq $d.Type "single_choice"}}selected{{end}}>تک‌گزینه‌ای</option>
@@ -16,15 +17,17 @@
       </select>
       {{if fieldErr $d.Errors "type"}}<p class="p-field-err" id="edit-type-err">{{fieldErr $d.Errors "type"}}</p>{{end}}
     </div>
+    <div class="p-field"><label for="edit-score">بارم سؤال</label>
+      <input class="p-input" id="edit-score" name="score" type="number" min="0.25" max="100" step="any" required value="{{$d.Score}}" {{if fieldErr $d.Errors "score"}}aria-invalid="true" aria-describedby="edit-score-err"{{end}}>
+      {{if fieldErr $d.Errors "score"}}<p class="p-field-err" id="edit-score-err">{{fieldErr $d.Errors "score"}}</p>{{end}}
+    </div>
+    </div>
     <div class="p-field"><label for="edit-body">متن سؤال</label>
       <textarea class="p-textarea u-ta-md" id="edit-body" name="body" {{if fieldErr $d.Errors "body"}}aria-invalid="true" aria-describedby="edit-body-err"{{end}}>{{$d.Body}}</textarea>
       {{if fieldErr $d.Errors "body"}}<p class="p-field-err" id="edit-body-err">{{fieldErr $d.Errors "body"}}</p>{{end}}
     </div>
     {{if $d.ImageURL}}<p class="p-hint">تصویر موجود بدون تغییر حفظ می‌شود. توضیح دسترس‌پذیری آن در صفحه جزئیات قابل ویرایش است.</p><img class="p-question-image" src="{{$d.ImageURL}}" alt="تصویر فعلی سؤال">{{end}}
-    <div class="p-field"><label for="edit-score">بارم سؤال</label>
-      <input class="p-input" id="edit-score" name="score" type="number" min="0.25" max="100" step="any" required value="{{$d.Score}}" {{if fieldErr $d.Errors "score"}}aria-invalid="true" aria-describedby="edit-score-err"{{end}}>
-      {{if fieldErr $d.Errors "score"}}<p class="p-field-err" id="edit-score-err">{{fieldErr $d.Errors "score"}}</p>{{end}}
-    </div>
+
   </section>
   <fieldset class="p-question-section" {{if fieldErr $d.Errors "options"}}aria-describedby="edit-options-error"{{end}}>
     <legend>گزینه‌ها و پاسخ درست</legend>
@@ -37,6 +40,6 @@
       </div>{{end}}
     </div>
   </fieldset>
-  <div class="p-actions"><button class="p-btn primary" type="submit">ذخیره تغییرات</button><a class="p-btn ghost" href="/app/exams/{{$d.ExamID}}#questions">انصراف</a></div>
+  <div class="p-actions p-question-actions"><button class="p-btn primary" type="submit">ذخیره تغییرات</button><a class="p-btn ghost" href="/app/exams/{{$d.ExamID}}#questions">انصراف</a></div>
 </form>
 {{end}}

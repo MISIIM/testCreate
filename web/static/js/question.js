@@ -9,6 +9,8 @@
   var list = document.getElementById("options");
   var correctHint = document.getElementById("correct-hint");
   var file = document.getElementById("question_image");
+  var dropzone = document.getElementById("image-dropzone");
+  var changeImage = document.getElementById("change-image");
   var preview = document.getElementById("image-preview");
   var previewImg = document.getElementById("image-preview-img");
   var objectURL = "";
@@ -55,6 +57,7 @@
     previewImg.removeAttribute("src");
     if (objectURL) { URL.revokeObjectURL(objectURL); objectURL = ""; }
     if (imageNote) imageNote.textContent = "تصویر انتخاب‌شده قابل نمایش نیست؛ لطفاً یک فایل معتبر PNG یا JPEG انتخاب کنید.";
+    if (dropzone) dropzone.classList.remove("has-image");
     syncImageAccess();
   });
 
@@ -68,6 +71,7 @@
     if (objectURL) { URL.revokeObjectURL(objectURL); objectURL = ""; }
     var selectedFile = file.files && file.files[0];
     if (imageNote) imageNote.textContent = "";
+    if (dropzone) dropzone.classList.remove("has-image");
     if (!selectedFile) {
       preview.hidden = true;
       previewImg.removeAttribute("src");
@@ -88,6 +92,7 @@
     objectURL = URL.createObjectURL(selectedFile);
     previewImg.src = objectURL;
     preview.hidden = false;
+    if (dropzone) dropzone.classList.add("has-image");
     syncImageAccess();
   });
 
@@ -97,7 +102,54 @@
     previewImg.removeAttribute("src");
     if (objectURL) { URL.revokeObjectURL(objectURL); objectURL = ""; }
     if (imageNote) imageNote.textContent = "";
+    if (dropzone) dropzone.classList.remove("has-image");
     syncImageAccess();
+    file.focus();
+    file.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+
+  if (changeImage) changeImage.addEventListener("click", function () { file.click(); });
+
+  function assignFile(selected) {
+    if (!isAllowedImage(selected) || selected.size > 40 * 1024 * 1024) {
+      if (imageNote) imageNote.textContent = "تصویر باید PNG یا JPEG باشد و حجم اولیهٔ آن کمتر از ۴۰ مگابایت باشد.";
+      return false;
+    }
+    try {
+      if (typeof DataTransfer !== "function") throw new Error("unsupported");
+      var transfer = new DataTransfer();
+      var named = selected.name ? selected : new File([selected], selected.type === "image/png" ? "screenshot.png" : "screenshot.jpg", {type: selected.type});
+      transfer.items.add(named);
+      file.files = transfer.files;
+      if (!file.files || !file.files.length) throw new Error("assignment failed");
+      file.dispatchEvent(new Event("change", { bubbles: true }));
+      return true;
+    } catch (_) {
+      if (imageNote) imageNote.textContent = "این مرورگر امکان جای‌گذاری تصویر را ندارد؛ لطفاً فایل را انتخاب کنید.";
+      return false;
+    }
+  }
+  if (dropzone) {
+    ["dragenter", "dragover"].forEach(function (name) { dropzone.addEventListener(name, function (e) { e.preventDefault(); dropzone.classList.add("is-dragover"); }); });
+    ["dragleave", "dragend"].forEach(function (name) { dropzone.addEventListener(name, function () { dropzone.classList.remove("is-dragover"); }); });
+    dropzone.addEventListener("drop", function (e) {
+      e.preventDefault(); dropzone.classList.remove("is-dragover");
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) assignFile(e.dataTransfer.files[0]);
+    });
+  }
+  form.addEventListener("paste", function (e) {
+    var data = e.clipboardData;
+    if (!data) return;
+    var image = null;
+    if (data.items) for (var i = 0; i < data.items.length; i++) {
+      if (data.items[i].kind === "file" && /^image\//i.test(data.items[i].type || "")) { image = data.items[i].getAsFile(); break; }
+    }
+    if (!image && data.files) for (var j = 0; j < data.files.length; j++) {
+      if (/^image\//i.test(data.files[j].type || "")) { image = data.files[j]; break; }
+    }
+    if (!image) return;
+    e.preventDefault();
+    if (assignFile(image) && imageNote) imageNote.textContent = "تصویر از کلیپ‌بورد جای‌گذاری شد.";
   });
 
   document.getElementById("add-opt").addEventListener("click", function () {
