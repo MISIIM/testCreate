@@ -82,3 +82,11 @@ test('exam warnings remain legible without changing their live-region semantics'
   assert.match(template, /id="clock-status" role="status" aria-live="polite"/);
   assert.match(exam, /\.tk-save-status\.is-error\s*\{\s*color:\s*var\(--error-text\)/);
 });
+
+test('exam section links have a visible theme-aware keyboard focus and custom brands are not overridden in dark mode', () => {
+  const detail = css('exam_detail');
+  assert.match(detail, /\.xd-tab:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--accent-text\)/);
+  assert.doesNotMatch(dark, /--brand-(500|600|700)\s*:/);
+  const panelTemplate = fs.readFileSync(path.join(root, 'web/templates/panel.html'), 'utf8');
+  assert.match(panelTemplate, /:root\{\s*\{\{siteStyle\}\}/);
+});
