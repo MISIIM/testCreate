@@ -47,6 +47,13 @@
   </dl>
 </section>
 
+<nav class="xd-tabs" aria-label="بخش‌های مدیریت آزمون">
+  <a class="xd-tab" href="#questions">سؤال‌ها <span class="xd-tab-count">{{fa $e.Questions}}</span></a>
+  <a class="xd-tab" href="#exam-info-title">تنظیمات و اطلاعات</a>
+  {{if $d.CanManageRoster}}<a class="xd-tab" href="#participants">شرکت‌کنندگان <span class="xd-tab-count">{{fa $d.RosterCount}}</span></a>{{end}}
+  <a class="xd-tab" href="/app/exams/{{$e.ID}}/results">نتایج</a>
+</nav>
+
 <section class="p-card" aria-labelledby="exam-info-title">
   <div class="p-card-head xd-info-head">
     <h2 id="exam-info-title">اطلاعات آزمون</h2>
@@ -199,13 +206,19 @@
         {{else}}
           <img class="p-question-image" src="{{$q.ImageURL}}" alt="" loading="lazy">
         {{end}}
-        {{if $d.CanEditQuestion}}<a class="p-btn sm" href="/app/exams/{{$e.ID}}/questions/{{$q.ID}}/image-description">{{if $q.ImageDescription.Valid}}ویرایش{{else}}افزودن{{end}} توضیح تصویر</a>{{end}}
       {{end}}
-      {{if $d.CanEditQuestion}}<a class="p-btn sm" href="/app/exams/{{$e.ID}}/questions/{{$q.ID}}/edit">ویرایش سؤال</a>{{end}}
-      <div class="p-q-meta">
-        <span class="b b-blue">{{$q.TypeLabel}}</span>
-        <span>بارم {{fa $q.Score}}</span>
-        {{if $q.Options}}<span>{{fa $q.Options}} گزینه</span>{{end}}
+      <div class="p-q-footer">
+        <div class="p-q-meta">
+          <span class="b b-blue">{{$q.TypeLabel}}</span>
+          <span class="p-q-pill p-num">بارم {{fa $q.Score}}</span>
+          {{if $q.Options}}<span class="p-q-pill p-num">{{fa $q.Options}} گزینه</span>{{end}}
+        </div>
+        {{if $d.CanEditQuestion}}
+        <div class="p-q-actions">
+          {{if $q.ImageURL}}<a class="p-btn sm ghost" href="/app/exams/{{$e.ID}}/questions/{{$q.ID}}/image-description">{{if $q.ImageDescription.Valid}}ویرایش{{else}}افزودن{{end}} توضیح تصویر</a>{{end}}
+          <a class="p-btn sm" href="/app/exams/{{$e.ID}}/questions/{{$q.ID}}/edit">ویرایش سؤال</a>
+        </div>
+        {{end}}
       </div>
     </div>
   </li>

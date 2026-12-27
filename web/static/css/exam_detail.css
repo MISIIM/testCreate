@@ -1,23 +1,70 @@
-/* OmegaForm — استایل صفحه exam_detail.html — از styleهای درون‌خطی منتقل شد.
-   فقط در همین صفحه بارگذاری می‌شود (نه در باندل مشترک). */
+/* OmegaForm — Redesigned Exam Detail / Builder Page (Phase 1, Light & Dark) */
 
-/* لینک شرکت: تک‌خطی و LTR تا کد/نشانی درست خوانده شود. */
+/* Share card link row */
 .xd-public-link { display: inline-block; margin-top: .35rem; }
 
-/* کارت‌های آمار: وضعیت و «دقیقه» را کمی ریزتر/جدا نشان می‌دهد. */
+/* Horizontal scrollable section tabs */
+.xd-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 4px;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.xd-tabs::-webkit-scrollbar { display: none; }
+.xd-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: calc(var(--r-md) - 4px);
+  color: var(--text-2);
+  font-size: .875rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background .15s var(--ease), color .15s var(--ease);
+}
+.xd-tab:hover { background: var(--surface-2); color: var(--text); }
+.xd-tab.is-active { background: var(--brand-50); color: var(--accent-text); }
+.xd-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: var(--r-full);
+  background: var(--bg-soft);
+  color: var(--text-2);
+  font-size: .75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.xd-tab.is-active .xd-tab-count { background: var(--brand-100); color: var(--accent-text); }
+
+/* Stat cards */
 .xd-badge-wrap { margin-top: .2rem; }
 .xd-stat-grid .p-stat { margin: 0; }
 .xd-stat-grid .p-stat dd { margin: 0; min-width: 0; }
 .xd-stat-grid .p-stat dt { margin: 0; }
-.xd-code { font-size: 1.25rem; letter-spacing: .12em; direction: ltr; }
+.xd-code { font-size: 1.25rem; letter-spacing: .12em; direction: ltr; font-variant-numeric: tabular-nums; }
 .xd-unit { font-size: .8rem; color: var(--muted); }
 
-/* سربرگ نزدیک و فشرده: عنوان و اقدام‌ها به‌جای دو سوی کارت کنار هم‌اند. */
+/* Info header */
 .xd-info-head { justify-content: flex-start; gap: 1rem; }
 .xd-info-head h2 { flex: none; }
 .xd-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
 
-/* مشخصات در شبکه‌ای کوتاه و هم‌تراز، با عرض کنترل‌شده. */
+/* Spec grid */
 .xd-specs {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -27,15 +74,15 @@
 }
 .xd-specs > div { min-width: 0; }
 .xd-specs .xd-full { grid-column: 1 / -1; }
-.xd-spec-val { margin: 0; font-size: .86rem; }
+.xd-spec-val { margin: 0; font-size: .86rem; color: var(--text); }
 .xd-date-range { display: grid; gap: .4rem; }
 .xd-date-range span { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem; }
 .xd-date-range small { color: var(--text-2); font-size: .875rem; }
 .xd-spec-val.xd-pre { line-height: 1.8; white-space: pre-wrap; }
-.xd-description { margin-top: .25rem; padding: .75rem 1rem; border-radius: var(--r-sm); background: var(--surface-2); }
+.xd-description { margin-top: .25rem; padding: .75rem 1rem; border-radius: var(--r-sm); background: var(--surface-2); border: 1px solid var(--border-2); }
 .xd-description .u-kicker { margin-bottom: .3rem; }
 
-/* سربرگ بخش سوال‌ها. */
+/* Questions header & list */
 .xd-qhead {
   display: flex;
   align-items: center;
@@ -44,18 +91,51 @@
   margin-bottom: .9rem;
   flex-wrap: wrap;
 }
-.xd-qhead h2 { font-size: 1rem; margin: 0; }
+.xd-qhead h2 { font-size: 1.05rem; margin: 0; display: inline-flex; align-items: center; gap: 8px; }
+.xd-qlist { display: grid; gap: .75rem; margin: 0; padding: 0; list-style: none; }
+.xd-qlist .p-q {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  transition: border-color .16s var(--ease), box-shadow .16s var(--ease);
+}
+.xd-qlist .p-q:hover { border-color: var(--brand-200); box-shadow: var(--shadow-sm); }
+.p-q-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-2);
+}
+.p-q-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: var(--r-full);
+  background: var(--bg-soft);
+  color: var(--text-2);
+  font-size: .78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.p-q-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.p-q-actions .p-btn { min-height: 36px; }
 
-/* فهرست سوال‌ها. */
-.xd-qlist { display: grid; gap: .7rem; margin: 0; padding: 0; list-style: none; }
 .xd-qr-figure { display: grid; justify-items: center; gap: .6rem; margin: 0; }
 .xd-qr-figure figcaption { max-width: 42ch; margin: 0; text-align: center; }
 
 @media (max-width:760px) {
   .xd-info-head { align-items: flex-start; }
   .xd-specs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem; }
+  .p-q-actions .p-btn { min-height: 44px; }
 }
 @media (max-width:480px) {
   .xd-info-head { flex-direction: column; }
   .xd-specs { grid-template-columns: 1fr; }
+  .p-q-actions { width: 100%; }
+  .p-q-actions .p-btn { flex: 1 1 auto; }
 }
+.xd-tab:focus-visible { outline:2px solid var(--accent-text); outline-offset:-2px; }

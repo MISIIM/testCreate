@@ -142,3 +142,33 @@ func TestRenderWritesToResponseWriter(t *testing.T) {
 		t.Logf("کد پیش‌فرض رکوردر = %d (هندلر آن را عوض می‌کند)", w.Code)
 	}
 }
+
+// Section navigation and question actions reflect the user's editing permissions.
+func TestExamDetailSectionNavigationAndQuestionActions(t *testing.T) {
+	for _, editable := range []bool{false, true} {
+		data := map[string]any{
+			"Exam":            map[string]any{"ID": "123", "Status": "published", "Questions": 1},
+			"CanManageRoster": editable, "CanEditQuestion": editable,
+			"ScheduleEditable": editable, "MonitorMode": "off", "RosterCount": 1,
+			"Questions": []map[string]any{{"ID": "42", "Body": "متن", "ImageURL": "/image", "ImageDescription": map[string]any{"Valid": false}, "TypeLabel": "تستی", "Score": 1}},
+		}
+		var out strings.Builder
+		if err := NewRenderer().RenderLayout(&out, "panel", "exam_detail", Page{Path: "/app/exams/123", Data: data}); err != nil {
+			t.Fatalf("editable=%v: %v", editable, err)
+		}
+		html := out.String()
+		for _, s := range []string{`href="#questions"`, `id="questions"`, `href="#exam-info-title"`, `id="exam-info-title"`, `href="/app/exams/123/results"`, `توضیح قابل دسترس برای این تصویر ثبت نشده است`} {
+			if !strings.Contains(html, s) {
+				t.Errorf("editable=%v: missing %s", editable, s)
+			}
+		}
+		for _, s := range []string{`href="#participants"`, `id="participants"`, `/questions/42/edit`, `/questions/42/image-description`, `/app/exams/123/schedule`} {
+			if strings.Contains(html, s) != editable {
+				t.Errorf("editable=%v: unexpected presence of %s", editable, s)
+			}
+		}
+		if strings.Contains(html, `class="xd-tab is-active"`) {
+			t.Error("anchor navigation must not claim an untracked active section")
+		}
+	}
+}
