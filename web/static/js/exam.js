@@ -112,7 +112,7 @@
       // disagreement as uncertainty and ask the server instead of trusting the wall clock.
       var wallElapsed = Date.now() - clockAnchor.wall;
       if (Math.abs(wallElapsed - elapsed) > 5000 && !document.hidden && !stopping) {
-        setClockStatus("زمان نمایش‌داده‌شده تخمینی است؛ در حال بررسی با سرور…");
+        setClockStatus("");
         scheduleClock(0);
         clockAnchor.wall = Date.now() - elapsed;
       }
@@ -128,7 +128,7 @@
     else if (previous > 300 && remaining <= 300 && remaining > 60) announceTime("۵ دقیقه یا کمتر تا پایان آزمون باقی مانده است.");
     if (clockAnchor && remaining <= 0 && !expirySyncRequested && !finished) {
       expirySyncRequested = true;
-      setClockStatus("زمان تخمینی به پایان رسیده است؛ وضعیت در سرور بررسی می‌شود.");
+      setClockStatus("زمان تخمینی پایان یافت؛ در حال بررسی زمان آزمون…");
       flushPending();
       scheduleClock(0);
     }
@@ -152,7 +152,7 @@
     if (clock.phase === "grace") {
       expirySyncRequested = true;
       remaining = 0; paintTimer();
-      setClockStatus("زمان پاسخ‌گویی تمام شده است؛ سرور تا پایان مهلت ۱۰ ثانیه‌ای پاسخ‌ها را می‌پذیرد.");
+      setClockStatus("در حال ثبت پاسخ‌ها…");
       if (!graceStarted) {
         graceStarted = true;
         announceTime("زمان آزمون تمام شده است؛ در حال ثبت پاسخ‌های باقی‌مانده.");
@@ -191,7 +191,7 @@
       .catch(function () {
         if (id !== clockGeneration || stopping || document.hidden) return;
         clockFailures++;
-        setClockStatus("ارتباط برای تأیید زمان برقرار نیست؛ زمان نمایش‌داده‌شده تخمینی است. ذخیره پاسخ‌ها تضمین نمی‌شود.");
+        setClockStatus("بررسی زمان ناموفق بود؛ اتصال را بررسی کنید.");
         scheduleClock(Math.min(60000, 5000 * Math.pow(2, Math.min(clockFailures - 1, 4))));
       })
       .finally(function () { clearTimeout(timeout); if (id === clockGeneration) {clockInFlight = false; clockController = null;} });
@@ -231,9 +231,9 @@
     var hasUnconfirmed = states.some(function (s) { return s === "error" || s === "draft"; });
     var pending = states.some(function (s) { return s === "pending"; });
     var text = hasUnconfirmed
-      ? "برخی پاسخ‌ها هنوز روی سرور تأیید نشده‌اند. اتصال را بررسی و پاسخ‌های مربوط را دوباره ویرایش کنید."
-      : pending ? "در حال ذخیره تغییرات پاسخ‌ها روی سرور…"
-      : states.length ? "تغییرات پاسخ‌های این صفحه روی سرور تأیید شدند." : "";
+      ? "برخی پاسخ‌ها تأیید نشده‌اند؛ اتصال را بررسی کنید."
+      : pending ? "در حال ذخیره…"
+      : states.length ? "ذخیره شد" : "";
     if (answerSaveStatus && answerSaveStatus.textContent !== text) answerSaveStatus.textContent = text;
     if (answerSaveStatus) answerSaveStatus.classList.toggle("is-error", hasUnconfirmed);
     var jumpButtons = qmapGrid.querySelectorAll(".tk-jump-btn");
@@ -241,10 +241,10 @@
       var item = saveStates[card.dataset.questionId];
       var message = card.querySelector(".tk-question-save-status");
       if (message) {
-        var itemText = !item ? "" : item.status === "saved" ? "آخرین تغییر این سؤال روی سرور تأیید شد."
-          : item.status === "pending" ? "در حال ذخیره پاسخ این سؤال روی سرور…"
-          : item.status === "draft" && item.serverShown ? "پیش‌نویس محلی با پاسخ سرور متفاوت است؛ پاسخ سرور نمایش داده می‌شود. آن را بررسی و در صورت نیاز دوباره وارد کنید."
-          : "پاسخ این سؤال روی سرور تأیید نشده است؛ اتصال را بررسی و پاسخ را دوباره ویرایش کنید.";
+        var itemText = !item ? "" : item.status === "saved" ? "ذخیره شد"
+          : item.status === "pending" ? "در حال ذخیره…"
+          : item.status === "draft" && item.serverShown ? "پیش‌نویس با پاسخ ثبت‌شده متفاوت است؛ پاسخ را بررسی کنید."
+          : "ذخیره پاسخ تأیید نشده؛ دوباره تلاش کنید.";
         if (message.textContent !== itemText) message.textContent = itemText;
         message.classList.toggle("is-error", !!item && (item.status === "error" || item.status === "draft"));
       }
@@ -390,7 +390,7 @@
     qmapGrid.hidden = !allowBack;
     var legend = document.getElementById("qmap-legend"), hint = document.getElementById("qmap-hint");
     if (legend) legend.hidden = !allowBack;
-    if (hint) { hint.hidden = false; if (!allowBack) hint.textContent = "بازگشت غیرفعال است. پاسخ‌داده به معنی وجود پاسخ در صفحه است؛ وضعیت ذخیره روی سرور جداگانه اعلام می‌شود."; }
+    if (hint) { if (!allowBack) { hint.hidden = false; hint.textContent = "بازگشت به سؤال قبل ممکن نیست."; } else { hint.hidden = true; hint.textContent = ""; } }
     var mapTitle = document.getElementById("qmap-title"); if (mapTitle && !allowBack) mapTitle.textContent = "وضعیت پاسخ‌ها";
     qmapGrid.innerHTML = "";
     if (allowBack) cardList.forEach(function (card, i) {
@@ -443,7 +443,7 @@
       saveStates[qid] = {seq: payload.seq, status: "saved"};
       advancePending = null; advancing = false;
       freezeCurrent(false);
-      if (navigationStatus) navigationStatus.textContent = "پاسخ ثبت شد؛ بازگشت به سؤال قبل ممکن نیست.";
+      if (navigationStatus) navigationStatus.textContent = "";
       showQuestion(result.position, true); paintSaveStatus();
     }).catch(function (error) {
       clearTimeout(timeoutHandle);
@@ -453,8 +453,8 @@
       if (!prior || prior.seq !== payload.seq || prior.status !== "saved")
         saveStates[qid] = {seq: payload.seq, status: "error", payload: payload, retryable: false};
       if (navigationStatus) navigationStatus.textContent = error.message === "navigation_conflict"
-        ? "وضعیت آزمون تغییر کرده است؛ صفحه را تازه کنید. پیش‌نویس این مرورگر حفظ شده است."
-        : "رفتن به سؤال بعد تأیید نشد. اتصال را بررسی و دکمه بعدی را دوباره بزنید؛ پاسخ تا تأیید سرور قابل ویرایش نیست.";
+        ? "وضعیت آزمون تغییر کرده است؛ صفحه را دوباره باز کنید."
+        : "خطا در اتصال؛ دوباره دکمه بعدی را بزنید.";
       paintSaveStatus();
       if (error.message === "closed" || error.message === "expired") scheduleClock(0);
     });
@@ -621,13 +621,13 @@
     paintSaveStatus();
     if (data.clock) {
       if (!applyClock(data.clock, stateRequestStarted, monotonicNow())) {
-        setClockStatus("تأیید زمان ناموفق بود؛ زمان نمایش‌داده‌شده تخمینی است.");
+        setClockStatus("");
         scheduleClock(0);
       }
     } else {
       // Compatibility with an older server during a rolling update.
       clockAnchor = {mono: monotonicNow(), wall: Date.now(), remainingMs: Math.max(0, remaining) * 1000};
-      setClockStatus("زمان نمایش‌داده‌شده تخمینی است؛ در حال بررسی با سرور…");
+      setClockStatus("");
       scheduleClock(0);
     }
   }
@@ -689,7 +689,7 @@
         var draftView = document.getElementById("finished-draft");
         if (draftView) draftView.textContent = JSON.stringify(draftAll(), null, 2);
       }
-      setClockStatus("آزمون نهایی شده است؛ برخی پاسخ‌های این مرورگر تأیید نشده‌اند.");
+      setClockStatus("آزمون به پایان رسید.");
     } else {
       draftClear();
       window.location.href = base + "/done";
@@ -699,19 +699,19 @@
   function doSubmit(auto) {
     if (submitting || finished || (!auto && exitEventsPending())) return;
     submitting = true;
-    toast("در حال بررسی ذخیره پاسخ‌ها…");
+    toast("در حال ثبت پاسخ‌ها…");
     var limit = new Promise(function (resolve) { setTimeout(resolve, 3000); });
     Promise.race([flushPending(), limit]).then(function () {
       if (!auto && exitEventsPending()) { submitting = false; return; }
       if (!auto && hasUnconfirmedSaves() && !warnedBeforeSubmit) {
         submitting = false;
-        toast("برخی پاسخ‌ها تأیید نشده‌اند؛ پیش از ارسال دوباره بررسی کنید.");
+        toast("برخی پاسخ‌ها هنوز ذخیره نشده‌اند؛ دوباره تلاش کنید.");
         return;
       }
       return api("/submit", {}).then(function (result) {
         submitting = false;
         if (result && result.pending) {
-          setClockStatus("زمان پاسخ‌گویی پایان یافته؛ تا پایان مهلت ۱۰ ثانیه‌ای ثبت پاسخ‌ها ادامه دارد.");
+          setClockStatus("در حال ثبت نهایی…");
           if (result.clock) applyClock(result.clock, monotonicNow(), monotonicNow());
           scheduleClock(1000);
           return;
@@ -720,7 +720,7 @@
       });
     }).catch(function () {
       submitting = false;
-      setClockStatus("ثبت نهایی تأیید نشده است؛ اتصال را بررسی کنید. پاسخ‌های تأییدنشده فقط در این مرورگر هستند.");
+      setClockStatus("ارسال ناموفق؛ دوباره تلاش کنید.");
       toast("ارسال ناموفق؛ دوباره تلاش کن");
       scheduleClock(5000);
     });
@@ -730,7 +730,7 @@
 
   function exitEventsPending() {
     if (!monitorReady || monitorMode === "off" || !pendingExits.length) return false;
-    monitorMessage("ابتدا باید ثبت خروج‌های شناسایی‌شده روی سرور تأیید شود؛ اتصال را بررسی کنید. پس از تأیید دوباره ارسال را بزنید.");
+    monitorMessage("لطفاً لحظه‌ای صبر کنید و دوباره ارسال را بزنید.");
     flushExitEvents(); return true;
   }
 
@@ -746,7 +746,7 @@
     modalText.textContent =
       "به " + toFa(answered) + " سوال از " + toFa(total) + " سوال پاسخ داده‌ای. " +
       (unanswered > 0 ? toFa(unanswered) + " سوال بی‌پاسخ مانده است. " : "همه سوال‌ها پاسخ داده شده‌اند. ") +
-      (hasUnconfirmedSaves() ? "برخی پاسخ‌ها هنوز روی سرور تأیید نشده‌اند و ممکن است ثبت نشوند. " : "") +
+      (hasUnconfirmedSaves() ? "برخی پاسخ‌ها هنوز ذخیره نشده‌اند. " : "") +
       "پس از ارسال امکان تغییر وجود ندارد.";
     lastFocus = document.activeElement;
     modal.hidden = false;
@@ -820,11 +820,8 @@
     try { if (monitorPrefix) localStorage.removeItem(monitorPrefix + id); } catch (_) {}
   }
   function describeExit(pending) {
-    var text = "هشدار: خروج از صفحه آزمون شناسایی شد. ";
-    if (pending) text += "ثبت آخرین خروج روی سرور هنوز تأیید نشده است. ";
-    text += "تعداد ثبت‌شده در سرور: " + toFa(exitCount) + ". ";
-    if (monitorMode === "terminate") text += "حد مجاز: " + toFa(monitorLimit) + "؛ پس از عبور از آن آزمون قطع می‌شود.";
-    else text += "این آزمون در حالت ثبت تعداد است.";
+    var text = pending ? "هشدار: خروج از صفحه شناسایی شد؛ ثبت آن تأیید نشده است." : "هشدار: خروج از صفحهٔ آزمون ثبت شد.";
+    if (monitorMode === "terminate") text += " (" + toFa(exitCount) + " از " + toFa(monitorLimit) + ")";
     monitorMessage(text);
   }
   function setupMonitoring(data) {
@@ -863,7 +860,7 @@
       if (Number.isInteger(result.limit)) monitorLimit = result.limit;
       describeExit(pendingExits.length > 0);
       if (result.terminated) {
-        monitorMessage("آزمون به علت عبور از حد مجاز خروج قطع شد. فقط پاسخ‌های تأییدشده ثبت شده‌اند.");
+        monitorMessage("آزمون به علت خروج مکرر از صفحه پایان یافت.");
         finishAttempt(); return;
       }
       flushExitEvents();
@@ -881,7 +878,7 @@
       var id = eventId(); pendingExits.push(id); persistExit(id); lastWasHidden = true;
       flushPending(); flushForwardPending(); flushExitEvents();
     } else {
-      if (!stopping && !finished) { setClockStatus("در حال بررسی زمان با سرور…"); scheduleClock(0); }
+      if (!stopping && !finished) { setClockStatus(""); scheduleClock(0); }
       if (lastWasHidden && (!monitorReady || monitorMode !== "off")) { describeExit(pendingExits.length > 0); lastWasHidden = false; }
       flushExitEvents();
     }
@@ -891,13 +888,13 @@
   window.addEventListener("pageshow", function () {
     if (!stopping) return;
     stopping = false;
-    if (!finished) { setClockStatus("در حال بررسی زمان با سرور…"); scheduleClock(0); flushExitEvents(); }
+    if (!finished) { setClockStatus(""); scheduleClock(0); flushExitEvents(); }
   });
   window.addEventListener("online", function () {
-    if (!stopping && !finished) { setClockStatus("اتصال برقرار شد؛ در حال بررسی زمان…"); scheduleClock(0); flushExitEvents(); }
+    if (!stopping && !finished) { setClockStatus(""); scheduleClock(0); flushExitEvents(); }
   });
   window.addEventListener("offline", function () {
-    if (!finished) setClockStatus("ارتباط قطع است؛ زمان نمایش‌داده‌شده تخمینی است و ذخیره پاسخ‌ها تضمین نمی‌شود.");
+    if (!finished) setClockStatus("اتصال اینترنت قطع است.");
   });
 
   window.addEventListener("beforeunload", function (e) {
@@ -917,6 +914,6 @@
         return;
       }
       questionsEl.innerHTML =
-        '<div class="tk-loading">بارگذاری آزمون ناموفق بود. صفحه را دوباره باز کن.</div>';
+        '<div class="tk-loading">بارگذاری آزمون ناموفق بود. صفحه را دوباره باز کنید.</div>';
     });
 })();

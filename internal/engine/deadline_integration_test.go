@@ -245,7 +245,7 @@ func TestLongAttemptCookieAndLateEntry(t *testing.T) {
 	join.SetPathValue("code", code)
 	out := httptest.NewRecorder()
 	app.Join(out, join)
-	if out.Code != 200 || !strings.Contains(out.Body.String(), "فرصت شما از مدت درج‌شده کمتر خواهد بود") {
+	if out.Code != 200 || !strings.Contains(out.Body.String(), "فرصت پاسخ‌گویی کمتر است") {
 		t.Fatalf("late entry warning missing: %d", out.Code)
 	}
 }

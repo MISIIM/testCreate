@@ -101,6 +101,9 @@ func TestSurveyLifecycleIntegration(t *testing.T) {
 	if page.Code != 200 || !strings.Contains(page.Body.String(), "Choose") {
 		t.Fatalf("public page: %d %s", page.Code, page.Body.String())
 	}
+	if !strings.Contains(page.Body.String(), "اطلاعات شناسایی را در پاسخ ننویسید") || !strings.Contains(page.Body.String(), "کوکی و تقریبی") {
+		t.Fatal("anonymous survey privacy information missing")
+	}
 	if page.Header().Get("Referrer-Policy") != "no-referrer" {
 		t.Fatal("referrer policy missing")
 	}
@@ -189,6 +192,9 @@ func TestSurveyLifecycleIntegration(t *testing.T) {
 		t.Fatal("identified publish failed")
 	}
 	page = request(nil, "GET", "/s/"+code2, nil, 0, code2, nil, a.SurveyPublic)
+	if !strings.Contains(page.Body.String(), "نام با پاسخ ثبت می‌شود") || !strings.Contains(page.Body.String(), "هویت بررسی نمی‌شود") {
+		t.Fatal("identified survey privacy information missing")
+	}
 	var cookie2 *http.Cookie
 	for _, c := range page.Result().Cookies() {
 		if c.Name == surveyCookieName(code2) {
@@ -270,6 +276,9 @@ func TestSurveyLifecycleIntegration(t *testing.T) {
 	page = request(nil, "GET", "/s/"+ecode+"?step=items&item=0&item=1", nil, 0, ecode, ecookie, a.SurveyPublic)
 	if !strings.Contains(page.Body.String(), "item_0_q_") || !strings.Contains(page.Body.String(), "item_1_q_") {
 		t.Fatalf("item form: %d %s", page.Code, page.Body.String())
+	}
+	if !strings.Contains(page.Body.String(), "پاسخ‌های این صفحه حفظ نمی‌شوند") || strings.Contains(page.Body.String(), "کوکی و تقریبی") {
+		t.Fatal("evaluation form warning or repeat information incorrect")
 	}
 	values = url.Values{"q_" + strconv.FormatInt(generalID, 10): {"0"}, "item": {"0", "1"}, "structure_version": {strconv.FormatInt(version, 10)}, "item_0_q_" + strconv.FormatInt(eqid, 10): {"1"}, "item_1_q_" + strconv.FormatInt(eqid, 10): {"na"}}
 	values.Set("structure_version", "1")

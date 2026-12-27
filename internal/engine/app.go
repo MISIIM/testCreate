@@ -283,7 +283,7 @@ func (a *App) Start(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		a.render(w, r, "exam_join", e.Title+" — OmegaForm", "ورود به آزمون", joinData{
-			Exam: e, Error: "نام و شناسه (کد ملی یا شماره دانشجویی) را کامل وارد کن.", Name: name, Ident: ident, AccessMode: e.AccessMode,
+			Exam: e, Error: "نام و شناسه را کامل وارد کنید.", Name: name, Ident: ident, AccessMode: e.AccessMode,
 		})
 	}
 	if len([]rune(name)) < 2 || len(ident) < 3 {
