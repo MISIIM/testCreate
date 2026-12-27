@@ -4,33 +4,31 @@
   <header class="tk-bar">
     <div class="tk-bar-in">
       <div class="tk-id">
-        <span class="tk-dot"></span>
-        <div>
+        <span class="tk-dot" aria-hidden="true"></span>
+        <div class="tk-id-text">
           <strong>{{$d.Title}}</strong>
           <small>{{$d.Name}}</small>
         </div>
       </div>
-      <div class="tk-timer" id="timer" role="timer" aria-live="off">
-        <span class="tk-timer-label">زمان باقی‌مانده</span>
-        <span class="tk-timer-value" id="timer-value">--:--</span>
+      <div class="tk-timer" id="timer" role="timer" aria-live="off" aria-label="زمان باقی‌مانده">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        <span class="tk-timer-value" id="timer-value" dir="ltr">--:--</span>
       </div>
-      <button class="tk-submit" id="submit" type="button">ارسال پاسخ‌ها</button>
     </div>
-    <p class="tk-jump-count tk-bar-count" id="qcount" aria-live="polite">۰ از ۰ پاسخ داده‌شده</p>
     <p class="tk-timer-alert" id="timer-alert" role="status" aria-live="polite" aria-atomic="true"></p>
     <p class="tk-timer-alert" id="clock-status" role="status" aria-live="polite" aria-atomic="true"></p>
-    <div class="tk-progress"><div class="tk-progress-fill" id="progress"></div></div>
+    <div class="tk-progress" aria-hidden="true"><div class="tk-progress-fill" id="progress"></div></div>
   </header>
 
   <main id="main" tabindex="-1" class="tk-main">
-    <p id="monitor-alert" class="p-alert err" role="alert" aria-live="assertive" aria-atomic="true" hidden></p>
+    <p id="monitor-alert" class="p-alert err tk-banner" role="alert" aria-live="assertive" aria-atomic="true" hidden></p>
     <div class="tk-status" id="save-status" aria-live="polite"></div>
-    <div id="finished-notice" class="tk-jump-hint" role="status" hidden>آزمون به پایان رسید؛ برخی پاسخ‌ها تأیید نشده‌اند. <a id="finished-result" href="/e/{{$d.Code}}/done">مشاهده نتیجه</a><details><summary>مشاهده و کپی پیش‌نویس این مرورگر</summary><pre id="finished-draft"></pre></details></div>
+    <div id="finished-notice" class="tk-finished-notice" role="status" hidden>آزمون به پایان رسید؛ برخی پاسخ‌ها تأیید نشده‌اند. <a id="finished-result" href="/e/{{$d.Code}}/done">مشاهده نتیجه</a><details><summary>مشاهده و کپی پیش‌نویس این مرورگر</summary><pre id="finished-draft"></pre></details></div>
 
-    <nav class="tk-jump" id="qmap" aria-label="فهرست سوال‌های آزمون" hidden>
+    <nav class="tk-jump" id="qmap" aria-label="فهرست سؤال‌های آزمون" hidden>
       <div class="tk-jump-head">
-        <span class="tk-jump-title" id="qmap-title">فهرست سؤال‌ها</span>
-
+        <span class="tk-jump-title" id="qmap-title">سؤال‌ها</span>
+        <span class="tk-jump-count" id="qcount" aria-live="polite">۰ / ۰</span>
       </div>
       <div class="tk-jump-grid" id="qmap-grid"></div>
       <p class="tk-jump-legend" id="qmap-legend">
@@ -45,37 +43,37 @@
     <div id="questions" class="tk-questions">
       <div class="tk-loading">در حال بارگذاری آزمون…</div>
     </div>
-    <div class="tk-end">
-      <button class="tk-submit" id="submit2" type="button">ارسال نهایی و مشاهده نتیجه</button>
-      <p class="tk-note">پس از ارسال، امکان تغییر پاسخ‌ها وجود ندارد.</p>
-    </div>
   </main>
 
   <div class="tk-navbar" id="navbar" hidden>
-    <button class="tk-nav-btn" id="prev" type="button" aria-label="سوال قبلی">
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
-      <span>قبلی</span>
-    </button>
-    <span class="tk-pos" id="pos" aria-live="polite">۱ از ۱</span>
-    <button class="tk-nav-btn" id="next" type="button" aria-label="سوال بعدی">
-      <span>بعدی</span>
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
-    </button>
+    <div class="tk-navbar-in">
+      <button class="tk-nav-btn" id="prev" type="button" aria-label="سؤال قبلی">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+        <span>قبلی</span>
+      </button>
+      <span class="tk-pos" id="pos" aria-live="polite">۱ / ۱</span>
+      <button class="tk-nav-next" id="next" type="button" aria-label="سؤال بعدی">
+        <span>سؤال بعدی</span>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+      </button>
+      <button class="tk-submit tk-nav-submit" id="submit" type="button" hidden>
+        <span>ارسال نهایی</span>
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+      </button>
+    </div>
   </div>
 </div>
 
 <div class="tk-modal" id="modal" hidden>
   <div class="tk-modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-text">
-    <h2 id="modal-title">مطمئنی؟</h2>
-    <p id="modal-text">پاسخ‌های ارسال‌نشده ثبت نمی‌شوند.</p>
+    <h2 id="modal-title">ارسال نهایی آزمون</h2>
+    <p id="modal-text"></p>
     <div class="tk-modal-actions">
-      <button class="tk-submit" id="modal-ok" type="button">بله، ارسال کن</button>
-      <button class="p-btn" id="modal-cancel" type="button">بازگشت به آزمون</button>
+      <button class="tk-submit" id="modal-ok" type="button">ارسال نهایی</button>
+      <button class="p-btn" id="modal-cancel" type="button">بازگشت</button>
     </div>
   </div>
 </div>
-
-
 
 <script src="{{asset "/static/js/exam.js"}}" defer></script>
 {{end}}

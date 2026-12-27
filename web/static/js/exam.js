@@ -340,17 +340,25 @@
   var observer = null;
   var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+  var submitBtn = document.getElementById("submit");
+
   function paintPosition() {
     if (!cardList.length) return;
+    var isLast = current >= cardList.length - 1;
     posEl.textContent = toFa(current + 1) + " از " + toFa(cardList.length);
     prevBtn.disabled = !allowBack || current <= 0;
     prevBtn.hidden = !allowBack;
     paintCount();
-    nextBtn.disabled = current >= cardList.length - 1;
+    nextBtn.hidden = isLast;
+    nextBtn.disabled = isLast;
+    submitBtn.hidden = !isLast;
     var buttons = qmapGrid.querySelectorAll(".tk-jump-btn");
     for (var i = 0; i < buttons.length; i++) {
       buttons[i].classList.toggle("is-current", i === current);
       buttons[i].setAttribute("aria-current", i === current ? "true" : "false");
+      if (i === current && typeof buttons[i].scrollIntoView === "function") {
+        buttons[i].scrollIntoView({ behavior: reduced ? "auto" : "smooth", inline: "center", block: "nearest" });
+      }
     }
   }
 
@@ -409,8 +417,7 @@
 
   function freezeCurrent(freeze) {
     cardList[current].querySelectorAll("input, textarea").forEach(function (el) { el.disabled = freeze; });
-    document.getElementById("submit").disabled = freeze;
-    document.getElementById("submit2").disabled = freeze;
+    submitBtn.disabled = freeze;
   }
 
   function forwardOnly() {
@@ -778,8 +785,7 @@
     if (e.key === "ArrowLeft") { nextQuestion(); }
   });
 
-  document.getElementById("submit").addEventListener("click", askSubmit);
-  document.getElementById("submit2").addEventListener("click", askSubmit);
+  submitBtn.addEventListener("click", askSubmit);
   modalCancel.addEventListener("click", closeModal);
   modalOk.addEventListener("click", function () {
     modal.hidden = true;

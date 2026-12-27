@@ -11,7 +11,7 @@ const tick = () => new Promise(r=>setImmediate(r));
 const q = (id,type='descriptive',extra={}) => ({id,index:id,score:1,body:'Question',type,options:type==='descriptive'?[]:[{id:'a',text:'A'},{id:'b',text:'B'}],selected:[],text:'',...extra});
 
 function setup({questions=[q(1)], remaining=600,lastSeq=0,drafts={}, clockHandler,allowBack=true,position=0,monitorMode="count",monitorLimit=3,exitCount=0,queuedEventIds=[]}={}) {
-  const dom=new JSDOM(`<div class="tk" data-exam="EXAM"><div id="timer" role="timer" aria-live="off"><span id="timer-value"></span></div><p id="timer-alert" role="status" aria-live="polite"></p><p id="clock-status"></p><div id="finished-notice" hidden><pre id="finished-draft"></pre></div><div id="progress"></div><div id="save-status" aria-live="polite"></div><p id="monitor-alert" hidden></p><div id="qmap" hidden><span id="qcount" aria-live="polite"></span><div id="qmap-grid"></div><p id="answer-save-status" role="status" aria-live="polite"></p></div><p id="navigation-status"></p><div id="questions"></div><div id="navbar" hidden><button id="prev"></button><button id="next"></button><span id="pos"></span></div><button id="submit"></button><button id="submit2"></button></div><div id="modal" hidden><div id="modal-title"></div><div id="modal-text"></div><button id="modal-ok"></button><button id="modal-cancel"></button></div>`,{url:'https://example.test/e/EXAM/take',runScripts:'outside-only',pretendToBeVisual:true});
+  const dom=new JSDOM(`<div class="tk" data-exam="EXAM"><div id="timer" role="timer" aria-live="off"><span id="timer-value"></span></div><p id="timer-alert" role="status" aria-live="polite"></p><p id="clock-status"></p><div id="finished-notice" hidden><pre id="finished-draft"></pre></div><div id="progress"></div><div id="save-status" aria-live="polite"></div><p id="monitor-alert" hidden></p><div id="qmap" hidden><span id="qcount" aria-live="polite"></span><div id="qmap-grid"></div><p id="answer-save-status" role="status" aria-live="polite"></p></div><p id="navigation-status"></p><div id="questions"></div><div id="navbar" hidden><button id="prev"></button><button id="next"></button><span id="pos"></span><button id="submit" hidden></button></div></div><div id="modal" hidden><div id="modal-title"></div><div id="modal-text"></div><button id="modal-ok"></button><button id="modal-cancel"></button></div>`,{url:'https://example.test/e/EXAM/take',runScripts:'outside-only',pretendToBeVisual:true});
   const w=dom.window,d=w.document,requests=[];let now=0,id=0;const tasks=new Map();
   w.HTMLElement.prototype.scrollIntoView=function(){};
   const epoch=Date.parse('2026-01-01T00:00:00Z');
@@ -120,6 +120,17 @@ domTest('one question at a time and direct jumps when returning is allowed',asyn
  const {d,close}=setup({questions:[q(1),q(2),q(3)]});await tick();
  assert.deepEqual([...d.querySelectorAll('.tk-q')].map(x=>x.hidden),[false,true,true]);
  d.querySelectorAll('.tk-jump-btn')[2].click();assert.deepEqual([...d.querySelectorAll('.tk-q')].map(x=>x.hidden),[true,true,false]);assert.match(d.querySelector('#pos').textContent,/۳ از ۳/);assert.match(d.querySelector('#qcount').textContent,/۳ بی‌پاسخ/);close();
+});
+
+domTest('redesigned navigation shows final submission only on the last question',async()=>{
+ const {d,close}=setup({questions:[q(1),q(2),q(3)]});await tick();
+ const next=d.querySelector('#next'), submit=d.querySelector('#submit'), prev=d.querySelector('#prev');
+ assert.equal(next.hidden,false);assert.equal(submit.hidden,true);
+ next.click();assert.equal(next.hidden,false);assert.equal(submit.hidden,true);
+ next.click();assert.equal(next.hidden,true);assert.equal(submit.hidden,false);
+ prev.click();assert.equal(next.hidden,false);assert.equal(submit.hidden,true);
+ close();
+ const single=setup({questions:[q(1)]});await tick();assert.equal(single.d.querySelector('#next').hidden,true);assert.equal(single.d.querySelector('#submit').hidden,false);single.close();
 });
 
 domTest('forward-only warns, waits for atomic confirmation, and safely retries a lost response',async()=>{
