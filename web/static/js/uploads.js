@@ -27,8 +27,7 @@
     });
   }
 
-  function loadBitmap(file) {
-    if (window.createImageBitmap) return createImageBitmap(file);
+  function loadImageElement(file) {
     return new Promise(function (resolve, reject) {
       var image = new Image();
       var url = URL.createObjectURL(file);
@@ -38,9 +37,17 @@
     });
   }
 
+  function loadBitmap(file) {
+    if (window.createImageBitmap) {
+      return createImageBitmap(file).catch(function () { return loadImageElement(file); });
+    }
+    return loadImageElement(file);
+  }
+
   async function safeCompress(file, config) {
     if (file.size > MAX_INPUT_BYTES) throw new Error("فایل بسیار حجیم است (بیش از ۴۰ مگابایت). لطفاً نسخهٔ کوچک‌تری انتخاب کنید.");
-    var type = /^image\/(png|jpeg)$/.test(file.type) ? file.type : (/\.png$/i.test(file.name) ? "image/png" : (/\.jpe?g$/i.test(file.name) ? "image/jpeg" : ""));
+    var rawType = (file.type || "").toLowerCase();
+    var type = rawType === "image/png" ? "image/png" : (rawType === "image/jpeg" || rawType === "image/jpg" ? "image/jpeg" : (/\.png$/i.test(file.name) ? "image/png" : (/\.jpe?g$/i.test(file.name) ? "image/jpeg" : "")));
     if (!type) return file;
     if (file.size <= config.bytes && !config.inspectDimensions) return file;
     var bitmap;
