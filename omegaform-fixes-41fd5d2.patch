@@ -1,0 +1,803 @@
+diff --git a/cmd/server/main.go b/cmd/server/main.go
+index 416ffeb..8c22bfe 100644
+--- a/cmd/server/main.go
++++ b/cmd/server/main.go
+@@ -508,6 +508,7 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
+ 	})
+ 	// --- احراز هویت ---
+ 	authSvc := auth.New(database, log, cfg.Secret, secureCookies)
++	authSvc.RequireAuthForMultipart = allowLargeRequestBody
+ 	configureOTP(authSvc, cfg, log)
+ 	mux.Handle("GET /metrics", authSvc.RequireSuper(m.Handler()))
+ 	if cfg.TrustedProxies {
+@@ -629,6 +630,8 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
+ 	mux.Handle("GET /app/exams/{id}/questions/{question}/image-description", user(http.HandlerFunc(pnl.QuestionImageDescriptionForm)))
+ 	mux.Handle("POST /app/exams/{id}/questions/{question}/image-description", user(http.HandlerFunc(pnl.UpdateQuestionImageDescription)))
+ 	mux.Handle("GET /app/exams/{id}/results", user(http.HandlerFunc(pnl.Results)))
++	mux.Handle("GET /app/exams/{id}/attempts/{attempt}/grade", user(http.HandlerFunc(pnl.AttemptGradeForm)))
++	mux.Handle("POST /app/exams/{id}/attempts/{attempt}/grade", user(http.HandlerFunc(pnl.GradeAttempt)))
+ 	mux.Handle("GET /app/exams/{id}/results.csv", user(http.HandlerFunc(pnl.ExportResults)))
+ 	mux.Handle("GET /app/billing", user(http.HandlerFunc(pnl.Billing)))
+ 	mux.Handle("POST /app/billing/request", user(http.HandlerFunc(pnl.RequestUpgrade)))
+@@ -694,16 +697,18 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
+ 
+ 	// --- موتور آزمون (شرکت‌کننده، بدون ورود) ---
+ 	eng := &engine.App{DB: database, Log: log, R: r, Secret: cfg.Secret, BaseURL: cfg.BaseURL, ClientIP: authSvc.ClientIP}
+-	mux.HandleFunc("GET /e/{code}", eng.Join)
+-	mux.HandleFunc("POST /e/{code}/start", eng.Start)
+-	mux.HandleFunc("GET /e/{code}/take", eng.Take)
+-	mux.HandleFunc("GET /e/{code}/state", eng.State)
+-	mux.HandleFunc("GET /e/{code}/clock", eng.Clock)
+-	mux.HandleFunc("POST /e/{code}/answer", eng.Answer)
+-	mux.HandleFunc("POST /e/{code}/advance", eng.Advance)
+-	mux.HandleFunc("POST /e/{code}/submit", eng.Submit)
+-	mux.HandleFunc("POST /e/{code}/event", eng.Event)
+-	mux.HandleFunc("GET /e/{code}/done", eng.Done)
++	examRate := httpx.NewRateLimiter(120, 40).Middleware(authSvc.ClientIP)
++	examStartRate := httpx.NewRateLimiter(20, 10).Middleware(authSvc.ClientIP)
++	mux.Handle("GET /e/{code}", examRate(http.HandlerFunc(eng.Join)))
++	mux.Handle("POST /e/{code}/start", examStartRate(http.HandlerFunc(eng.Start)))
++	mux.Handle("GET /e/{code}/take", examRate(http.HandlerFunc(eng.Take)))
++	mux.Handle("GET /e/{code}/state", examRate(http.HandlerFunc(eng.State)))
++	mux.Handle("GET /e/{code}/clock", examRate(http.HandlerFunc(eng.Clock)))
++	mux.Handle("POST /e/{code}/answer", examRate(http.HandlerFunc(eng.Answer)))
++	mux.Handle("POST /e/{code}/advance", examRate(http.HandlerFunc(eng.Advance)))
++	mux.Handle("POST /e/{code}/submit", examRate(http.HandlerFunc(eng.Submit)))
++	mux.Handle("POST /e/{code}/event", examRate(http.HandlerFunc(eng.Event)))
++	mux.Handle("GET /e/{code}/done", examRate(http.HandlerFunc(eng.Done)))
+ 
+ 	// --- صفحه اصلی ---
+ 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, req *http.Request) {
+@@ -736,8 +741,8 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
+ 	h = httpx.Gzip(h) // فشرده‌سازی متن‌ها (~۸۵٪ کوچک‌تر)
+ 	h = httpx.Security(h)
+ 	h = m.Middleware(h)
+-	h = authSvc.Middleware(h)
+ 	h = authSvc.CSRF(h)
++	h = authSvc.Middleware(h)
+ 	h = limitGroupPreviewForm(h)
+ 	// سقف بدنه باید بیرون CSRF باشد تا حتی خواندن فیلد توکن، بدنه نامحدود نخواند.
+ 	h = httpx.BodyLimitWhen(1<<20, allowLargeRequestBody, 42<<20)(h)
+diff --git a/internal/auth/auth.go b/internal/auth/auth.go
+index 38b2853..480eb9d 100644
+--- a/internal/auth/auth.go
++++ b/internal/auth/auth.go
+@@ -123,6 +123,10 @@ type Service struct {
+ 	supportURL     string
+ 	supportMu      sync.RWMutex
+ 
++	// RequireAuthForMultipart rejects unauthenticated multipart uploads before
++	// CSRF parses the request body onto temporary disk.
++	RequireAuthForMultipart func(*http.Request) bool
++
+ 	trustedProxies []*net.IPNet
+ 	throttleCalls  atomic.Uint64
+ }
+@@ -238,6 +242,10 @@ func (s *Service) CSRF(next http.Handler) http.Handler {
+ 		got := r.Header.Get("X-CSRF-Token")
+ 		if got == "" {
+ 			if strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
++				if s.RequireAuthForMultipart != nil && s.RequireAuthForMultipart(r) && From(r.Context()) == nil {
++					http.Error(w, "برای بارگذاری فایل ابتدا وارد شوید.", http.StatusUnauthorized)
++					return
++				}
+ 				// فایل‌ها را روی دیسک موقت نگه‌دار؛ توکن CSRF نباید باعث شود
+ 				// چندین فایل بزرگ یک‌جا در RAM بارگذاری شوند.
+ 				_ = r.ParseMultipartForm(1 << 20)
+diff --git a/internal/auth/exam_identity.go b/internal/auth/exam_identity.go
+index 82a39e7..d87e8ce 100644
+--- a/internal/auth/exam_identity.go
++++ b/internal/auth/exam_identity.go
+@@ -3,7 +3,14 @@ package auth
+ import "strings"
+ 
+ // NormalizeExamIdentifier matches the identity used by attempt uniqueness.
++// Normalizes Persian/Arabic-Indic digits, Arabic ي/ك variants, ZWNJ, and whitespace/separators.
+ func NormalizeExamIdentifier(s string) string {
+ 	s = strings.ToLower(strings.TrimSpace(s))
+-	return strings.NewReplacer("۰", "0", "۱", "1", "۲", "2", "۳", "3", "۴", "4", "۵", "5", "۶", "6", "۷", "7", "۸", "8", "۹", "9", " ", "", "-", "", "_", "").Replace(s)
++	return strings.NewReplacer(
++		"۰", "0", "۱", "1", "۲", "2", "۳", "3", "۴", "4", "۵", "5", "۶", "6", "۷", "7", "۸", "8", "۹", "9",
++		"٠", "0", "١", "1", "٢", "2", "٣", "3", "٤", "4", "٥", "5", "٦", "6", "٧", "7", "٨", "8", "٩", "9",
++		"ي", "ی", "ك", "ک",
++		"\u200c", "", "\u200d", "", "\ufeff", "",
++		" ", "", "\t", "", "\r", "", "\n", "", "-", "", "_", "",
++	).Replace(s)
+ }
+diff --git a/internal/auth/password.go b/internal/auth/password.go
+index 5072ed5..3c52fe9 100644
+--- a/internal/auth/password.go
++++ b/internal/auth/password.go
+@@ -125,6 +125,11 @@ var dummyPasswordHash = func() string {
+ 	return h
+ }()
+ 
++// DummyVerify consumes a password-verification budget when an identifier is not found.
++func DummyVerify(password string) {
++	_ = VerifyPassword(dummyPasswordHash, password)
++}
++
+ // PasswordLogin ورود با شماره و رمز.
+ func (s *Service) PasswordLogin(render Renderer) http.HandlerFunc {
+ 	return func(w http.ResponseWriter, r *http.Request) {
+diff --git a/internal/db/migrate.go b/internal/db/migrate.go
+index 542a76b..75927b9 100644
+--- a/internal/db/migrate.go
++++ b/internal/db/migrate.go
+@@ -19,24 +19,35 @@ var migrationFS embed.FS
+ // Migrate مهاجرت‌ها را به ترتیب نام فایل اجرا می‌کند.
+ // هر مهاجرت یک‌بار اجرا می‌شود و اثر انگشتش ذخیره می‌شود تا تغییر پنهان فایل کشف شود.
+ func (d *DB) Migrate(ctx context.Context, log *slog.Logger) error {
+-	if _, err := d.sql.ExecContext(ctx, `
+-		CREATE TABLE IF NOT EXISTS schema_migrations (
+-			version    TEXT PRIMARY KEY,
+-			checksum   TEXT NOT NULL,
+-			applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+-		)`); err != nil {
+-		return fmt.Errorf("migrate: create schema versions table: %w", err)
++	conn, err := d.sql.Conn(ctx)
++	if err != nil {
++		return fmt.Errorf("migrate: acquire dedicated connection: %w", err)
+ 	}
++	defer conn.Close()
+ 
+-	// قفل مشاوره‌ای: اگر چند نمونه هم‌زمان بالا بیایند، فقط یکی مهاجرت می‌کند.
++	// قفل مشاوره‌ای روی اتصال اختصاصی: اگر چند نمونه هم‌زمان بالا بیایند،
++	// فقط یکی مهاجرت می‌کند و آزادسازی حتماً روی همان اتصال انجام می‌شود.
+ 	var locked bool
+-	if err := d.sql.QueryRowContext(ctx, `SELECT pg_try_advisory_lock(884422)`).Scan(&locked); err != nil {
++	if err := conn.QueryRowContext(ctx, `SELECT pg_try_advisory_lock(884422)`).Scan(&locked); err != nil {
+ 		return fmt.Errorf("migrate: acquire lock: %w", err)
+ 	}
+ 	if !locked {
+ 		return fmt.Errorf("migrate: another instance is running migrations")
+ 	}
+-	defer func() { _, _ = d.sql.ExecContext(context.Background(), `SELECT pg_advisory_unlock(884422)`) }()
++	defer func() {
++		unlockCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
++		defer cancel()
++		_, _ = conn.ExecContext(unlockCtx, `SELECT pg_advisory_unlock(884422)`)
++	}()
++
++	if _, err := conn.ExecContext(ctx, `
++		CREATE TABLE IF NOT EXISTS schema_migrations (
++			version    TEXT PRIMARY KEY,
++			checksum   TEXT NOT NULL,
++			applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
++		)`); err != nil {
++		return fmt.Errorf("migrate: create schema versions table: %w", err)
++	}
+ 
+ 	files, err := fs.Glob(migrationFS, "migrations/*.sql")
+ 	if err != nil {
+@@ -45,21 +56,23 @@ func (d *DB) Migrate(ctx context.Context, log *slog.Logger) error {
+ 	sort.Strings(files)
+ 
+ 	applied := map[string]string{}
+-	rows, err := d.sql.QueryContext(ctx, `SELECT version, checksum FROM schema_migrations`)
++	rows, err := conn.QueryContext(ctx, `SELECT version, checksum FROM schema_migrations`)
+ 	if err != nil {
+ 		return err
+ 	}
+-	defer rows.Close()
+ 	for rows.Next() {
+ 		var v, c string
+ 		if err := rows.Scan(&v, &c); err != nil {
++			rows.Close()
+ 			return err
+ 		}
+ 		applied[v] = c
+ 	}
+ 	if err := rows.Err(); err != nil {
++		rows.Close()
+ 		return err
+ 	}
++	rows.Close()
+ 
+ 	for _, f := range files {
+ 		version := strings.TrimSuffix(strings.TrimPrefix(f, "migrations/"), ".sql")
+@@ -78,14 +91,23 @@ func (d *DB) Migrate(ctx context.Context, log *slog.Logger) error {
+ 		}
+ 
+ 		start := time.Now()
+-		if _, err := d.sql.ExecContext(ctx, string(body)); err != nil {
++		tx, err := conn.BeginTx(ctx, nil)
++		if err != nil {
++			return fmt.Errorf("migrate: begin tx %s: %w", version, err)
++		}
++		if _, err := tx.ExecContext(ctx, string(body)); err != nil {
++			_ = tx.Rollback()
+ 			return fmt.Errorf("migrate: apply %s: %w", version, err)
+ 		}
+-		if _, err := d.sql.ExecContext(ctx,
++		if _, err := tx.ExecContext(ctx,
+ 			`INSERT INTO schema_migrations (version, checksum) VALUES ($1, $2)`,
+ 			version, checksum); err != nil {
++			_ = tx.Rollback()
+ 			return fmt.Errorf("migrate: record %s: %w", version, err)
+ 		}
++		if err := tx.Commit(); err != nil {
++			return fmt.Errorf("migrate: commit %s: %w", version, err)
++		}
+ 		log.Info("migration applied", "version", version, "duration", time.Since(start).String())
+ 	}
+ 	return nil
+diff --git a/internal/engine/app.go b/internal/engine/app.go
+index 21410f0..4feb5dc 100644
+--- a/internal/engine/app.go
++++ b/internal/engine/app.go
+@@ -73,8 +73,12 @@ func (a *App) accessLocked(ctx context.Context, e *Exam, identityHash []byte) (b
+ }
+ 
+ func (a *App) recordAccessFailure(ctx context.Context, e *Exam, identityHash []byte) error {
++	return a.recordAccessFailureLimit(ctx, e, identityHash, 5)
++}
++
++func (a *App) recordAccessFailureLimit(ctx context.Context, e *Exam, identityHash []byte, limit int) error {
+ 	return a.DB.InScope(ctx, db.Scope{TenantID: e.TenantID}, func(ctx context.Context, tx *sql.Tx) error {
+-		_, err := tx.ExecContext(ctx, `INSERT INTO exam_access_throttle(tenant_id,exam_id,identity_hash,failures,locked_until) VALUES($1,$2,$3,1,NULL) ON CONFLICT(exam_id,identity_hash) DO UPDATE SET failures=exam_access_throttle.failures+1,locked_until=CASE WHEN exam_access_throttle.failures+1>=5 THEN now()+interval '15 minutes' ELSE exam_access_throttle.locked_until END,updated_at=now()`, e.TenantID, e.ID, identityHash)
++		_, err := tx.ExecContext(ctx, `INSERT INTO exam_access_throttle(tenant_id,exam_id,identity_hash,failures,locked_until) VALUES($1,$2,$3,1,NULL) ON CONFLICT(exam_id,identity_hash) DO UPDATE SET failures=exam_access_throttle.failures+1,locked_until=CASE WHEN exam_access_throttle.failures+1>=$4 THEN now()+interval '15 minutes' ELSE exam_access_throttle.locked_until END,updated_at=now()`, e.TenantID, e.ID, identityHash, limit)
+ 		return err
+ 	})
+ }
+@@ -255,9 +259,17 @@ func (a *App) Start(w http.ResponseWriter, r *http.Request) {
+ 	// is selected, authorization is checked against the server-side roster only.
+ 	verifiedPasswordHash := ""
+ 	if e.AccessMode == "password" {
+-		accessHash := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(ident))))
++		clientIP := auth.ClientIP(r)
++		if a.ClientIP != nil {
++			clientIP = a.ClientIP(r)
++		}
++		identKey := strings.ToLower(strings.TrimSpace(ident))
++		accessHash := sha256.Sum256([]byte(clientIP + "|" + identKey))
++		ipHash := sha256.Sum256([]byte("ip|" + clientIP))
+ 		locked, lockErr := a.accessLocked(ctx, e, accessHash[:])
+-		if lockErr != nil || locked {
++		ipLocked, ipLockErr := a.accessLocked(ctx, e, ipHash[:])
++		if lockErr != nil || ipLockErr != nil || locked || ipLocked {
++			auth.DummyVerify(r.FormValue("password"))
+ 			rejoin("denied")
+ 			return
+ 		}
+@@ -266,11 +278,15 @@ func (a *App) Start(w http.ResponseWriter, r *http.Request) {
+ 			return tx.QueryRowContext(ctx, `SELECT full_name, identifier, COALESCE(password_hash,'') FROM exam_roster WHERE exam_id=$1 AND tenant_id=$2 AND identifier=$3`, e.ID, e.TenantID, ident).Scan(&registeredName, &registeredIdent, &passwordHash)
+ 		})
+ 		if lookupErr != nil {
++			auth.DummyVerify(r.FormValue("password"))
++			_ = a.recordAccessFailureLimit(ctx, e, accessHash[:], 5)
++			_ = a.recordAccessFailureLimit(ctx, e, ipHash[:], 25)
+ 			rejoin("denied")
+ 			return
+ 		}
+ 		if e.AccessMode == "password" && !auth.VerifyPassword(passwordHash, r.FormValue("password")) {
+-			_ = a.recordAccessFailure(ctx, e, accessHash[:])
++			_ = a.recordAccessFailureLimit(ctx, e, accessHash[:], 5)
++			_ = a.recordAccessFailureLimit(ctx, e, ipHash[:], 25)
+ 			rejoin("denied")
+ 			return
+ 		}
+@@ -406,7 +422,7 @@ func (a *App) Start(w http.ResponseWriter, r *http.Request) {
+ 	http.SetCookie(w, &http.Cookie{
+ 		Name:     attemptCookie(code),
+ 		Value:    token,
+-		Path:     "/e/" + code,
++		Path:     "/",
+ 		HttpOnly: true,
+ 		SameSite: http.SameSiteLaxMode,
+ 		Secure:   a.secure(r),
+@@ -503,7 +519,7 @@ func (a *App) State(w http.ResponseWriter, r *http.Request) {
+ 			var list []optionOut
+ 			_ = json.Unmarshal(opts, &list)
+ 			if imageID != "" {
+-				q.ImageURL = "/media/" + imageID
++				q.ImageURL = "/media/" + imageID + "?code=" + e.Code
+ 			}
+ 			// ترتیب گزینه‌ها per-attempt
+ 			ordered := make([]optionOut, 0, len(list))
+diff --git a/internal/engine/clock.go b/internal/engine/clock.go
+index 01127df..91d005d 100644
+--- a/internal/engine/clock.go
++++ b/internal/engine/clock.go
+@@ -80,7 +80,7 @@ func (a *App) refreshAttemptCookie(w http.ResponseWriter, r *http.Request, code
+ 	if err != nil || c.Value == "" {
+ 		return
+ 	}
+-	http.SetCookie(w, &http.Cookie{Name: attemptCookie(code), Value: c.Value, Path: "/e/" + code, HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: a.secure(r), Expires: deadline.Add(24 * time.Hour)})
++	http.SetCookie(w, &http.Cookie{Name: attemptCookie(code), Value: c.Value, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: a.secure(r), Expires: deadline.Add(24 * time.Hour)})
+ }
+ 
+ // Clock is a lightweight, no-store resynchronization endpoint.
+diff --git a/internal/panel/manual_grading.go b/internal/panel/manual_grading.go
+new file mode 100644
+index 0000000..1bafec1
+--- /dev/null
++++ b/internal/panel/manual_grading.go
+@@ -0,0 +1,306 @@
++package panel
++
++import (
++	"context"
++	"database/sql"
++	"errors"
++	"fmt"
++	"math"
++	"net/http"
++	"strconv"
++	"strings"
++
++	"github.com/misiim/omegaform/internal/db"
++)
++
++type essayGradeItem struct {
++	QuestionID  int64
++	Order       int
++	Body        string
++	MaxScore    float64
++	MaxScoreStr string
++	AnswerText  string
++	ManualScore string
++	Comment     string
++	Graded      bool
++}
++
++type attemptGradeData struct {
++	Exam      ExamRow
++	AttemptID int64
++	Name      string
++	Status    string
++	Total     string
++	Items     []essayGradeItem
++	Error     string
++	Success   string
++}
++
++func parseGradeScore(raw string) (float64, bool) {
++	s := strings.TrimSpace(raw)
++	s = strings.NewReplacer(
++		"۰", "0", "۱", "1", "۲", "2", "۳", "3", "۴", "4",
++		"۵", "5", "۶", "6", "۷", "7", "۸", "8", "۹", "9",
++		"٠", "0", "١", "1", "٢", "2", "٣", "3", "٤", "4",
++		"٥", "5", "٦", "6", "٧", "7", "٨", "8", "٩", "9",
++		"٫", ".", "/", ".", ",", ".",
++	).Replace(s)
++	if s == "" {
++		return 0, false
++	}
++	v, err := strconv.ParseFloat(s, 64)
++	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
++		return 0, false
++	}
++	return math.Round(v*100) / 100, true
++}
++
++func (a *App) loadAttemptGradeData(ctx context.Context, tenantID, userID, examID, attemptID int64) (attemptGradeData, error) {
++	d := attemptGradeData{AttemptID: attemptID}
++	err := a.DB.InScope(ctx, db.Scope{TenantID: tenantID, UserID: userID}, func(ctx context.Context, tx *sql.Tx) error {
++		if e := tx.QueryRowContext(ctx,
++			`SELECT id, title, unique_code, status FROM exams
++			  WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL`,
++			examID, tenantID).Scan(&d.Exam.ID, &d.Exam.Title, &d.Exam.Code, &d.Exam.Status); e != nil {
++			return e
++		}
++		var total sql.NullFloat64
++		if e := tx.QueryRowContext(ctx,
++			`SELECT participant_name, status, score FROM attempts
++			  WHERE id = $1 AND exam_id = $2 AND tenant_id = $3 AND deleted_at IS NULL`,
++			attemptID, examID, tenantID).Scan(&d.Name, &d.Status, &total); e != nil {
++			return e
++		}
++		if total.Valid {
++			d.Total = strconv.FormatFloat(total.Float64, 'f', 2, 64)
++		}
++		rows, e := tx.QueryContext(ctx, `
++			SELECT q.id, q.sort_order, q.body_html_clean, q.score,
++			       COALESCE(aa.descriptive_text, ''), aa.manual_score, COALESCE(aa.manual_comment, '')
++			  FROM questions q
++			  LEFT JOIN attempt_answers aa
++			    ON aa.exam_id = q.exam_id AND aa.attempt_id = $2 AND aa.question_id = q.id AND aa.tenant_id = $3
++			 WHERE q.exam_id = $1 AND q.type = 'descriptive' AND q.deleted_at IS NULL
++			 ORDER BY q.sort_order, q.id`, examID, attemptID, tenantID)
++		if e != nil {
++			return e
++		}
++		defer rows.Close()
++		for rows.Next() {
++			var it essayGradeItem
++			var ms sql.NullFloat64
++			if e := rows.Scan(&it.QuestionID, &it.Order, &it.Body, &it.MaxScore, &it.AnswerText, &ms, &it.Comment); e != nil {
++				return e
++			}
++			it.MaxScoreStr = strconv.FormatFloat(it.MaxScore, 'f', 2, 64)
++			if ms.Valid {
++				it.Graded = true
++				it.ManualScore = strconv.FormatFloat(ms.Float64, 'f', 2, 64)
++			}
++			d.Items = append(d.Items, it)
++		}
++		return rows.Err()
++	})
++	return d, err
++}
++
++// AttemptGradeForm renders the manual essay grading screen for one attempt.
++func (a *App) AttemptGradeForm(w http.ResponseWriter, r *http.Request) {
++	u := a.need(w, r)
++	if u == nil {
++		return
++	}
++	if !u.CanOperate() {
++		a.fail(w, r, http.StatusForbidden, "دسترسی برای تصحیح دستی ندارید.")
++		return
++	}
++	examID, ok := pathID(r, "id")
++	if !ok {
++		a.fail(w, r, http.StatusNotFound, "آزمون یافت نشد.")
++		return
++	}
++	attemptID, ok := pathID(r, "attempt")
++	if !ok {
++		a.fail(w, r, http.StatusNotFound, "پاسخ‌نامه یافت نشد.")
++		return
++	}
++	d, err := a.loadAttemptGradeData(r.Context(), u.TenantID, u.ID, examID, attemptID)
++	if errors.Is(err, sql.ErrNoRows) {
++		a.fail(w, r, http.StatusNotFound, "پاسخ‌نامه یافت نشد.")
++		return
++	}
++	if err != nil {
++		a.Log.Error("Failed to load attempt for manual grading", "err", err)
++		a.fail(w, r, http.StatusInternalServerError, "خواندن پاسخ‌نامه ناموفق بود.")
++		return
++	}
++	if r.URL.Query().Get("ok") == "saved" {
++		d.Success = "نمرات تشریحی ذخیره و نمره کل به‌روزرسانی شد."
++	}
++	a.render(w, r, "panel", "attempt_grade", "تصحیح دستی — "+d.Name,
++		"ثبت نمره سؤالات تشریحی و بازمحاسبه نمره کل.", d)
++}
++
++// GradeAttempt validates manual essay scores, saves them under RLS, and
++// atomically recalculates the attempt total score and grading status.
++func (a *App) GradeAttempt(w http.ResponseWriter, r *http.Request) {
++	u := a.need(w, r)
++	if u == nil {
++		return
++	}
++	if !u.CanOperate() {
++		a.fail(w, r, http.StatusForbidden, "دسترسی برای تصحیح دستی ندارید.")
++		return
++	}
++	examID, ok := pathID(r, "id")
++	if !ok {
++		a.fail(w, r, http.StatusNotFound, "آزمون یافت نشد.")
++		return
++	}
++	attemptID, ok := pathID(r, "attempt")
++	if !ok {
++		a.fail(w, r, http.StatusNotFound, "پاسخ‌نامه یافت نشد.")
++		return
++	}
++	if err := r.ParseForm(); err != nil {
++		a.fail(w, r, http.StatusBadRequest, "داده‌های فرم نامعتبر است.")
++		return
++	}
++
++	var validationErr string
++	err := a.DB.InScope(r.Context(), db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
++		var status string
++		if e := tx.QueryRowContext(ctx,
++			`SELECT status FROM attempts
++			  WHERE id = $1 AND exam_id = $2 AND tenant_id = $3 AND deleted_at IS NULL FOR UPDATE`,
++			attemptID, examID, u.TenantID).Scan(&status); e != nil {
++			return e
++		}
++		if status != "pending_manual" && status != "graded" && status != "submitted" && status != "auto_graded" {
++			validationErr = "این پاسخ‌نامه هنوز ارسال نشده یا باطل شده است."
++			return errors.New("attempt not gradable")
++		}
++
++		type qMeta struct {
++			ID       int64
++			MaxScore float64
++		}
++		qrows, e := tx.QueryContext(ctx,
++			`SELECT id, score FROM questions
++			  WHERE exam_id = $1 AND type = 'descriptive' AND deleted_at IS NULL ORDER BY sort_order, id`,
++			examID)
++		if e != nil {
++			return e
++		}
++		var qs []qMeta
++		for qrows.Next() {
++			var q qMeta
++			if e := qrows.Scan(&q.ID, &q.MaxScore); e != nil {
++				qrows.Close()
++				return e
++			}
++			qs = append(qs, q)
++		}
++		if e := qrows.Err(); e != nil {
++			qrows.Close()
++			return e
++		}
++		qrows.Close()
++
++		for _, q := range qs {
++			rawScore := strings.TrimSpace(r.FormValue(fmt.Sprintf("score_%d", q.ID)))
++			comment := strings.TrimSpace(r.FormValue(fmt.Sprintf("comment_%d", q.ID)))
++			if len([]rune(comment)) > 1000 {
++				validationErr = "توضیح مصحح بیش از حد طولانی است (حداکثر ۱۰۰۰ نویسه)."
++				return errors.New("comment too long")
++			}
++			if rawScore == "" {
++				continue
++			}
++			val, valid := parseGradeScore(rawScore)
++			if !valid || val < 0 || val > q.MaxScore {
++				validationErr = fmt.Sprintf("نمره واردشده برای سؤال باید عددی بین ۰ و %.2f باشد.", q.MaxScore)
++				return errors.New("invalid score")
++			}
++			if _, e := tx.ExecContext(ctx, `
++				INSERT INTO attempt_answers (exam_id, attempt_id, tenant_id, question_id,
++				                             selected_options, earned_score, manual_score, manual_comment,
++				                             graded_by, graded_at, updated_at)
++				VALUES ($1, $2, $3, $4, '[]'::jsonb, $5, $5, NULLIF($6, ''), $7, now(), now())
++				ON CONFLICT (exam_id, attempt_id, question_id) DO UPDATE
++				   SET manual_score   = EXCLUDED.manual_score,
++				       earned_score   = EXCLUDED.earned_score,
++				       manual_comment = EXCLUDED.manual_comment,
++				       graded_by      = EXCLUDED.graded_by,
++				       graded_at      = now(),
++				       updated_at     = now()`,
++				examID, attemptID, u.TenantID, q.ID, val, comment, u.ID); e != nil {
++				return e
++			}
++		}
++
++		// Recalculate total score preserving objective earned_score values
++		// (including negative and partial marking already applied by gradeTx).
++		var total float64
++		if e := tx.QueryRowContext(ctx, `
++			SELECT GREATEST(0, COALESCE(SUM(aa.earned_score), 0))
++			  FROM attempt_answers aa
++			  JOIN questions q ON q.id = aa.question_id AND q.exam_id = aa.exam_id
++			 WHERE aa.exam_id = $1 AND aa.attempt_id = $2 AND aa.tenant_id = $3 AND q.deleted_at IS NULL`,
++			examID, attemptID, u.TenantID).Scan(&total); e != nil {
++			return e
++		}
++		total = math.Round(total*100) / 100
++
++		var pendingCount int
++		if e := tx.QueryRowContext(ctx, `
++			SELECT count(*)
++			  FROM questions q
++			  JOIN attempt_answers aa
++			    ON aa.exam_id = q.exam_id AND aa.attempt_id = $2 AND aa.question_id = q.id AND aa.tenant_id = $3
++			 WHERE q.exam_id = $1 AND q.type = 'descriptive' AND q.deleted_at IS NULL
++			   AND btrim(COALESCE(aa.descriptive_text, '')) <> ''
++			   AND aa.manual_score IS NULL`,
++			examID, attemptID, u.TenantID).Scan(&pendingCount); e != nil {
++			return e
++		}
++
++		newStatus := "graded"
++		if pendingCount > 0 {
++			newStatus = "pending_manual"
++		}
++		_, e = tx.ExecContext(ctx, `
++			UPDATE attempts
++			   SET status = $2,
++			       score = $3,
++			       graded_at = CASE WHEN $2 = 'graded' THEN now() ELSE graded_at END,
++			       updated_at = now()
++			 WHERE id = $1 AND exam_id = $4 AND tenant_id = $5`,
++			attemptID, newStatus, total, examID, u.TenantID)
++		return e
++	})
++
++	if errors.Is(err, sql.ErrNoRows) {
++		a.fail(w, r, http.StatusNotFound, "پاسخ‌نامه یافت نشد.")
++		return
++	}
++	if validationErr != "" {
++		d, loadErr := a.loadAttemptGradeData(r.Context(), u.TenantID, u.ID, examID, attemptID)
++		if loadErr != nil {
++			a.fail(w, r, http.StatusBadRequest, validationErr)
++			return
++		}
++		d.Error = validationErr
++		w.WriteHeader(http.StatusBadRequest)
++		a.render(w, r, "panel", "attempt_grade", "تصحیح دستی — "+d.Name,
++			"ثبت نمره سؤالات تشریحی و بازمحاسبه نمره کل.", d)
++		return
++	}
++	if err != nil {
++		a.Log.Error("Failed to save manual grades", "err", err)
++		a.fail(w, r, http.StatusInternalServerError, "ذخیره نمرات تشریحی ناموفق بود.")
++		return
++	}
++	a.logAudit(r.Context(), u, "attempt.grade", "attempt", attemptID)
++	http.Redirect(w, r, fmt.Sprintf("/app/exams/%d/attempts/%d/grade?ok=saved", examID, attemptID), http.StatusSeeOther)
++}
+diff --git a/internal/panel/media.go b/internal/panel/media.go
+index 7aedb58..c0c01a3 100644
+--- a/internal/panel/media.go
++++ b/internal/panel/media.go
+@@ -2,11 +2,13 @@ package panel
+ 
+ import (
+ 	"context"
++	"crypto/sha256"
+ 	"database/sql"
+ 	"net/http"
+ 	"os"
+ 	"path/filepath"
+ 	"regexp"
++	"strings"
+ 	"time"
+ 
+ 	"github.com/misiim/omegaform/internal/auth"
+@@ -16,8 +18,9 @@ import (
+ var mediaIDPattern = regexp.MustCompile(`^[a-f0-9-]{36}$`)
+ 
+ // ServeQuestionImage serves an unguessable image only while it is attached to a
+-// live question. Public exam images are available to test takers; draft images
+-// are visible only to an authenticated member of their tenant.
++// live question. Authenticated panel members read within their tenant RLS scope;
++// anonymous exam participants must provide an active exam join code and matching
++// attempt cookie so lookups remain strictly scoped under FORCE RLS.
+ func (a *App) ServeQuestionImage(w http.ResponseWriter, r *http.Request) {
+ 	id := r.PathValue("id")
+ 	if !mediaIDPattern.MatchString(id) {
+@@ -34,10 +37,42 @@ func (a *App) ServeQuestionImage(w http.ResponseWriter, r *http.Request) {
+ 				WHERE f.id=$1 AND f.tenant_id=$2 AND q.deleted_at IS NULL AND e.deleted_at IS NULL`, id, u.TenantID).Scan(&mime)
+ 		})
+ 	} else {
++		code := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("code")))
++		if code == "" {
++			http.NotFound(w, r)
++			return
++		}
++		attCookie, cookieErr := r.Cookie("of_att_" + strings.ToLower(code))
++		if cookieErr != nil || attCookie.Value == "" {
++			http.NotFound(w, r)
++			return
++		}
++		tokenHash := sha256.Sum256([]byte(attCookie.Value))
++		var examID, tenantID int64
++		var active bool
+ 		err = a.DB.InPlainTx(r.Context(), func(ctx context.Context, tx *sql.Tx) error {
++			return tx.QueryRowContext(ctx,
++				`SELECT exam_id, tenant_id, is_active FROM exam_public_index WHERE unique_code = $1`,
++				code).Scan(&examID, &tenantID, &active)
++		})
++		if err != nil || !active {
++			http.NotFound(w, r)
++			return
++		}
++		err = a.DB.InScope(r.Context(), db.Scope{TenantID: tenantID}, func(ctx context.Context, tx *sql.Tx) error {
++			var validAttempt bool
++			if e := tx.QueryRowContext(ctx,
++				`SELECT EXISTS (SELECT 1 FROM attempts WHERE exam_id = $1 AND tenant_id = $2 AND session_token_hash = $3 AND deleted_at IS NULL)`,
++				examID, tenantID, tokenHash[:]).Scan(&validAttempt); e != nil {
++				return e
++			}
++			if !validAttempt {
++				return sql.ErrNoRows
++			}
+ 			return tx.QueryRowContext(ctx, `SELECT f.mime FROM files f
+ 				JOIN questions q ON q.image_file_id=f.id JOIN exams e ON e.id=q.exam_id
+-				WHERE f.id=$1 AND q.deleted_at IS NULL AND e.deleted_at IS NULL AND e.status='published'`, id).Scan(&mime)
++				WHERE f.id=$1 AND f.tenant_id=$2 AND e.id=$3 AND q.deleted_at IS NULL AND e.deleted_at IS NULL AND e.status='published'`,
++				id, tenantID, examID).Scan(&mime)
+ 		})
+ 	}
+ 	if err != nil {
+diff --git a/internal/panel/pages.go b/internal/panel/pages.go
+index b9bfd88..9a54e86 100644
+--- a/internal/panel/pages.go
++++ b/internal/panel/pages.go
+@@ -1304,6 +1304,8 @@ func (a *App) DeleteExam(w http.ResponseWriter, r *http.Request) {
+ // ---------------------------------------------------------------------
+ 
+ type resultRow struct {
++	ID                                               int64
++	CanGrade                                         bool
+ 	Name                                             string
+ 	Score                                            string
+ 	ScoreProvisional                                 bool
+@@ -1401,7 +1403,7 @@ func (a *App) Results(w http.ResponseWriter, r *http.Request) {
+ 		// attempt intervals. Only the 15 visible rows drive indexed lookups;
+ 		// the related set is not limited by the current search or page.
+ 		rows, e := tx.QueryContext(ctx, `WITH page AS (SELECT a.*`+where+` ORDER BY `+order+` LIMIT 15 OFFSET $5)
+-          SELECT a.participant_name,a.score,a.status,a.started_at,a.submitted_at,a.tab_switch_count,
++          SELECT a.id,a.participant_name,a.score,a.status,a.started_at,a.submitted_at,a.tab_switch_count,
+                  COALESCE(host(a.ip),''),COALESCE(a.termination_reason,''), COALESCE(m.matches,0),COALESCE(m.names,''),a.monitor_mode
+           FROM page a LEFT JOIN LATERAL (
+             SELECT count(DISTINCT b.participant_identifier_norm) AS matches,
+@@ -1421,9 +1423,10 @@ func (a *App) Results(w http.ResponseWriter, r *http.Request) {
+ 			var sc sql.NullFloat64
+ 			var started time.Time
+ 			var submitted sql.NullTime
+-			if e := rows.Scan(&rr.Name, &sc, &rr.Status, &started, &submitted, &rr.TabSwitch, &rr.IP, &rr.TerminationReason, &rr.RelatedCount, &rr.RelatedNames, &rr.MonitorMode); e != nil {
++			if e := rows.Scan(&rr.ID, &rr.Name, &sc, &rr.Status, &started, &submitted, &rr.TabSwitch, &rr.IP, &rr.TerminationReason, &rr.RelatedCount, &rr.RelatedNames, &rr.MonitorMode); e != nil {
+ 				return e
+ 			}
++			rr.CanGrade = rr.Status == "pending_manual" || rr.Status == "graded" || rr.Status == "submitted" || rr.Status == "auto_graded"
+ 			rr.Score, rr.ScoreProvisional = resultScoreDisplay(rr.Status, sc)
+ 			rr.StartedAt, rr.Submitted = fmtLocal(started), resultSubmittedDisplay(rr.Status, submitted)
+ 			switch rr.Status {
+diff --git a/web/templates/attempt_grade.html b/web/templates/attempt_grade.html
+new file mode 100644
+index 0000000..540eae6
+--- /dev/null
++++ b/web/templates/attempt_grade.html
+@@ -0,0 +1,46 @@
++{{define "content"}}
++{{$d := .Data}}
++
++<div class="u-row results-actions">
++  <a class="p-btn sm" href="/app/exams/{{$d.Exam.ID}}/results">بازگشت به نتایج</a>
++  <span class="p-hint">شرکت‌کننده: <strong>{{$d.Name}}</strong> · نمره فعلی: <strong class="p-num">{{if $d.Total}}{{fa $d.Total}}{{else}}۰٫۰۰{{end}}</strong></span>
++</div>
++
++{{if $d.Success}}<div class="p-alert ok u-mb1" role="status">{{$d.Success}}</div>{{end}}
++{{if $d.Error}}<div class="p-alert err u-mb1" role="alert">{{$d.Error}}</div>{{end}}
++
++{{if $d.Items}}
++<form method="post" action="/app/exams/{{$d.Exam.ID}}/attempts/{{$d.AttemptID}}/grade" class="p-stack">
++  <input type="hidden" name="_csrf" value="{{.CSRF}}">
++  {{range $i, $it := $d.Items}}
++  <section class="p-card">
++    <div class="u-row" style="justify-content:space-between;align-items:baseline;margin-bottom:.75rem">
++      <h2 style="margin:0;font-size:1rem">سؤال تشریحی {{fa (add $i 1)}}</h2>
++      <span class="p-hint">سقف نمره: <strong class="p-num">{{fa $it.MaxScoreStr}}</strong></span>
++    </div>
++    <p style="white-space:pre-wrap;margin-bottom:.75rem">{{$it.Body}}</p>
++    <div class="p-alert info u-mb1" style="white-space:pre-wrap">{{if $it.AnswerText}}{{$it.AnswerText}}{{else}}<span class="u-muted">بدون پاسخ</span>{{end}}</div>
++    <div class="p-grid cols-2">
++      <div class="p-field">
++        <label for="score_{{$it.QuestionID}}">نمره (۰ تا {{fa $it.MaxScoreStr}})</label>
++        <input class="p-input p-num" id="score_{{$it.QuestionID}}" name="score_{{$it.QuestionID}}" type="number" step="0.01" min="0" max="{{$it.MaxScoreStr}}" value="{{$it.ManualScore}}" dir="ltr">
++      </div>
++      <div class="p-field">
++        <label for="comment_{{$it.QuestionID}}">یادداشت مصحح (اختیاری)</label>
++        <input class="p-input" id="comment_{{$it.QuestionID}}" name="comment_{{$it.QuestionID}}" type="text" maxlength="1000" value="{{$it.Comment}}">
++      </div>
++    </div>
++  </section>
++  {{end}}
++  <div class="u-row">
++    <button class="p-btn primary" type="submit">ذخیره نمرات و بازمحاسبه نمره کل</button>
++    <a class="p-btn" href="/app/exams/{{$d.Exam.ID}}/results">انصراف</a>
++  </div>
++</form>
++{{else}}
++<div class="p-empty">
++  <h3>سؤال تشریحی ندارد</h3>
++  <p>این آزمون سؤال تشریحی فعالی برای تصحیح دستی ندارد.</p>
++</div>
++{{end}}
++{{end}}
+diff --git a/web/templates/results.html b/web/templates/results.html
+index 9942bd2..5c97f70 100644
+--- a/web/templates/results.html
++++ b/web/templates/results.html
+@@ -46,7 +46,7 @@
+   <div class="p-table-wrap results-table-wrap" role="region" aria-label="فهرست نتایج آزمون" tabindex="0">
+     <table class="p-table p-table-results" role="table">
+       <caption class="sr-only">نتایج شرکت‌کنندگان آزمون</caption>
+-      <thead role="rowgroup"><tr role="row"><th scope="col">#</th><th scope="col">نام</th><th scope="col">نمره</th><th scope="col">وضعیت</th><th scope="col">شروع</th><th scope="col">ارسال</th><th scope="col">تغییر تب</th><th scope="col">IP و هم‌پوشانی</th></tr></thead>
++      <thead role="rowgroup"><tr role="row"><th scope="col">#</th><th scope="col">نام</th><th scope="col">نمره</th><th scope="col">وضعیت</th><th scope="col">شروع</th><th scope="col">ارسال</th><th scope="col">تغییر تب</th><th scope="col">IP و هم‌پوشانی</th><th scope="col">تصحیح</th></tr></thead>
+       <tbody role="rowgroup">
+         {{range $i, $r := $d.Rows}}<tr role="row" data-results-row>
+           <td role="cell" data-label="ردیف" class="p-num u-muted">{{fa (add $i $d.List.First)}}</td>
+@@ -56,6 +56,7 @@
+           <td role="cell" data-label="شروع" class="u-dim-nowrap">{{fa $r.StartedAt}}</td><td role="cell" data-label="ارسال" class="u-dim-nowrap">{{fa $r.Submitted}}</td>
+           <td role="cell" data-label="تغییر تب" class="p-num">{{if eq $r.MonitorMode "off"}}غیرفعال{{else if $r.TabSwitch}}<span class="b b-amber">{{fa $r.TabSwitch}}</span>{{else}}۰{{end}}</td>
+           <td role="cell" data-label="IP و هم‌پوشانی">{{if $r.IP}}<bdi dir="ltr">{{$r.IP}}</bdi>{{if $r.RelatedCount}}<br><span class="b b-amber">{{fa $r.RelatedCount}} نفر دیگر با IP مشترک</span><br><small>{{$r.RelatedNames}}</small>{{end}}{{else}}نامشخص{{end}}</td>
++          <td role="cell" data-label="تصحیح">{{if $r.CanGrade}}<a class="p-btn sm" href="/app/exams/{{$d.Exam.ID}}/attempts/{{$r.ID}}/grade">تصحیح</a>{{else}}—{{end}}</td>
+         </tr>{{end}}
+       </tbody>
+     </table>
