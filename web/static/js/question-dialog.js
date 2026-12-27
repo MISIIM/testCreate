@@ -75,8 +75,11 @@
         var prepared = await window.OmegaPrepareQuestionImage(file);
         data.set('question_image', prepared, prepared.name || file.name);
       }
+      var reqHeaders = {'X-Question-Dialog':'1'};
+      var csrfInput = form.querySelector('input[name="_csrf"]');
+      if (csrfInput && csrfInput.value) reqHeaders['X-CSRF-Token'] = csrfInput.value;
       sent = true;
-      var response = await fetch(form.action, {method:'POST', body:data, credentials:'same-origin', headers:{'X-Question-Dialog':'1'}});
+      var response = await fetch(form.action, {method:'POST', body:data, credentials:'same-origin', headers:reqHeaders});
       var kind = response.headers.get('content-type') || '';
       if (!kind.includes('application/json') || response.redirected) {
         uncertain = true;
@@ -91,9 +94,9 @@
       status.textContent = 'سؤال ذخیره شد.';
       if (again) form.querySelector('#type').focus();
       else { dialog.close(); var button = document.querySelector('[data-question-open]'); if (button) button.focus(); }
-    } catch (_) {
+    } catch (err) {
       if (sent) { uncertain = true; message('ارتباط قطع شد و نتیجه ذخیره مشخص نیست. پیش از تلاش مجدد فهرست سؤال‌ها را بررسی کنید.'); }
-      else message('آماده‌سازی تصویر ناموفق بود؛ فایل را بررسی کنید.');
+      else message((err && err.message) ? err.message : 'آماده‌سازی تصویر ناموفق بود؛ فایل را بررسی کنید.');
     } finally {
       busy = false;
       buttons.forEach(function (b) { b.disabled = uncertain; });

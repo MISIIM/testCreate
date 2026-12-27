@@ -793,7 +793,12 @@ func (a *App) CreateQuestion(w http.ResponseWriter, r *http.Request) {
 		parseErr = r.ParseForm()
 	}
 	if parseErr != nil {
-		http.Error(w, "حجم درخواست یا تصویر بیش از حد مجاز است (حداکثر ۱۰ مگابایت برای تصویر).", http.StatusRequestEntityTooLarge)
+		const msg = "حجم درخواست یا تصویر بیش از حد مجاز است (حداکثر ۱۰ مگابایت برای تصویر)."
+		if modalRequest {
+			writeJSON(http.StatusRequestEntityTooLarge, map[string]string{"message": msg})
+			return
+		}
+		http.Error(w, msg, http.StatusRequestEntityTooLarge)
 		return
 	}
 	if r.MultipartForm != nil {

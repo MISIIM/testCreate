@@ -47,3 +47,18 @@ test('an uncertain network result blocks re-submission until the list is reviewe
  let calls=0; const p=setup(async()=>{calls++;throw Error('network');}); await open(p); fill(p); submit(p,false); await tick(); await tick(); submit(p,false); await tick();
  assert.equal(calls,1); assert.match(p.d.querySelector('#question-dialog-error').textContent,/نتیجه ذخیره مشخص نیست/); assert.equal(p.d.querySelector('button[type=submit]').disabled,true); p.close();
 });
+test('sends the CSRF token in the header for multipart image requests',async()=>{
+ let headers;const p=setup(async(_url,opts)=>{headers=opts.headers;return response(201,{created:true});});
+ await open(p);fill(p);p.d.querySelector('[name="_csrf"]').value='token-for-test';submit(p,false);await tick();await tick();
+ assert.equal(headers['X-CSRF-Token'],'token-for-test');assert.equal(headers['X-Question-Dialog'],'1');p.close();
+});
+test('shows preparation failures without submitting or blocking a retry',async()=>{
+ let calls=0;const p=setup(async()=>{calls++;return response(201,{created:true});});await open(p);fill(p);
+ const input=p.d.querySelector('#question_image');Object.defineProperty(input,'files',{configurable:true,value:[new p.w.File(['x'],'image.png',{type:'image/png'})]});
+ p.w.OmegaPrepareQuestionImage=async()=>{throw new Error('خطای تست تصویر')};submit(p,false);await tick();
+ assert.equal(calls,0);assert.equal(p.d.querySelector('#question-dialog-error').textContent,'خطای تست تصویر');assert.equal(p.d.querySelector('button[type=submit]').disabled,false);p.close();
+});
+test('displays a definite server upload rejection and allows correction',async()=>{
+ let calls=0;const p=setup(async()=>{calls++;return response(413,{message:'تصویر خیلی بزرگ است'});});await open(p);fill(p);submit(p,false);await tick();await tick();
+ assert.equal(p.d.querySelector('#question-dialog-error').textContent,'تصویر خیلی بزرگ است');assert.equal(p.d.querySelector('button[type=submit]').disabled,false);submit(p,false);await tick();assert.equal(calls,2);p.close();
+});

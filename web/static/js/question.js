@@ -48,14 +48,36 @@
   typeSel.addEventListener("change", syncType);
   syncType();
 
+  previewImg.addEventListener("error", function () {
+    if (!previewImg.getAttribute("src")) return;
+    file.value = "";
+    preview.hidden = true;
+    previewImg.removeAttribute("src");
+    if (objectURL) { URL.revokeObjectURL(objectURL); objectURL = ""; }
+    if (imageNote) imageNote.textContent = "تصویر انتخاب‌شده قابل نمایش نیست؛ لطفاً یک فایل معتبر PNG یا JPEG انتخاب کنید.";
+    syncImageAccess();
+  });
+
+  function isAllowedImage(f) {
+    if (!f) return false;
+    if (/^image\/(png|jpeg|jpg)$/i.test(f.type || "")) return true;
+    return /\.(png|jpe?g)$/i.test(f.name || "");
+  }
+
   file.addEventListener("change", function () {
-    if (objectURL) URL.revokeObjectURL(objectURL);
+    if (objectURL) { URL.revokeObjectURL(objectURL); objectURL = ""; }
     var selectedFile = file.files && file.files[0];
     if (imageNote) imageNote.textContent = "";
-    if (!selectedFile) { preview.hidden = true; syncImageAccess(); return; }
-    if (!/^image\/(png|jpeg)$/.test(selectedFile.type) || selectedFile.size > 40 * 1024 * 1024) {
+    if (!selectedFile) {
+      preview.hidden = true;
+      previewImg.removeAttribute("src");
+      syncImageAccess();
+      return;
+    }
+    if (!isAllowedImage(selectedFile) || selectedFile.size > 40 * 1024 * 1024) {
       file.value = "";
       preview.hidden = true;
+      previewImg.removeAttribute("src");
       if (imageNote) imageNote.textContent = "تصویر باید PNG یا JPEG باشد و حجم اولیهٔ آن کمتر از ۴۰ مگابایت باشد.";
       syncImageAccess();
       return;
@@ -73,8 +95,8 @@
     file.value = "";
     preview.hidden = true;
     previewImg.removeAttribute("src");
-    if (objectURL) URL.revokeObjectURL(objectURL);
-    objectURL = "";
+    if (objectURL) { URL.revokeObjectURL(objectURL); objectURL = ""; }
+    if (imageNote) imageNote.textContent = "";
     syncImageAccess();
   });
 

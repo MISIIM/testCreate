@@ -34,6 +34,10 @@
       </label>
       <p id="image-upload-note" class="p-hint" role="status" aria-live="polite"></p>
       {{if fieldErr $d.Errors "image"}}<p class="p-field-err" role="alert">{{fieldErr $d.Errors "image"}}</p>{{end}}
+      <div class="p-image-preview" id="image-preview" hidden>
+        <img id="image-preview-img" alt="پیش‌نمایش تصویر سؤال">
+        <button class="p-btn sm ghost" type="button" id="remove-image">حذف تصویر</button>
+      </div>
       <div id="image-accessibility">
         <fieldset aria-describedby="image-description-hint{{if fieldErr $d.Errors "image_description"}} image-description-error{{end}}">
           <legend>دسترسی به محتوای تصویر</legend>
@@ -45,10 +49,6 @@
           </div>
           {{if fieldErr $d.Errors "image_description"}}<p class="p-field-err" id="image-description-error" role="alert">{{fieldErr $d.Errors "image_description"}} تصویر را دوباره انتخاب کنید.</p>{{end}}
         </fieldset>
-      </div>
-      <div class="p-image-preview" id="image-preview" hidden>
-        <img id="image-preview-img" alt="پیش‌نمایش تصویر سؤال">
-        <button class="p-btn sm ghost" type="button" id="remove-image">حذف تصویر</button>
       </div>
     </div>
   </section>

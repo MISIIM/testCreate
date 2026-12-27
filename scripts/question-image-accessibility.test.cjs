@@ -34,3 +34,23 @@ domTest('image metadata controls appear on selection and remain usable without r
   assert.equal(d.querySelector('#image-accessibility').hidden,false);Object.defineProperty(file,'files',{configurable:true,value:[]});d.querySelector('#remove-image').click();assert.equal(d.querySelector('#image-accessibility').hidden,true);
   w.close();
 });
+
+domTest('image selection handles blank MIME types, preview errors and replacement',()=>{
+ const dom=new JSDOM(`<form id="qform"><select id="type"><option value="descriptive">text</option></select><div id="options-block"><div id="options"></div></div><span id="correct-hint"></span><input type="file" id="question_image"><div id="image-accessibility"></div><p id="image-upload-note"></p><div id="image-preview" hidden><img id="image-preview-img"></div><button type="button" id="remove-image"></button><button type="button" id="add-opt"></button><textarea id="body"></textarea></form>`,{url:'https://example.test',runScripts:'outside-only'});
+ const w=dom.window,d=w.document,revoked=[];let counter=0;w.URL.createObjectURL=()=>`blob:${++counter}`;w.URL.revokeObjectURL=url=>revoked.push(url);w.eval(questionScript);
+ const file=d.querySelector('#question_image'), img=d.querySelector('#image-preview-img'), note=d.querySelector('#image-upload-note');
+ const choose=f=>{Object.defineProperty(file,'files',{configurable:true,value:f?[f]:[]});file.dispatchEvent(new w.Event('change'));};
+ choose(new w.File(['x'],'picture.JPG'));assert.equal(d.querySelector('#image-preview').hidden,false);assert.equal(img.getAttribute('src'),'blob:1');
+ choose(new w.File(['x'],'next.jpg',{type:'image/jpg'}));assert.deepEqual(revoked,['blob:1']);assert.equal(img.getAttribute('src'),'blob:2');
+ img.dispatchEvent(new w.Event('error'));assert.equal(d.querySelector('#image-preview').hidden,true);assert.equal(img.hasAttribute('src'),false);assert.match(note.textContent,/قابل نمایش نیست/);assert.deepEqual(revoked,['blob:1','blob:2']);
+ choose(new w.File(['x'],'bad.gif',{type:'image/gif'}));assert.equal(d.querySelector('#image-preview').hidden,true);assert.match(note.textContent,/PNG یا JPEG/);
+ choose(null);assert.equal(note.textContent,'');w.close();
+});
+
+domTest('image preparation falls back to an image element when createImageBitmap fails',async()=>{
+ const dom=new JSDOM('<body></body>',{url:'https://example.test',runScripts:'outside-only'}),w=dom.window;
+ let revoked='';w.createImageBitmap=async()=>{throw Error('unsupported')};w.URL.createObjectURL=()=> 'blob:fallback';w.URL.revokeObjectURL=u=>{revoked=u};
+ w.Image=class { constructor(){this.width=400;this.height=300;} set src(v){this._src=v;queueMicrotask(()=>this.onload());} };
+ w.eval(fs.readFileSync(path.join(root,'web/static/js/uploads.js'),'utf8'));
+ const f=new w.File(['image'],'example.jpg',{type:'image/jpg'});assert.equal(await w.OmegaPrepareQuestionImage(f),f);assert.equal(revoked,'blob:fallback');w.close();
+});
