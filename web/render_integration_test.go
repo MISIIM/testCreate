@@ -172,3 +172,62 @@ func TestExamDetailSectionNavigationAndQuestionActions(t *testing.T) {
 		}
 	}
 }
+
+func TestRedesignedExamDoneStates(t *testing.T) {
+	for _, c := range []struct {
+		name, status, reason string
+		showScore            bool
+		want, missing        string
+	}{
+		{"visible score", "graded", "", true, "نمره شما:", "is-pending"},
+		{"manual pending", "pending_manual", "", false, "پس از تصحیح توسط مدرس", "نمره شما:"},
+		{"hidden score", "graded", "", false, "نتیجه توسط برگزارکننده اعلام می‌شود", "نمره شما:"},
+		{"exit limit", "pending_manual", "exit_limit", false, "آزمون به علت خروج مکرر از صفحه پایان یافت", "نمره شما:"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			data := map[string]any{"Attempt": map[string]any{"Status": c.status, "TerminationReason": c.reason, "Name": "نام", "Score": 17}, "Exam": map[string]any{"Title": "آزمون"}, "ShowScore": c.showScore, "Percent": 85}
+			var out strings.Builder
+			if err := NewRenderer().RenderLayout(&out, "layout", "exam_done", Page{Path: "/e/AB/done", Data: data}); err != nil {
+				t.Fatal(err)
+			}
+			html := out.String()
+			if !strings.Contains(html, c.want) || strings.Contains(html, c.missing) {
+				t.Errorf("unexpected result content")
+			}
+			for _, s := range []string{`id="main"`, `href="/"`, `پاسخ‌های شما ثبت شد`, `exam_done.css`} {
+				if !strings.Contains(html, s) {
+					t.Errorf("missing %s", s)
+				}
+			}
+			if (strings.Contains(html, `role="alert"`)) != (c.reason == "exit_limit") {
+				t.Error("termination alert mismatch")
+			}
+		})
+	}
+}
+
+func TestRedesignedManualGradingForm(t *testing.T) {
+	item := map[string]any{"QuestionID": 42, "Body": "پرسش", "MaxScoreStr": "3.00", "AnswerText": "پاسخ\nدوم", "ManualScore": "1.50", "Comment": "یادداشت"}
+	data := map[string]any{"Exam": map[string]any{"ID": 7}, "AttemptID": 9, "Name": "شرکت‌کننده", "Total": "1.50", "Items": []map[string]any{item}, "Error": "خطای آزمون"}
+	var out strings.Builder
+	if err := NewRenderer().RenderLayout(&out, "panel", "attempt_grade", Page{Path: "/app/exams/7/attempts/9/grade", Data: data, CSRF: "test-token"}); err != nil {
+		t.Fatal(err)
+	}
+	html := out.String()
+	for _, s := range []string{`action="/app/exams/7/attempts/9/grade"`, `name="_csrf" value="test-token"`, `for="score_42"`, `name="score_42"`, `max="3.00"`, `value="1.50"`, `for="comment_42"`, `name="comment_42"`, `value="یادداشت"`, "پاسخ\nدوم", `role="alert"`, `class="grade-sticky-bar"`, `href="/app/exams/7/results"`} {
+		if !strings.Contains(html, s) {
+			t.Errorf("missing %s", s)
+		}
+	}
+	if strings.Contains(html, `class="p-q-num grade-q-num" aria-hidden="true"`) {
+		t.Error("question number must remain accessible")
+	}
+	data["Items"] = nil
+	out.Reset()
+	if err := NewRenderer().RenderLayout(&out, "panel", "attempt_grade", Page{Path: "/app/exams/7/attempts/9/grade", Data: data}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "سؤال تشریحی ندارد") || strings.Contains(out.String(), `name="score_42"`) {
+		t.Error("invalid empty grading state")
+	}
+}

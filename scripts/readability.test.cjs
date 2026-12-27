@@ -90,3 +90,12 @@ test('exam section links have a visible theme-aware keyboard focus and custom br
   const panelTemplate = fs.readFileSync(path.join(root, 'web/templates/panel.html'), 'utf8');
   assert.match(panelTemplate, /:root\{\s*\{\{siteStyle\}\}/);
 });
+
+test('redesigned completion and grading controls retain theme-aware readable styles', () => {
+  const done = css('exam_done'), auth = css('auth');
+  assert.match(auth, /\.auth-eye\.is-on\s*\{\s*color:\s*var\(--accent-text\)/);
+  assert.match(done, /\.done-icon\.is-pending\s*\{[^}]*color:\s*var\(--warning-text\)/);
+  assert.match(done, /\.done-icon\.is-ok\s*\{[^}]*color:\s*var\(--success-text\)/);
+  assert.match(panel, /\.grade-answer-label\s*\{\s*font-size:\s*\.875rem/);
+  assert.match(panel, /@media \(max-height:\s*500px\),\s*print\s*\{\s*\.grade-sticky-bar\s*\{\s*position:\s*static/);
+});

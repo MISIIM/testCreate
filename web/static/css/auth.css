@@ -15,8 +15,8 @@
   align-items: safe center;
   padding: clamp(20px, 5vw, 48px) var(--gutter);
   background:
-    radial-gradient(760px 420px at 85% -12%, rgba(37, 99, 235, .12), transparent 62%),
-    radial-gradient(620px 380px at 8% 108%, rgba(37, 99, 235, .07), transparent 60%),
+    radial-gradient(760px 420px at 85% -12%, rgba(79, 70, 229, .10), transparent 62%),
+    radial-gradient(620px 380px at 8% 108%, rgba(79, 70, 229, .06), transparent 60%),
     var(--bg);
   overflow-x: hidden;
 }
@@ -37,14 +37,14 @@
   height: 300px;
   top: -120px;
   inset-inline-start: -80px;
-  background: rgba(37, 99, 235, .28);
+  background: rgba(79, 70, 229, .22);
 }
 .auth::after {
   width: 260px;
   height: 260px;
   bottom: -130px;
   inset-inline-end: -70px;
-  background: rgba(37, 99, 235, .18);
+  background: rgba(99, 102, 241, .16);
 }
 
 /* ---------- ستون محتوا ---------- */
@@ -192,8 +192,8 @@ html[data-theme="dark"] .auth-card {
 }
 .auth-eye:hover { background: var(--surface-2); color: var(--text); }
 .auth-eye svg { width: 18px; height: 18px; }
-.auth-eye.is-on { color: var(--brand-600); background: var(--brand-50); }
-html[data-theme="dark"] .auth-eye.is-on { background: rgba(37, 99, 235, .18); }
+.auth-eye.is-on { color: var(--accent-text); background: var(--brand-50); }
+html[data-theme="dark"] .auth-eye.is-on { background: rgba(99, 102, 241, .16); }
 
 /* دکمه اصلی */
 /* پایه ظاهر از forms.css می‌آید؛ اینجا فقط نقش رنگی اختصاصی ورود. */
