@@ -98,7 +98,7 @@ const (
 	sessionTTL    = 30 * 24 * time.Hour
 )
 
-// Sender sends SMS; no production provider is bundled.
+// Sender sends SMS notifications through a configured provider.
 type Sender interface {
 	Send(ctx context.Context, mobile, text string) error
 }

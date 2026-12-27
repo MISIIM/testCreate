@@ -171,3 +171,26 @@ func TestExamRateKeysSeparateAttemptsBehindSameIP(t *testing.T) {
 		t.Fatalf("unsafe attempt key: %q", got)
 	}
 }
+
+func TestSMSIRConfigurationAndDevelopmentFailClosed(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	for _, tc := range []struct {
+		name               string
+		cfg                config.Config
+		available, exposed bool
+	}{
+		{"enabled with credentials", config.Config{Env: "production", SMSEnabled: true, SMSIRAPIKey: "key", SMSIRTemplateID: 123}, true, false},
+		{"disabled despite credentials", config.Config{Env: "production", SMSIRAPIKey: "key", SMSIRTemplateID: 123}, false, false},
+		{"invalid origin", config.Config{Env: "production", SMSEnabled: true, SMSIRAPIKey: "key", SMSIRTemplateID: 123, SMSIRBaseURL: "http://example.test"}, false, false},
+		{"development missing credentials", config.Config{Env: "development", SMSEnabled: true}, false, false},
+		{"development no SMS", config.Config{Env: "development"}, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := auth.New(nil, logger, []byte("test"), false)
+			configureOTP(svc, &tc.cfg, logger)
+			if svc.OTPAvailable() != tc.available || svc.ExposeOTP != tc.exposed {
+				t.Errorf("available=%v exposed=%v", svc.OTPAvailable(), svc.ExposeOTP)
+			}
+		})
+	}
+}

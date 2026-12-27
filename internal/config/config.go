@@ -35,6 +35,10 @@ type Config struct {
 	SuperAdminPhoneRaw string // همان مقدار، پیش از یکدست‌سازی (برای پیام خطا)
 	ExposeOTP          bool   // نمایش کد ورود در صفحه (فقط توسعه/بدون پیامک)
 	SMSEnabled         bool   // سرویس پیامک وصل است → ورود با کد فعال می‌شود
+	SMSIRAPIKey        string // کلید خصوصی API، هرگز نباید ثبت شود
+	SMSIRTemplateID    int
+	SMSIRParamName     string
+	SMSIRBaseURL       string
 	SupportContact     string // راه تماس پشتیبانی برای «رمز را فراموش کردم» (ایمیل/تلفن/آیدی)
 	SupportURL         string // لینک تماس پشتیبانی (اختیاری)؛ پیش‌فرض پیوند wa.me اگر تلفن باشد
 }
@@ -63,6 +67,10 @@ func Load() (*Config, error) {
 		SuperAdminPhoneRaw: strings.TrimSpace(os.Getenv("SUPER_ADMIN_PHONE")),
 		ExposeOTP:          envBool("EXPOSE_OTP", false),
 		SMSEnabled:         envBool("SMS_ENABLED", false),
+		SMSIRAPIKey:        strings.TrimSpace(os.Getenv("SMSIR_API_KEY")),
+		SMSIRTemplateID:    envInt("SMSIR_TEMPLATE_ID", 0),
+		SMSIRParamName:     env("SMSIR_PARAM_NAME", "CODE"),
+		SMSIRBaseURL:       env("SMSIR_BASE_URL", "https://api.sms.ir"),
 		SupportContact:     strings.TrimSpace(os.Getenv("SUPPORT_CONTACT")),
 		SupportURL:         strings.TrimSpace(os.Getenv("SUPPORT_URL")),
 	}
@@ -149,3 +157,8 @@ func normalizeMobile(in string) string {
 
 // ValidMobile شماره موبایل ایران را می‌سنجد: ۱۱ رقم و با 09 شروع شود.
 func ValidMobile(m string) bool { return mobileRe.MatchString(m) }
+
+// SMSIRConfigured reports whether a provider can be initialized.
+func (c *Config) SMSIRConfigured() bool {
+	return c != nil && c.SMSEnabled && c.SMSIRAPIKey != "" && c.SMSIRTemplateID > 0
+}
