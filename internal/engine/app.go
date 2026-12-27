@@ -73,8 +73,24 @@ func (a *App) accessLocked(ctx context.Context, e *Exam, identityHash []byte) (b
 }
 
 func (a *App) recordAccessFailure(ctx context.Context, e *Exam, identityHash []byte) error {
+	return a.recordAccessFailureLimit(ctx, e, identityHash, 5)
+}
+
+func (a *App) recordAccessFailureLimit(ctx context.Context, e *Exam, identityHash []byte, limit int) error {
 	return a.DB.InScope(ctx, db.Scope{TenantID: e.TenantID}, func(ctx context.Context, tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO exam_access_throttle(tenant_id,exam_id,identity_hash,failures,locked_until) VALUES($1,$2,$3,1,NULL) ON CONFLICT(exam_id,identity_hash) DO UPDATE SET failures=exam_access_throttle.failures+1,locked_until=CASE WHEN exam_access_throttle.failures+1>=5 THEN now()+interval '15 minutes' ELSE exam_access_throttle.locked_until END,updated_at=now()`, e.TenantID, e.ID, identityHash)
+		_, err := tx.ExecContext(ctx, `
+			INSERT INTO exam_access_throttle(tenant_id,exam_id,identity_hash,failures,locked_until)
+			VALUES($1,$2,$3,1,NULL)
+			ON CONFLICT(exam_id,identity_hash) DO UPDATE SET
+			  failures=CASE WHEN exam_access_throttle.locked_until <= now()
+			                      OR exam_access_throttle.updated_at <= now()-interval '15 minutes'
+			                THEN 1 ELSE exam_access_throttle.failures+1 END,
+			  locked_until=CASE WHEN exam_access_throttle.locked_until <= now()
+			                          OR exam_access_throttle.updated_at <= now()-interval '15 minutes'
+			                    THEN NULL
+			                    WHEN exam_access_throttle.failures+1 >= $4 THEN now()+interval '15 minutes'
+			                    ELSE exam_access_throttle.locked_until END,
+			  updated_at=now()`, e.TenantID, e.ID, identityHash, limit)
 		return err
 	})
 }
@@ -185,6 +201,29 @@ func (a *App) Join(w http.ResponseWriter, r *http.Request) {
 
 var errRosterChanged = errors.New("roster changed during exam entry")
 var errExamFull = errors.New("exam participant limit reached")
+var errAttemptOnce = errors.New("participant already attempted exam")
+
+// Compare historical raw identifiers as well as newly normalized ones. The
+// normalization rules changed, but existing attempt rows must not be rewritten
+// or lose their one-attempt-only protection.
+func hasEquivalentAttempt(ctx context.Context, tx *sql.Tx, tenantID, examID int64, normalized string) (bool, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT participant_identifier FROM attempts
+		WHERE exam_id=$1 AND tenant_id=$2 AND one_attempt_only AND deleted_at IS NULL`, examID, tenantID)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var oldIdentifier string
+		if err := rows.Scan(&oldIdentifier); err != nil {
+			return false, err
+		}
+		if normalizeIdent(oldIdentifier) == normalized {
+			return true, nil
+		}
+	}
+	return false, rows.Err()
+}
 
 // The exam lock is shared with group synchronization; recheck the exact
 // credential after acquiring it and keep the lock until the attempt commits.
@@ -255,9 +294,17 @@ func (a *App) Start(w http.ResponseWriter, r *http.Request) {
 	// is selected, authorization is checked against the server-side roster only.
 	verifiedPasswordHash := ""
 	if e.AccessMode == "password" {
-		accessHash := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(ident))))
+		clientIP := auth.ClientIP(r)
+		if a.ClientIP != nil {
+			clientIP = a.ClientIP(r)
+		}
+		identKey := strings.ToLower(strings.TrimSpace(ident))
+		accessHash := sha256.Sum256([]byte(clientIP + "|" + identKey))
+		ipHash := sha256.Sum256([]byte("ip|" + clientIP))
 		locked, lockErr := a.accessLocked(ctx, e, accessHash[:])
-		if lockErr != nil || locked {
+		ipLocked, ipLockErr := a.accessLocked(ctx, e, ipHash[:])
+		if lockErr != nil || ipLockErr != nil || locked || ipLocked {
+			auth.DummyVerify(r.FormValue("password"))
 			rejoin("denied")
 			return
 		}
@@ -266,11 +313,15 @@ func (a *App) Start(w http.ResponseWriter, r *http.Request) {
 			return tx.QueryRowContext(ctx, `SELECT full_name, identifier, COALESCE(password_hash,'') FROM exam_roster WHERE exam_id=$1 AND tenant_id=$2 AND identifier=$3`, e.ID, e.TenantID, ident).Scan(&registeredName, &registeredIdent, &passwordHash)
 		})
 		if lookupErr != nil {
+			auth.DummyVerify(r.FormValue("password"))
+			_ = a.recordAccessFailureLimit(ctx, e, accessHash[:], 5)
+			_ = a.recordAccessFailureLimit(ctx, e, ipHash[:], 25)
 			rejoin("denied")
 			return
 		}
 		if e.AccessMode == "password" && !auth.VerifyPassword(passwordHash, r.FormValue("password")) {
-			_ = a.recordAccessFailure(ctx, e, accessHash[:])
+			_ = a.recordAccessFailureLimit(ctx, e, accessHash[:], 5)
+			_ = a.recordAccessFailureLimit(ctx, e, ipHash[:], 25)
 			rejoin("denied")
 			return
 		}
@@ -289,6 +340,15 @@ func (a *App) Start(w http.ResponseWriter, r *http.Request) {
 	err = a.DB.InScope(ctx, db.Scope{TenantID: e.TenantID}, func(ctx context.Context, tx *sql.Tx) error {
 		if err := lockAndValidateExamStart(ctx, tx, e, ident, name, verifiedPasswordHash); err != nil {
 			return err
+		}
+		if e.OneAttempt {
+			duplicate, err := hasEquivalentAttempt(ctx, tx, e.TenantID, e.ID, norm)
+			if err != nil {
+				return err
+			}
+			if duplicate {
+				return errAttemptOnce
+			}
 		}
 		// سهمیه شرکت‌کننده زیر قفل آزمون خوانده می‌شود تا درخواست‌های هم‌زمان از آن رد نشوند.
 		var maxPart int
@@ -389,6 +449,10 @@ func (a *App) Start(w http.ResponseWriter, r *http.Request) {
 			rejoin("full")
 			return
 		}
+		if errors.Is(err, errAttemptOnce) {
+			rejoin("once")
+			return
+		}
 		var pqErr *pq.Error
 		if errors.As(err, &pqErr) && pqErr.Code == "23505" && pqErr.Constraint == "uq_attempts_single" {
 			rejoin("once")
@@ -406,12 +470,13 @@ func (a *App) Start(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     attemptCookie(code),
 		Value:    token,
-		Path:     "/e/" + code,
+		Path:     "/",
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
 		Secure:   a.secure(r),
 		Expires:  attemptExpiry.Add(24 * time.Hour),
 	})
+	a.expireLegacyAttemptCookie(w, r, code)
 	http.Redirect(w, r, "/e/"+code+"/take", http.StatusSeeOther)
 }
 
@@ -503,7 +568,7 @@ func (a *App) State(w http.ResponseWriter, r *http.Request) {
 			var list []optionOut
 			_ = json.Unmarshal(opts, &list)
 			if imageID != "" {
-				q.ImageURL = "/media/" + imageID
+				q.ImageURL = "/media/" + imageID + "?code=" + e.Code
 			}
 			// ترتیب گزینه‌ها per-attempt
 			ordered := make([]optionOut, 0, len(list))

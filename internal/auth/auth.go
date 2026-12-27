@@ -123,6 +123,10 @@ type Service struct {
 	supportURL     string
 	supportMu      sync.RWMutex
 
+	// RequireAuthForMultipart rejects unauthenticated multipart uploads before
+	// CSRF parses the request body onto temporary disk.
+	RequireAuthForMultipart func(*http.Request) bool
+
 	trustedProxies []*net.IPNet
 	throttleCalls  atomic.Uint64
 }
@@ -238,6 +242,10 @@ func (s *Service) CSRF(next http.Handler) http.Handler {
 		got := r.Header.Get("X-CSRF-Token")
 		if got == "" {
 			if strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
+				if s.RequireAuthForMultipart != nil && s.RequireAuthForMultipart(r) && From(r.Context()) == nil {
+					http.Error(w, "برای بارگذاری فایل ابتدا وارد شوید.", http.StatusUnauthorized)
+					return
+				}
 				// فایل‌ها را روی دیسک موقت نگه‌دار؛ توکن CSRF نباید باعث شود
 				// چندین فایل بزرگ یک‌جا در RAM بارگذاری شوند.
 				_ = r.ParseMultipartForm(1 << 20)

@@ -19,7 +19,28 @@ var migrationFS embed.FS
 // Migrate مهاجرت‌ها را به ترتیب نام فایل اجرا می‌کند.
 // هر مهاجرت یک‌بار اجرا می‌شود و اثر انگشتش ذخیره می‌شود تا تغییر پنهان فایل کشف شود.
 func (d *DB) Migrate(ctx context.Context, log *slog.Logger) error {
-	if _, err := d.sql.ExecContext(ctx, `
+	conn, err := d.sql.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("migrate: acquire dedicated connection: %w", err)
+	}
+	defer conn.Close()
+
+	// قفل مشاوره‌ای روی اتصال اختصاصی: اگر چند نمونه هم‌زمان بالا بیایند،
+	// فقط یکی مهاجرت می‌کند و آزادسازی حتماً روی همان اتصال انجام می‌شود.
+	var locked bool
+	if err := conn.QueryRowContext(ctx, `SELECT pg_try_advisory_lock(884422)`).Scan(&locked); err != nil {
+		return fmt.Errorf("migrate: acquire lock: %w", err)
+	}
+	if !locked {
+		return fmt.Errorf("migrate: another instance is running migrations")
+	}
+	defer func() {
+		unlockCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_, _ = conn.ExecContext(unlockCtx, `SELECT pg_advisory_unlock(884422)`)
+	}()
+
+	if _, err := conn.ExecContext(ctx, `
 		CREATE TABLE IF NOT EXISTS schema_migrations (
 			version    TEXT PRIMARY KEY,
 			checksum   TEXT NOT NULL,
@@ -28,16 +49,6 @@ func (d *DB) Migrate(ctx context.Context, log *slog.Logger) error {
 		return fmt.Errorf("migrate: create schema versions table: %w", err)
 	}
 
-	// قفل مشاوره‌ای: اگر چند نمونه هم‌زمان بالا بیایند، فقط یکی مهاجرت می‌کند.
-	var locked bool
-	if err := d.sql.QueryRowContext(ctx, `SELECT pg_try_advisory_lock(884422)`).Scan(&locked); err != nil {
-		return fmt.Errorf("migrate: acquire lock: %w", err)
-	}
-	if !locked {
-		return fmt.Errorf("migrate: another instance is running migrations")
-	}
-	defer func() { _, _ = d.sql.ExecContext(context.Background(), `SELECT pg_advisory_unlock(884422)`) }()
-
 	files, err := fs.Glob(migrationFS, "migrations/*.sql")
 	if err != nil {
 		return err
@@ -45,21 +56,23 @@ func (d *DB) Migrate(ctx context.Context, log *slog.Logger) error {
 	sort.Strings(files)
 
 	applied := map[string]string{}
-	rows, err := d.sql.QueryContext(ctx, `SELECT version, checksum FROM schema_migrations`)
+	rows, err := conn.QueryContext(ctx, `SELECT version, checksum FROM schema_migrations`)
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
 	for rows.Next() {
 		var v, c string
 		if err := rows.Scan(&v, &c); err != nil {
+			rows.Close()
 			return err
 		}
 		applied[v] = c
 	}
 	if err := rows.Err(); err != nil {
+		rows.Close()
 		return err
 	}
+	rows.Close()
 
 	for _, f := range files {
 		version := strings.TrimSuffix(strings.TrimPrefix(f, "migrations/"), ".sql")
@@ -78,13 +91,22 @@ func (d *DB) Migrate(ctx context.Context, log *slog.Logger) error {
 		}
 
 		start := time.Now()
-		if _, err := d.sql.ExecContext(ctx, string(body)); err != nil {
+		tx, err := conn.BeginTx(ctx, nil)
+		if err != nil {
+			return fmt.Errorf("migrate: begin tx %s: %w", version, err)
+		}
+		if _, err := tx.ExecContext(ctx, string(body)); err != nil {
+			_ = tx.Rollback()
 			return fmt.Errorf("migrate: apply %s: %w", version, err)
 		}
-		if _, err := d.sql.ExecContext(ctx,
+		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO schema_migrations (version, checksum) VALUES ($1, $2)`,
 			version, checksum); err != nil {
+			_ = tx.Rollback()
 			return fmt.Errorf("migrate: record %s: %w", version, err)
+		}
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("migrate: commit %s: %w", version, err)
 		}
 		log.Info("migration applied", "version", version, "duration", time.Since(start).String())
 	}

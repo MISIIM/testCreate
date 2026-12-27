@@ -125,6 +125,11 @@ var dummyPasswordHash = func() string {
 	return h
 }()
 
+// DummyVerify consumes a password-verification budget when an identifier is not found.
+func DummyVerify(password string) {
+	_ = VerifyPassword(dummyPasswordHash, password)
+}
+
 // PasswordLogin ورود با شماره و رمز.
 func (s *Service) PasswordLogin(render Renderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
