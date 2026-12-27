@@ -927,7 +927,7 @@ func (a *App) CreateQuestion(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var imageDescription any
-	if pic != nil {
+	if pic != nil && (r.FormValue("image_kind") != "" || strings.TrimSpace(r.FormValue("image_description")) != "") {
 		description, validationError := validateImageDescription(r.FormValue("image_kind"), r.FormValue("image_description"), body)
 		if validationError != "" {
 			_ = os.Remove(pic.Path)

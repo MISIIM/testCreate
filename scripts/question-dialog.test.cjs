@@ -34,9 +34,9 @@ function submit(page,again) {
 const response=(status,result)=>({ok:status>=200&&status<300,status,redirected:false,headers:{get:()=> 'application/json'},json:async()=>result});
 test('opens the existing form, guards unsaved edits and saves another question without navigation',async()=>{
  let calls=0; const p=setup(async()=>{calls++;return response(201,{created:true});});
- await open(p); assert.equal(p.d.activeElement.id,'type'); fill(p);
+ await open(p); assert.equal(p.d.activeElement.id,'type'); fill(p); p.d.querySelector('#score').value='2.5';
  p.d.querySelector('[data-question-close]').click(); assert.equal(p.dlg.open,true);
- submit(p,true); await tick(); await tick(); assert.equal(calls,1); assert.ok(p.d.querySelector('#new-question')); assert.equal(p.dlg.open,true); assert.equal(p.d.querySelector('#body').value,'');
+ submit(p,true); await tick(); await tick(); assert.equal(calls,1); assert.ok(p.d.querySelector('#new-question')); assert.equal(p.dlg.open,true); assert.equal(p.d.querySelector('#body').value,''); assert.equal(p.d.querySelector('#score').value,'2.5'); assert.equal(p.d.activeElement.id,'body'); assert.match(p.d.querySelector('#question-dialog-status').textContent,/سؤال ذخیره شد/); assert.ok([...p.d.querySelectorAll('#qform button')].some(b=>b.type==='button'&&b.textContent==='انصراف'));
  fill(p); submit(p,false); await tick(); await tick(); assert.equal(calls,2); assert.equal(p.dlg.open,false); assert.ok(p.d.activeElement.hasAttribute('data-question-open')); p.close();
 });
 test('server validation keeps values and connects the field to its error',async()=>{

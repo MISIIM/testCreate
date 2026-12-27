@@ -8,7 +8,18 @@
   var status = document.getElementById("question-dialog-status");
   var listStatus = document.getElementById("question-list-status");
   var form = null, opener = null, dirty = false, busy = false, uncertain = false, loading = false;
+  var toastTimer = null;
   function message(text) { error.textContent = text; error.hidden = !text; }
+  function showToast(text) {
+    if (toastTimer) clearTimeout(toastTimer);
+    status.textContent = text || "";
+    status.classList.toggle("is-toast", !!text);
+    if (text) toastTimer = setTimeout(function () {
+      status.textContent = "";
+      status.classList.remove("is-toast");
+      toastTimer = null;
+    }, 2600);
+  }
   function close() {
     if (busy || loading) return;
     if (dirty && !window.confirm("تغییرات ذخیره نشده‌اند. از افزودن سؤال خارج می‌شوید؟")) return;
@@ -29,8 +40,10 @@
   }
   function resetForm() {
     var selectedType = form.querySelector('#type').value;
+    var selectedScore = form.querySelector('#score').value;
     form.reset();
     form.querySelector('#type').value = selectedType;
+    form.querySelector('#score').value = selectedScore;
     var rows = form.querySelectorAll('.p-question-option');
     for (var i = 4; i < rows.length; i++) rows[i].remove();
     form.querySelector('#type').dispatchEvent(new Event('change', {bubbles:true}));
@@ -65,7 +78,7 @@
     event.preventDefault();
     if (busy || uncertain) return;
     var again = event.submitter && event.submitter.value === 'again';
-    busy = true; message(''); status.textContent = 'در حال آماده‌سازی و ذخیره سؤال…';
+    busy = true; message(''); showToast(''); status.textContent = 'در حال آماده‌سازی و ذخیره سؤال…';
     var buttons = form.querySelectorAll('[type="submit"]');
     buttons.forEach(function (b) { b.disabled = true; });
     var sent = false;
@@ -91,9 +104,8 @@
       resetForm();
       try { await refreshList(); listStatus.textContent = 'سؤال ذخیره شد و به فهرست اضافه شد.'; }
       catch (_) { listStatus.textContent = 'سؤال ذخیره شد؛ برای دیدن فهرست تازه صفحه را بازخوانی کنید.'; }
-      status.textContent = 'سؤال ذخیره شد.';
-      if (again) form.querySelector('#type').focus();
-      else { dialog.close(); var button = document.querySelector('[data-question-open]'); if (button) button.focus(); }
+      if (again) { showToast('سؤال ذخیره شد.'); form.querySelector('#body').focus(); }
+      else { status.textContent = ''; dialog.close(); var button = document.querySelector('[data-question-open]'); if (button) button.focus(); }
     } catch (err) {
       if (sent) { uncertain = true; message('ارتباط قطع شد و نتیجه ذخیره مشخص نیست. پیش از تلاش مجدد فهرست سؤال‌ها را بررسی کنید.'); }
       else message((err && err.message) ? err.message : 'آماده‌سازی تصویر ناموفق بود؛ فایل را بررسی کنید.');
@@ -105,7 +117,7 @@
     }
   }
   async function open(link) {
-    opener = link; message(''); status.textContent = '';
+    opener = link; message(''); showToast('');
     dialog.showModal();
     if (form) { form.querySelector('#type').focus(); return; }
     loading = true; status.textContent = 'در حال دریافت فرم…';
@@ -120,6 +132,8 @@
       var again = document.createElement('button'); again.type = 'submit'; again.value = 'again';
       again.className = 'p-btn'; again.textContent = 'ذخیره و افزودن سؤال بعدی';
       form.querySelector('.p-actions').appendChild(again);
+      var cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'p-btn ghost'; cancel.textContent = 'انصراف'; cancel.addEventListener('click', close);
+      form.querySelector('.p-actions').appendChild(cancel);
       window.OmegaInitQuestion(form);
       form.addEventListener('input', function () { dirty = true; });
       form.addEventListener('change', function () { dirty = true; });

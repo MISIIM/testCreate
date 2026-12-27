@@ -198,4 +198,14 @@ func TestQuestionImageDescriptionIntegration(t *testing.T) {
 	if description != "chart description" {
 		t.Fatal("upload description lost")
 	}
+	// An image-only question without metadata remains explicitly unknown,
+	// rather than being incorrectly marked as decorative.
+	if w := upload("", "", ""); w.Code != http.StatusSeeOther {
+		t.Fatalf("optional image description: %d %s", w.Code, w.Body.String())
+	}
+	var unknown sql.NullString
+	must(d.SQL().QueryRow(`SELECT image_description FROM questions WHERE exam_id=$1 AND body_html_clean='' AND image_description IS NULL`, exam).Scan(&unknown))
+	if unknown.Valid {
+		t.Fatal("image without description was marked decorative")
+	}
 }
