@@ -30,3 +30,33 @@ domTest('date and time picker still populate labelled editable inputs', async ()
   d.querySelector('[data-pick=starts_time]').click(); d.querySelector('[data-time="12:30"]').click(); assert.equal(d.querySelector('#starts_time').value,'۱۲:۳۰');
   d.querySelector('#starts_time').value='17:45'; assert.equal(d.querySelector('#starts_time').value,'17:45'); w.close();
 });
+
+domTest('calendar uses Tehran date across midnight and a correct weekday grid', async () => {
+  const dom = new JSDOM('<input id="date" data-jdate><button type="button" data-pick="date">date</button>', {url:'https://example.test',runScripts:'outside-only',pretendToBeVisual:true});
+  const w=dom.window, NativeDate=w.Date;
+  w.Date=class extends NativeDate { constructor(...args) { super(...(args.length ? args : ['2025-03-20T20:45:00Z'])); } };
+  w.eval(script);
+  if(w.document.readyState==='loading') await new Promise(resolve=>w.document.addEventListener('DOMContentLoaded',resolve,{once:true}));
+  w.document.querySelector('[data-pick=date]').click();
+  assert.equal(w.document.querySelector('.jdp-title').textContent,'فروردین ۱۴۰۴');
+  assert.equal(w.document.querySelector('.is-today').dataset.day,'1');
+  // 21 March 2025 was Friday: six leading cells from Saturday.
+  const grid=[...w.document.querySelector('.jdp-grid').children];
+  assert.equal(grid.findIndex(el=>el.dataset.day==='1'),6);
+  w.document.querySelector('[data-today]').click();
+  assert.equal(w.document.querySelector('#date').value,'۱۴۰۴/۰۱/۰۱');
+  w.close();
+});
+
+domTest('calendar falls back gracefully if Tehran time zone is unavailable', async () => {
+  const dom = new JSDOM('<input id="date" data-jdate><button type="button" data-pick="date">date</button>', {url:'https://example.test',runScripts:'outside-only',pretendToBeVisual:true});
+  const w=dom.window, NativeDate=w.Date;
+  w.Date=class extends NativeDate { constructor(...args) { super(...(args.length ? args : [2025,2,21,12])); } };
+  w.Intl.DateTimeFormat=function(){throw new RangeError('unsupported time zone')};
+  w.eval(script);
+  if(w.document.readyState==='loading') await new Promise(resolve=>w.document.addEventListener('DOMContentLoaded',resolve,{once:true}));
+  w.document.querySelector('[data-pick=date]').click();
+  assert.equal(w.document.querySelector('.jdp-title').textContent,'فروردین ۱۴۰۴');
+  assert.equal(w.document.querySelector('.is-today').dataset.day,'1');
+  w.close();
+});

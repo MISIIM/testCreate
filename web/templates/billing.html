@@ -56,7 +56,7 @@
     {{if $d.OpenRequest}}
     <p class="p-note u-mt0">
       درخواست شما برای پلن <strong>{{$d.OpenRequest.PlanTitle}}</strong> در تاریخ
-      <span class="mono">{{$d.OpenRequest.CreatedAt}}</span> ثبت شده و در صف بررسی است.
+      <span class="mono" dir="ltr">{{$d.OpenRequest.CreatedAt}}</span> ثبت شده و در صف بررسی است.
       تا تأیید مدیر، پلن فعلی فعال می‌ماند.
     </p>
     {{else}}
@@ -79,7 +79,7 @@
               {{else if eq .Status "approved"}}<span class="b b-green">{{.StatusText}}</span>
               {{else}}<span class="b b-red">{{.StatusText}}</span>{{end}}
             </td>
-            <td class="mono u-muted">{{.CreatedAt}}</td>
+            <td class="mono u-muted" dir="ltr">{{.CreatedAt}}</td>
           </tr>
           {{end}}
         </tbody>

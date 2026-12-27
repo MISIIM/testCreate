@@ -24,7 +24,7 @@
     <div class="p-list-head">
       <div class="p-list-title">
         <strong>{{.Name}}</strong>
-        <span class="p-list-sub mono">{{.Slug}}</span>
+        <span class="p-list-sub mono" dir="ltr">{{.Slug}}</span>
       </div>
       <div class="p-list-badges">
         <span class="b b-blue">{{planName .PlanCode}}</span>
@@ -37,11 +37,11 @@
 
     <dl class="p-list-meta">
       <div><dt>مالک</dt><dd>{{.Owner}}</dd></div>
-      <div><dt>موبایل</dt><dd class="mono">{{.Mobile}}</dd></div>
+      <div><dt>موبایل</dt><dd class="mono" dir="ltr">{{.Mobile}}</dd></div>
       <div><dt>آزمون</dt><dd class="p-num">{{fa .Exams}}</dd></div>
       <div><dt>شرکت‌کننده</dt><dd class="p-num">{{fa .Attempts}}</dd></div>
       <div><dt>اعضا</dt><dd class="p-num">{{fa .Members}} از {{fa .Seats}}</dd></div>
-      <div><dt>تاریخ ثبت</dt><dd class="mono">{{.CreatedAt}}</dd></div>
+      <div><dt>تاریخ ثبت</dt><dd class="mono" dir="ltr">{{.CreatedAt}}</dd></div>
     </dl>
 
     <div class="p-list-actions">
