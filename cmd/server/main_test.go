@@ -118,7 +118,7 @@ func TestOTPConfigurationFailsClosedOutsideDevelopment(t *testing.T) {
 		env                string
 		exposed, sms, want bool
 	}{
-		{"production", true, true, false}, {"production", true, false, false}, {"production", false, true, false}, {"staging", true, true, false}, {"development", false, false, true},
+		{"production", true, true, false}, {"production", true, false, false}, {"production", false, true, false}, {"staging", true, true, false}, {"development", false, false, false},
 	} {
 		svc := auth.New(nil, logger, []byte("test"), false)
 		configureOTP(svc, &config.Config{Env: tc.env, ExposeOTP: tc.exposed, SMSEnabled: tc.sms}, logger)
@@ -183,7 +183,7 @@ func TestSMSIRConfigurationAndDevelopmentFailClosed(t *testing.T) {
 		{"disabled despite credentials", config.Config{Env: "production", SMSIRAPIKey: "key", SMSIRTemplateID: 123}, false, false},
 		{"invalid origin", config.Config{Env: "production", SMSEnabled: true, SMSIRAPIKey: "key", SMSIRTemplateID: 123, SMSIRBaseURL: "http://example.test"}, false, false},
 		{"development missing credentials", config.Config{Env: "development", SMSEnabled: true}, false, false},
-		{"development no SMS", config.Config{Env: "development"}, true, true},
+		{"development no SMS", config.Config{Env: "development"}, false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			svc := auth.New(nil, logger, []byte("test"), false)

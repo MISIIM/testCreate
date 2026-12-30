@@ -96,7 +96,7 @@ func (a *App) Members(w http.ResponseWriter, r *http.Request) {
 	}
 	err := a.DB.InScope(r.Context(), db.Scope{TenantID: u.TenantID, UserID: u.ID}, func(ctx context.Context, tx *sql.Tx) error {
 		rows, e := tx.QueryContext(ctx, `
-			SELECT m.user_id, u.full_name, u.mobile, m.role,
+			SELECT m.user_id, u.full_name, COALESCE(u.mobile,''), m.role,
 			       to_char(m.created_at, 'YYYY-MM-DD')
 			  FROM tenant_members m
 			  JOIN users u ON u.id = m.user_id

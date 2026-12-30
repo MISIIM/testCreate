@@ -133,6 +133,10 @@ func DummyVerify(password string) {
 // PasswordLogin ورود با شماره و رمز.
 func (s *Service) PasswordLogin(render Renderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if !s.OTPAvailable() {
+			http.NotFound(w, r)
+			return
+		}
 		mobile := NormalizeMobile(r.FormValue("mobile"))
 		pass := r.FormValue("password")
 		next := safeNext(r.FormValue("next"))
@@ -333,7 +337,7 @@ func (s *Service) finishLogin(w http.ResponseWriter, r *http.Request, uid, epoch
 	if err != nil {
 		s.Log.Error("Failed to load account", "err", err)
 		support, supportLink := s.Support()
-		render(w, r, "layout", "login", LoginData{Step: "password", Error: "خطای موقت؛ دوباره تلاش کن.", OTPAvailable: s.OTPAvailable(), Support: support, SupportURL: supportLink}, "ورود به OmegaForm")
+		render(w, r, "layout", "login", LoginData{Step: "email_login", Error: "خطای موقت؛ دوباره تلاش کن.", OTPAvailable: s.OTPAvailable(), EmailAvailable: s.Mailer != nil, Support: support, SupportURL: supportLink}, "ورود به OmegaForm")
 		return
 	}
 

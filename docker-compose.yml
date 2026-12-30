@@ -44,6 +44,17 @@ services:
       DB_MAX_OPEN: "12"
       TRUST_PROXY: "true"
       # راه تماس پشتیبانی (اختیاری). مقدار ذخیره‌شده در پنل مدیر بر این مقدم است.
+      SMS_ENABLED: ${SMS_ENABLED:-false}
+      SMSIR_API_KEY: ${SMSIR_API_KEY:-}
+      SMSIR_TEMPLATE_ID: ${SMSIR_TEMPLATE_ID:-}
+      SMSIR_PARAM_NAME: ${SMSIR_PARAM_NAME:-CODE}
+      SMSIR_BASE_URL: ${SMSIR_BASE_URL:-https://api.sms.ir}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_MODE: ${SMTP_MODE:-starttls}
       SUPPORT_CONTACT: ${SUPPORT_CONTACT:-}
       SUPPORT_URL: ${SUPPORT_URL:-}
     ports:

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/misiim/omegaform/internal/auth"
 	"github.com/misiim/omegaform/internal/config"
 	"github.com/misiim/omegaform/internal/db"
 	"github.com/misiim/omegaform/internal/httpx"
@@ -34,6 +35,14 @@ func TestRecoveryEndToEndWithoutJavaScript(t *testing.T) {
 		t.Fatal(err)
 	}
 	phone := fmt.Sprintf("09%09d", xid%1000000000)
+	email := fmt.Sprintf("recovery-%d@example.test", xid)
+	hash, err := auth.HashPassword("original-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = d.SQL().Exec(`INSERT INTO users(full_name,mobile,email,email_verified_at,password_hash) VALUES('Test User',$1,$2,now(),$3)`, phone, email, hash); err != nil {
+		t.Fatal(err)
+	}
 	t.Cleanup(func() {
 		d.SQL().Exec(`DELETE FROM tenants WHERE owner_user_id IN (SELECT id FROM users WHERE mobile=$1)`, phone)
 		d.SQL().Exec(`DELETE FROM users WHERE mobile=$1`, phone)
@@ -79,11 +88,11 @@ func TestRecoveryEndToEndWithoutJavaScript(t *testing.T) {
 		}
 		return match[1]
 	}
-	_, signup := get("/login?signup=1")
-	csrf := tokenFrom(signup)
-	resp, _ := post("/login/new", url.Values{"_csrf": {csrf}, "full_name": {"Test User"}, "mobile": {phone}, "password": {"original-password"}, "password2": {"original-password"}})
+	_, login := get("/login")
+	csrf := tokenFrom(login)
+	resp, _ := post("/login/email", url.Values{"_csrf": {csrf}, "email": {email}, "password": {"original-password"}})
 	if resp.StatusCode != http.StatusSeeOther {
-		t.Fatalf("signup returned %d", resp.StatusCode)
+		t.Fatalf("login returned %d", resp.StatusCode)
 	}
 	resp, security := get("/app/security")
 	if resp.StatusCode != 200 || !strings.Contains(security, "/app/security/generate") {
@@ -109,7 +118,7 @@ func TestRecoveryEndToEndWithoutJavaScript(t *testing.T) {
 	if resp.StatusCode != http.StatusSeeOther {
 		t.Fatalf("confirmation returned %d", resp.StatusCode)
 	}
-	resp, reset := post("/recovery", url.Values{"_csrf": {csrf}, "mobile": {phone}, "code": {codes[0][1]}, "password": {"replacement-password"}, "password2": {"replacement-password"}})
+	resp, reset := post("/recovery", url.Values{"_csrf": {csrf}, "mobile": {email}, "code": {codes[0][1]}, "password": {"replacement-password"}, "password2": {"replacement-password"}})
 	if resp.StatusCode != 200 || !strings.Contains(reset, "/login") || !strings.Contains(resp.Header.Get("Cache-Control"), "no-store") {
 		t.Fatalf("reset returned %d", resp.StatusCode)
 	}
@@ -117,7 +126,7 @@ func TestRecoveryEndToEndWithoutJavaScript(t *testing.T) {
 	if resp.StatusCode != http.StatusSeeOther || !strings.HasPrefix(resp.Header.Get("Location"), "/login") {
 		t.Fatalf("old session not revoked: %d", resp.StatusCode)
 	}
-	resp, _ = post("/login", url.Values{"_csrf": {csrf}, "mobile": {phone}, "password": {"replacement-password"}})
+	resp, _ = post("/login/email", url.Values{"_csrf": {csrf}, "email": {email}, "password": {"replacement-password"}})
 	if resp.StatusCode != http.StatusSeeOther {
 		t.Fatalf("login after reset returned %d", resp.StatusCode)
 	}

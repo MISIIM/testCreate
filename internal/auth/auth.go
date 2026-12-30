@@ -113,6 +113,7 @@ type Service struct {
 	OTPEnabled bool // ورود با کد پیامکی اصلاً در دسترس است (نیازمند سرویس پیامک)
 	SuperPhone string
 	Sender     Sender
+	Mailer     EmailSender
 
 	// راه تماس پشتیبانی که در صفحه ورود کنار «رمز را فراموش کردم» نشان
 	// داده می‌شود (ایمیل، تلفن یا آیدی پیام‌رسان). قابل تغییر در زمان
@@ -354,7 +355,7 @@ func (s *Service) load(ctx context.Context, token string) (*User, error) {
 	u := &User{ID: p.UID, TenantID: p.TID}
 	err = s.DB.InScope(ctx, db.Scope{TenantID: p.TID, UserID: p.UID}, func(ctx context.Context, tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, `
-			SELECT id, role, full_name, mobile, auth_epoch
+			SELECT id, role, full_name, COALESCE(mobile,''), auth_epoch
 			  FROM users WHERE id = $1 AND is_active AND deleted_at IS NULL AND auth_epoch = $2`, p.UID, p.Epoch).
 			Scan(&u.ID, &u.Role, &u.FullName, &u.Mobile, &u.AuthEpoch); err != nil {
 			return err
@@ -484,7 +485,7 @@ func (s *Service) loadFor(ctx context.Context, uid, tid int64) (*User, error) {
 	u := &User{ID: uid, TenantID: tid}
 	err := s.DB.InScope(ctx, db.Scope{TenantID: tid, UserID: uid}, func(ctx context.Context, tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx, `
-			SELECT id, role, full_name, mobile, auth_epoch FROM users
+			SELECT id, role, full_name, COALESCE(mobile,''), auth_epoch FROM users
 			 WHERE id = $1 AND is_active AND deleted_at IS NULL`, uid).
 			Scan(&u.ID, &u.Role, &u.FullName, &u.Mobile, &u.AuthEpoch); err != nil {
 			return err

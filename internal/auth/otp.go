@@ -273,7 +273,7 @@ func (s *Service) loadByIDs(ctx context.Context, uid, tid int64) (*User, error) 
 	u := &User{ID: uid, TenantID: tid}
 	err := s.DB.InScope(ctx, db.Scope{TenantID: tid, UserID: uid}, func(ctx context.Context, tx *sql.Tx) error {
 		if err := tx.QueryRowContext(ctx,
-			`SELECT id, role, full_name, mobile, auth_epoch FROM users WHERE id = $1`, uid).
+			`SELECT id, role, full_name, COALESCE(mobile,''), auth_epoch FROM users WHERE id = $1`, uid).
 			Scan(&u.ID, &u.Role, &u.FullName, &u.Mobile, &u.AuthEpoch); err != nil {
 			return err
 		}
@@ -329,13 +329,16 @@ type LoginData struct {
 	// Step: password | signup | mobile | code
 	Step string
 	// Tab: password | otp  (تب فعال)
-	Tab          string
-	Mobile       string
-	FullName     string
-	DevCode      string
-	Error        string
-	Next         string
-	OTPAvailable bool
+	Tab            string
+	Mobile         string
+	FullName       string
+	DevCode        string
+	Error          string
+	Next           string
+	OTPAvailable   bool
+	EmailAvailable bool
+	Email          string
+	Success        string
 	// Support راه تماس پشتیبانی برای بازیابی رمز است (خالی = پشتیبانی تنظیم نشده).
 	Support    string
 	SupportURL string
@@ -353,18 +356,19 @@ func (s *Service) LoginGet(render Renderer) http.HandlerFunc {
 		}
 		support, supportLink := s.Support()
 		d := LoginData{
-			Step: "password", Tab: "password",
-			Next: safeNext(r.URL.Query().Get("next")), OTPAvailable: s.OTPAvailable(),
+			Step: "email_login", Tab: "email",
+			Next: safeNext(r.URL.Query().Get("next")), OTPAvailable: s.OTPAvailable(), EmailAvailable: s.Mailer != nil,
 			Support: support, SupportURL: supportLink,
 		}
 		q := r.URL.Query()
 		switch {
+		case q.Get("tab") == "phone" && d.OTPAvailable:
+			d.Step, d.Tab = "password", "password"
 		case q.Get("tab") == "otp" && d.OTPAvailable:
 			d.Step, d.Tab = "mobile", "otp"
 		case q.Get("signup") == "1" || q.Get("step") == "signup":
 			// ورود مستقیم به فرم ساخت حساب (دکمهٔ «شروع رایگان» و لینک ثبت‌نام).
-			d.Step = "signup"
-			d.Mobile = NormalizeMobile(q.Get("mobile"))
+			d.Step = "email_signup"
 		}
 		// پشتیبانی از تابع کمکی برای ساخت لینک: اگر SUPPORT_URL نبود ولی
 		// SUPPORT_CONTACT شماره موبایل بود، پیوند wa.me ساخته می‌شود.
