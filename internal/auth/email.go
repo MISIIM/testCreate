@@ -26,6 +26,7 @@ func (s *Service) emailShow(w http.ResponseWriter, r *http.Request, render Rende
 	recoveryNoStore(w)
 	d.OTPAvailable = s.OTPAvailable()
 	d.EmailAvailable = s.Mailer != nil
+	d.SignupOpen = s.SignupOpen()
 	d.Support, d.SupportURL = s.Support()
 	render(w, r, "layout", "login", d, "ورود به OmegaForm")
 }
@@ -121,7 +122,10 @@ func (s *Service) EmailSignup(render Renderer) http.HandlerFunc {
 		pass := r.FormValue("password")
 		next := safeNext(r.FormValue("next"))
 		d := LoginData{Step: "email_signup", Email: email, FullName: name, Next: next}
-		if s.Mailer == nil {
+		if !s.SignupOpen() {
+			d.Error = "ثبت‌نام جدید فعلاً بسته است."
+			d.Step = "email_login"
+		} else if s.Mailer == nil {
 			d.Error = "ارسال ایمیل در حال حاضر فعال نیست."
 		} else if !validEmail(email) {
 			d.Error = "ایمیل معتبر وارد کن."
@@ -204,6 +208,12 @@ func (s *Service) EmailSignupVerify(render Renderer) http.HandlerFunc {
 		next := safeNext(r.FormValue("next"))
 		d := LoginData{Step: "email_verify", Email: email, Next: next}
 		c, e := r.Cookie(emailSignupCookie)
+		if !s.SignupOpen() {
+			d.Error = "ثبت‌نام جدید فعلاً بسته است."
+			d.Step = "email_login"
+			s.emailShow(w, r, render, d)
+			return
+		}
 		if e != nil || len(c.Value) != 64 || !validEmail(email) || !s.allowPair(r, "email-verify", email, 40, 10) {
 			d.Error = "کد نامعتبر یا منقضی است؛ دوباره ثبت‌نام کن."
 			s.emailShow(w, r, render, d)

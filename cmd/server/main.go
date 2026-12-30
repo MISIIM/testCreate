@@ -444,7 +444,7 @@ func allowLargeRequestBody(r *http.Request) bool {
 	if r.Method != http.MethodPost {
 		return false
 	}
-	if r.URL.Path == "/admin/system/branding" || r.URL.Path == "/admin/media/upload" || r.URL.Path == "/app/participants/groups/import" || isGroupPreviewForm(r) {
+	if r.URL.Path == "/admin/settings/branding" || r.URL.Path == "/admin/system/branding" || r.URL.Path == "/admin/media/upload" || r.URL.Path == "/app/participants/groups/import" || isGroupPreviewForm(r) {
 		return true
 	}
 	return strings.HasPrefix(r.URL.Path, "/app/exams/") && strings.HasSuffix(r.URL.Path, "/questions")
@@ -562,6 +562,7 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 		// مقدار ذخیره‌شده در پنل، همیشه بر متغیر محیطی مقدم است.
 		authSvc.SetSupportContact(v, "")
 	}
+	authSvc.LoadSiteFlags(context.Background())
 
 	renderAuth := func(w http.ResponseWriter, req *http.Request, layout, page string, data any, title string) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -699,6 +700,7 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	adm := &admin.App{DB: database, Log: log, R: r, Env: cfg.Env, Addr: cfg.Addr, UploadDir: cfg.MediaDir,
 		EnvSupportFn:                 func() string { return cfg.SupportContact },
 		SMSRecoveryProviderAvailable: authSvc.OTPEnabled && !authSvc.ExposeOTP && authSvc.Sender != nil,
+		EmailProviderAvailable:       authSvc.Mailer != nil,
 		SaveSetting: func(ctx context.Context, key, value string) error {
 			var uid int64
 			if u := auth.From(ctx); u != nil {
@@ -717,6 +719,7 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 					authSvc.SetSupportContact(value, "")
 				}
 			}
+			authSvc.ApplySiteSetting(key, value)
 			if key == "site_name" || key == "site_description" || key == "site_color" {
 				name, _ := database.Setting(ctx, "site_name")
 				desc, _ := database.Setting(ctx, "site_description")
@@ -730,6 +733,12 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	mux.Handle("GET /admin/requests", super(http.HandlerFunc(adm.Requests)))
 	mux.Handle("POST /admin/requests/{id}", super(http.HandlerFunc(adm.ResolveRequest)))
 	mux.Handle("GET /admin/system", super(http.HandlerFunc(adm.System)))
+	mux.Handle("GET /admin/settings", super(http.HandlerFunc(adm.Settings)))
+	mux.Handle("POST /admin/settings/support", super(http.HandlerFunc(adm.SaveSupport)))
+	mux.Handle("POST /admin/settings/sms-recovery", super(http.HandlerFunc(adm.SaveSMSRecovery)))
+	mux.Handle("POST /admin/settings/branding", super(http.HandlerFunc(adm.SaveBranding)))
+	mux.Handle("POST /admin/settings/access", super(http.HandlerFunc(adm.SaveAccess)))
+	mux.Handle("POST /admin/settings/plans", super(http.HandlerFunc(adm.SavePlans)))
 	mux.Handle("POST /admin/system/support", super(http.HandlerFunc(adm.SaveSupport)))
 	mux.Handle("POST /admin/system/sms-recovery", super(http.HandlerFunc(adm.SaveSMSRecovery)))
 	mux.Handle("POST /admin/system/branding", super(http.HandlerFunc(adm.SaveBranding)))
@@ -794,6 +803,7 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	h = httpx.Security(h)
 	h = m.Middleware(h)
 	h = authSvc.CSRF(h)
+	h = authSvc.MaintenanceGate(h)
 	h = authSvc.Middleware(h)
 	h = limitGroupPreviewForm(h)
 	// سقف بدنه باید بیرون CSRF باشد تا حتی خواندن فیلد توکن، بدنه نامحدود نخواند.

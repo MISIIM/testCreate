@@ -172,6 +172,9 @@ func (s *Service) EnsureAccount(ctx context.Context, mobile, fullName string) (*
 			  WHERE mobile = $1 AND deleted_at IS NULL`, mobile).Scan(&uid, &role, &name)
 	})
 	if errors.Is(err, sql.ErrNoRows) {
+		if !s.SignupOpen() {
+			return nil, errSignupClosed
+		}
 		if strings.TrimSpace(fullName) == "" {
 			fullName = "کاربر " + mobile[len(mobile)-4:]
 		}
@@ -228,8 +231,10 @@ func (s *Service) ensureTenant(ctx context.Context, uid int64, fullName string) 
 	err = s.DB.InScope(ctx, db.Scope{UserID: uid}, func(ctx context.Context, tx *sql.Tx) error {
 		return tx.QueryRowContext(ctx, `
 			INSERT INTO tenants (name, slug, owner_user_id, plan_id)
-			VALUES ($1, $2, $3, (SELECT id FROM plans WHERE code = 'free'))
-			RETURNING id`, tenantName, slug, uid).Scan(&tid)
+			VALUES ($1, $2, $3, COALESCE(
+				(SELECT id FROM plans WHERE code = $4 AND is_active LIMIT 1),
+				(SELECT id FROM plans WHERE code = 'free' LIMIT 1)))
+			RETURNING id`, tenantName, slug, uid, s.DefaultPlanCode()).Scan(&tid)
 	})
 	if err != nil {
 		return 0, fmt.Errorf("auth: ساخت فضای کار: %w", err)
@@ -337,6 +342,7 @@ type LoginData struct {
 	Next           string
 	OTPAvailable   bool
 	EmailAvailable bool
+	SignupOpen     bool
 	Email          string
 	Success        string
 	// Support راه تماس پشتیبانی برای بازیابی رمز است (خالی = پشتیبانی تنظیم نشده).
@@ -358,6 +364,7 @@ func (s *Service) LoginGet(render Renderer) http.HandlerFunc {
 		d := LoginData{
 			Step: "email_login", Tab: "email",
 			Next: safeNext(r.URL.Query().Get("next")), OTPAvailable: s.OTPAvailable(), EmailAvailable: s.Mailer != nil,
+			SignupOpen: s.SignupOpen(),
 			Support: support, SupportURL: supportLink,
 		}
 		q := r.URL.Query()
@@ -367,8 +374,11 @@ func (s *Service) LoginGet(render Renderer) http.HandlerFunc {
 		case q.Get("tab") == "otp" && d.OTPAvailable:
 			d.Step, d.Tab = "mobile", "otp"
 		case q.Get("signup") == "1" || q.Get("step") == "signup":
-			// ورود مستقیم به فرم ساخت حساب (دکمهٔ «شروع رایگان» و لینک ثبت‌نام).
-			d.Step = "email_signup"
+			if !s.SignupOpen() {
+				d.Error = "ثبت‌نام جدید فعلاً بسته است."
+			} else {
+				d.Step = "email_signup"
+			}
 		}
 		// پشتیبانی از تابع کمکی برای ساخت لینک: اگر SUPPORT_URL نبود ولی
 		// SUPPORT_CONTACT شماره موبایل بود، پیوند wa.me ساخته می‌شود.
@@ -474,10 +484,15 @@ func (s *Service) LoginVerify(render Renderer) http.HandlerFunc {
 
 		u, err := s.EnsureAccount(r.Context(), mobile, fullName)
 		if err != nil {
-			s.Log.Error("Failed to create account", "err", err)
+			msg := "ساخت حساب ناموفق بود. دوباره تلاش کن."
+			if errors.Is(err, errSignupClosed) {
+				msg = "ثبت‌نام جدید فعلاً بسته است."
+			} else {
+				s.Log.Error("Failed to create account", "err", err)
+			}
 			render(w, r, "layout", "login", LoginData{
 				Step: "code", Tab: "otp", Mobile: mobile, Next: next,
-				Error: "ساخت حساب ناموفق بود. دوباره تلاش کن.", OTPAvailable: true,
+				Error: msg, OTPAvailable: true,
 			}, "ورود به OmegaForm")
 			return
 		}

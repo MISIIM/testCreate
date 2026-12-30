@@ -124,6 +124,9 @@ type Service struct {
 	supportURL     string
 	supportMu      sync.RWMutex
 
+	flagsOnce sync.Once
+	site      *siteFlags
+
 	// RequireAuthForMultipart rejects unauthenticated multipart uploads before
 	// CSRF parses the request body onto temporary disk.
 	RequireAuthForMultipart func(*http.Request) bool

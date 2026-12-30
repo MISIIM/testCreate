@@ -27,7 +27,7 @@
           <div class="auth-field"><label class="auth-label" for="password">رمز عبور</label><input class="auth-input is-ltr" id="password" name="password" type="password" autocomplete="current-password" required></div>
           <button class="auth-submit" type="submit">ورود</button>
         </form>
-        <p class="auth-alt"><a href="/recovery">فراموشی رمز</a> {{if $d.EmailAvailable}} · <a href="/login?signup=1">ساخت حساب</a>{{end}}{{if $d.OTPAvailable}} · <a href="/login?tab=phone">ورود با موبایل و رمز</a> · <a href="/login?tab=otp">ورود با کد پیامکی</a>{{end}}</p>
+        <p class="auth-alt"><a href="/recovery">فراموشی رمز</a> {{if and $d.EmailAvailable $d.SignupOpen}} · <a href="/login?signup=1">ساخت حساب</a>{{end}}{{if $d.OTPAvailable}} · <a href="/login?tab=phone">ورود با موبایل و رمز</a> · <a href="/login?tab=otp">ورود با کد پیامکی</a>{{end}}</p>
       {{else if eq $d.Step "email_signup"}}
         <h1 class="auth-title">ساخت حساب با ایمیل</h1>
         <p class="auth-sub">ایمیل فقط یک‌بار هنگام ساخت حساب تأیید می‌شود؛ سپس با رمز وارد می‌شوی.</p>

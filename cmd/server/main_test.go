@@ -19,6 +19,7 @@ func TestAllowLargeRequestBody(t *testing.T) {
 		method, path string
 		want         bool
 	}{
+		{http.MethodPost, "/admin/settings/branding", true},
 		{http.MethodPost, "/admin/system/branding", true},
 		{http.MethodPost, "/admin/media/upload", true},
 		{http.MethodPost, "/app/participants/groups/import", true},
