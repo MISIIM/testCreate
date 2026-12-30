@@ -34,6 +34,7 @@ type App struct {
 	// بداند مقدار نمایش‌داده‌شده از env آمده یا از دیتابیس. تست‌پذیر است.
 	EnvSupportFn                 func() string
 	SMSRecoveryProviderAvailable bool
+	EmailProviderAvailable       bool
 }
 
 func (a *App) render(w http.ResponseWriter, r *http.Request, page, title, desc string, data any) {
@@ -463,12 +464,12 @@ type sysData struct {
 	Counts  sysCounts
 	Runtime sysRuntime
 	Plans   []planSlice
-	// Support متن پشتیبانی است؛ مقدار مؤثر یا توضیح اینکه از متغیر محیطی آمده.
-	Support      string
-	SupportNote  string
-	SupportSaved bool
-	// SupportFromEnv یعنی هنوز چیزی در پنل ذخیره نشده و مقدار نمایش‌داده‌شده
-	// از متغیر محیطی می‌آید؛ ذخیره‌کردن فرم آن را دائمی می‌کند.
+}
+
+type settingsData struct {
+	Support                      string
+	SupportNote                  string
+	SupportSaved                 bool
 	SupportFromEnv               bool
 	SiteName                     string
 	SiteDescription              string
@@ -478,6 +479,14 @@ type sysData struct {
 	SMSRecoveryEnabled           bool
 	SMSRecoveryProviderAvailable bool
 	SMSRecoverySaved             bool
+	EmailProviderAvailable       bool
+	SignupOpen                   bool
+	Maintenance                  bool
+	DefaultPlan                  string
+	AccessSaved                  bool
+	PlansSaved                   bool
+	PlanCatalog                  []PlanEdit
+	Audit                        []AuditRow
 }
 
 type planSlice struct {
@@ -589,23 +598,34 @@ func (a *App) System(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
+	a.render(w, r, "admin_system", "سلامت سامانه — پنل مدیر", "نسخه، منابع، دیتابیس و توزیع پلن‌ها.", d)
+}
+
+// Settings هویت سایت، پشتیبانی و وضعیت اتصال سرویس‌های خارجی را نشان می‌دهد.
+func (a *App) Settings(w http.ResponseWriter, r *http.Request) {
+	d := settingsData{
+		SMSRecoveryProviderAvailable: a.SMSRecoveryProviderAvailable,
+		EmailProviderAvailable:       a.EmailProviderAvailable,
+		SupportSaved:                 r.URL.Query().Get("ok") == "support",
+		BrandSaved:                   r.URL.Query().Get("ok") == "branding",
+		SMSRecoverySaved:             r.URL.Query().Get("ok") == "sms-recovery",
+		AccessSaved:                  r.URL.Query().Get("ok") == "access",
+		PlansSaved:                   r.URL.Query().Get("ok") == "plans",
+	}
 	for _, field := range []string{"logo", "favicon"} {
 		if importErr := a.importLegacyBrandFile(r.Context(), field); importErr != nil {
 			a.Log.Warn("Failed to migrate legacy branding image to media library", "field", field, "err", importErr)
 		}
 	}
+	var err error
 	d.BrandMedia, err = a.loadBrandMedia(r.Context())
 	if err != nil {
 		a.Log.Error("Failed to read branding media", "err", err)
 		a.fail(w, r, err)
 		return
 	}
-	d.SupportSaved = r.URL.Query().Get("ok") == "support"
-	d.BrandSaved = r.URL.Query().Get("ok") == "branding"
 	smsSetting, _ := a.DB.Setting(r.Context(), "sms_recovery_enabled")
 	d.SMSRecoveryEnabled = smsSetting == "true"
-	d.SMSRecoveryProviderAvailable = a.SMSRecoveryProviderAvailable
-	d.SMSRecoverySaved = r.URL.Query().Get("ok") == "sms-recovery"
 	d.SiteName, _ = a.DB.Setting(r.Context(), "site_name")
 	if d.SiteName == "" {
 		d.SiteName = "OmegaForm"
@@ -615,8 +635,6 @@ func (a *App) System(w http.ResponseWriter, r *http.Request) {
 	if d.SiteColor == "" {
 		d.SiteColor = "#2563eb"
 	}
-	// ارزش مؤثر = آنچه در پنل ذخیره شده، وگرنه متغیر محیطی، وگرنه خالی.
-	// فرم عمداً مقدار مؤثر را نشان می‌دهد تا مدیر ببیند کاربر چه می‌بیند.
 	if v, e := a.DB.Setting(r.Context(), "support_contact"); e == nil && v != "" {
 		d.Support = v
 	} else if envSupport := a.EnvSupport(); envSupport != "" {
@@ -626,7 +644,12 @@ func (a *App) System(w http.ResponseWriter, r *http.Request) {
 	} else if e == nil {
 		d.SupportNote = "هنوز راه تماسی تنظیم نشده؛ کاربری که رمزش را فراموش کند راه تماسی نمی‌بیند."
 	}
-	a.render(w, r, "admin_system", "تنظیمات سایت — پنل مدیر", "لوگو، هویت بصری، اطلاعات تماس و وضعیت سامانه.", d)
+	if err := a.fillOperatorSettings(r.Context(), &d); err != nil {
+		a.Log.Error("Failed to load operator settings", "err", err)
+		a.fail(w, r, err)
+		return
+	}
+	a.render(w, r, "admin_settings", "تنظیمات سایت — پنل مدیر", "هویت سایت، ثبت‌نام، پلن‌ها و وضعیت اتصال.", d)
 }
 
 // EnvSupport اگر تابع تزریق نشده باشد رشته خالی می‌دهد (بدون panic).
@@ -653,7 +676,7 @@ func (a *App) SaveSupport(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/admin/system?ok=support", http.StatusSeeOther)
+	http.Redirect(w, r, "/admin/settings?ok=support", http.StatusSeeOther)
 }
 
 // SaveSMSRecovery stores the administrator's preference. It does not create
@@ -683,5 +706,5 @@ func (a *App) SaveSMSRecovery(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/admin/system?ok=sms-recovery", http.StatusSeeOther)
+	http.Redirect(w, r, "/admin/settings?ok=sms-recovery", http.StatusSeeOther)
 }

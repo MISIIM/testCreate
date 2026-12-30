@@ -1,84 +1,4 @@
 {{define "content"}}
-<div class="p-card">
-  <div class="p-card-head">
-    <h2>تنظیمات عمومی سایت</h2>
-    {{if .Data.BrandSaved}}<span class="b b-green">ذخیره شد</span>{{end}}
-  </div>
-  <p class="p-note u-mt0">لوگو و تنظیمات این بخش در صفحه‌های عمومی، ورود و پنل‌ها به‌روزرسانی می‌شوند. برای وضوح در اندازه کوچک، نشان مربعیِ بدون نوشته با پس‌زمینه شفاف (PNG) پیشنهاد می‌شود.</p>
-  <p class="u-mt3"><a class="p-btn sm" href="/admin/media">مدیریت کتابخانهٔ چندرسانه‌ای</a></p>
-  <form method="post" action="/admin/system/branding" enctype="multipart/form-data" class="p-form">
-    <input type="hidden" name="_csrf" value="{{.CSRF}}">
-    <div class="p-form-grid">
-      <label class="p-field-sm p-field-grow" for="site_name"><span class="p-field-label">نام سایت</span>
-        <input class="p-input" id="site_name" name="site_name" maxlength="60" required value="{{.Data.SiteName}}" placeholder="OmegaForm">
-      </label>
-      <label class="p-field-sm p-field-grow" for="support_contact"><span class="p-field-label">راه تماس پشتیبانی{{if .Data.SupportFromEnv}} <span class="b b-amber">از متغیر محیطی</span>{{end}}</span>
-        <input class="p-input" id="support_contact" name="support_contact" maxlength="120" dir="auto" value="{{.Data.Support}}" placeholder="ایمیل، تلفن یا شناسه پیام‌رسان">
-      </label>
-    </div>
-    <label class="p-field" for="site_description"><span class="p-field-label">توضیحات کوتاه سایت</span>
-      <textarea class="p-textarea" id="site_description" name="site_description" maxlength="240" rows="2" placeholder="توضیحی کوتاه دربارهٔ سایت">{{.Data.SiteDescription}}</textarea>
-    </label>
-    <div class="p-form-grid">
-      <label class="p-field-sm" for="site_color"><span class="p-field-label">رنگ اصلی برند</span>
-        <input class="p-input" id="site_color" name="site_color" type="color" value="{{.Data.SiteColor}}" style="height:46px;padding:5px">
-      </label>
-      <label class="p-field-sm p-field-grow" for="site_logo"><span class="p-field-label">بارگذاری لوگو (PNG/JPEG، حداکثر ۱۰ مگابایت)</span>
-        <input class="p-input" id="site_logo" name="logo" type="file" accept="image/png,image/jpeg">
-      </label>
-      <div class="p-field-sm"><span class="p-field-label">پیش‌نمایش لوگو</span><img src="/site-assets/logo" alt="لوگوی فعلی سایت" style="width:64px;height:64px;object-fit:contain"></div>
-    </div>
-    <div class="p-form-grid">
-      <label class="p-field-sm p-field-grow" for="site_favicon"><span class="p-field-label">بارگذاری آیکن مرورگر (PNG/JPEG، حداکثر ۱۰ مگابایت)</span>
-        <input class="p-input" id="site_favicon" name="favicon" type="file" accept="image/png,image/jpeg">
-      </label>
-      <div class="p-field-sm"><span class="p-field-label">پیش‌نمایش آیکن</span><img src="/site-assets/favicon" alt="آیکن فعلی سایت" style="width:40px;height:40px;object-fit:contain"></div>
-    </div>
-    <div class="p-form-submit"><button class="p-btn primary" type="submit">ذخیره تنظیمات</button></div>
-  </form>
-
-  <details class="brand-library-picker">
-    <summary>انتخاب لوگو از کتابخانه</summary>
-    {{if .Data.BrandMedia}}
-    <div class="brand-library-grid">
-      {{range .Data.BrandMedia}}
-      <form method="post" action="/admin/media/{{.ID}}/logo?from=settings" class="brand-library-choice">
-        <input type="hidden" name="_csrf" value="{{$.CSRF}}">
-        <img src="{{.URL}}" alt="پیش‌نمایش {{.Name}}">
-        <span title="{{.Name}}">{{.Name}}</span><button class="p-btn sm" type="submit">انتخاب لوگو</button>
-      </form>
-      {{end}}
-    </div>
-    {{else}}<p class="p-note">کتابخانه خالی است؛ ابتدا تصویری را از بخش کتابخانه بارگذاری کنید.</p>{{end}}
-  </details>
-
-  <details class="brand-library-picker">
-    <summary>انتخاب آیکن مرورگر از کتابخانه</summary>
-    {{if .Data.BrandMedia}}
-    <div class="brand-library-grid">
-      {{range .Data.BrandMedia}}
-      <form method="post" action="/admin/media/{{.ID}}/favicon?from=settings" class="brand-library-choice">
-        <input type="hidden" name="_csrf" value="{{$.CSRF}}">
-        <img src="{{.URL}}" alt="پیش‌نمایش {{.Name}}">
-        <span title="{{.Name}}">{{.Name}}</span><button class="p-btn sm ghost" type="submit">انتخاب آیکن</button>
-      </form>
-      {{end}}
-    </div>
-    {{else}}<p class="p-note">کتابخانه خالی است؛ ابتدا تصویری را از بخش کتابخانه بارگذاری کنید.</p>{{end}}
-  </details>
-</div>
-
-<div class="p-card">
-  <div class="p-card-head"><h2>بازیابی رمز با پیامک</h2>{{if .Data.SMSRecoverySaved}}<span class="b b-green">ذخیره شد</span>{{end}}</div>
-  <p>این گزینه فقط پس از تأیید جدید شماره با یک پیامک واقعی قابل استفاده است. تأییدهای قدیمی و کدهای نمایشی محیط توسعه برای بازیابی معتبر نیستند؛ شماره‌های ثبت‌نام‌شده با رمز نیز تأیید نشده‌اند.</p>
-  {{if .Data.SMSRecoveryProviderAvailable}}<p>فرستنده پیامک آماده است.</p>{{else}}<p class="p-alert">در حال حاضر فرستنده پیامک متصل نیست؛ حتی با فعال‌کردن گزینه، بازیابی پیامکی در دسترس کاربران قرار نمی‌گیرد. اتصال و پیکربندی فرستنده واقعی بعداً لازم است.</p>{{end}}
-  <form method="post" action="/admin/system/sms-recovery">
-    <input type="hidden" name="_csrf" value="{{.CSRF}}">
-    <label><input type="checkbox" name="sms_recovery_enabled" value="true" {{if .Data.SMSRecoveryEnabled}}checked{{end}}> اجازه بازیابی رمز از طریق پیامک پس از اتصال سرویس</label>
-    <button class="p-btn primary" type="submit">ذخیره تنظیم بازیابی</button>
-  </form>
-</div>
-
 <div class="p-grid cols-2">
 
   <div class="p-card">
@@ -161,6 +81,4 @@
   </div>
   <p class="p-note">شمارش بر اساس پلن مؤثر است؛ مشتری‌ای که دوره آزمایشی‌اش تمام شده «رایگان» حساب می‌شود.</p>
 </div>
-
-
 {{end}}

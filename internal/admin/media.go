@@ -399,7 +399,7 @@ func (a *App) UseMediaAsBrand(w http.ResponseWriter, r *http.Request) {
 		_ = os.Remove(filepath.Join(a.UploadDir, "site-branding", field+"."+ext))
 	}
 	if r.URL.Query().Get("from") == "settings" {
-		http.Redirect(w, r, "/admin/system?ok=branding", http.StatusSeeOther)
+		http.Redirect(w, r, "/admin/settings?ok=branding", http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, "/admin/media?ok="+field, http.StatusSeeOther)

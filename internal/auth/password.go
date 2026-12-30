@@ -222,6 +222,10 @@ func (s *Service) PasswordCreate(render Renderer) http.HandlerFunc {
 			}, title)
 		}
 
+		if !s.SignupOpen() {
+			show("password", "ثبت‌نام جدید فعلاً بسته است.")
+			return
+		}
 		if !ValidMobile(mobile) {
 			show("password", "شماره موبایل معتبر نیست.")
 			return

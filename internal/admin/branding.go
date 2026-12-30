@@ -103,7 +103,7 @@ func (a *App) SaveBranding(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	web.SetSiteBranding(name, desc, color)
-	http.Redirect(w, r, "/admin/system?ok=branding", http.StatusSeeOther)
+	http.Redirect(w, r, "/admin/settings?ok=branding", http.StatusSeeOther)
 }
 
 func (a *App) storeBrandFile(w http.ResponseWriter, r *http.Request, field string) error {
