@@ -1008,9 +1008,15 @@ LOG_FORMAT=json
 
 # ورود با شماره موبایل و کد یک‌بارمصرف است. این شماره نقش مدیر کل می‌گیرد.
 SUPER_ADMIN_PHONE=${ADMIN_PHONE}
-# ورود پیش‌فرض با «شماره موبایل + رمز عبور» است؛ به پیامک نیازی ندارد.
-# No SMS provider is bundled; SMS login remains disabled until one is implemented.
+# ورود موبایل نیازمند فعال‌سازی و تنظیم سرویس پیامک است.
 SMS_ENABLED=false
+# ایمیل تأیید: تنظیمات SMTP را پیش از ثبت‌نام ایمیلی تکمیل کنید.
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_USERNAME=
+SMTP_PASSWORD=
+SMTP_FROM=
+SMTP_MODE=starttls
 # Development-only OTP display; ignored outside development.
 EXPOSE_OTP=false
 EOF

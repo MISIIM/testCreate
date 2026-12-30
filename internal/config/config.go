@@ -39,6 +39,12 @@ type Config struct {
 	SMSIRTemplateID    int
 	SMSIRParamName     string
 	SMSIRBaseURL       string
+	SMTPHost           string
+	SMTPPort           string
+	SMTPUsername       string
+	SMTPPassword       string
+	SMTPFrom           string
+	SMTPMode           string
 	SupportContact     string // راه تماس پشتیبانی برای «رمز را فراموش کردم» (ایمیل/تلفن/آیدی)
 	SupportURL         string // لینک تماس پشتیبانی (اختیاری)؛ پیش‌فرض پیوند wa.me اگر تلفن باشد
 }
@@ -71,6 +77,12 @@ func Load() (*Config, error) {
 		SMSIRTemplateID:    envInt("SMSIR_TEMPLATE_ID", 0),
 		SMSIRParamName:     env("SMSIR_PARAM_NAME", "CODE"),
 		SMSIRBaseURL:       env("SMSIR_BASE_URL", "https://api.sms.ir"),
+		SMTPHost:           strings.TrimSpace(os.Getenv("SMTP_HOST")),
+		SMTPPort:           env("SMTP_PORT", "587"),
+		SMTPUsername:       os.Getenv("SMTP_USERNAME"),
+		SMTPPassword:       os.Getenv("SMTP_PASSWORD"),
+		SMTPFrom:           strings.TrimSpace(os.Getenv("SMTP_FROM")),
+		SMTPMode:           env("SMTP_MODE", "starttls"),
 		SupportContact:     strings.TrimSpace(os.Getenv("SUPPORT_CONTACT")),
 		SupportURL:         strings.TrimSpace(os.Getenv("SUPPORT_URL")),
 	}

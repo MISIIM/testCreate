@@ -226,6 +226,7 @@ func TestSignupCannotClaimExistingOrSuperPhone(t *testing.T) {
 
 func TestConcurrentSignupCreatesOneAccountAndPreservesPassword(t *testing.T) {
 	s := testService(t)
+	s.OTPEnabled, s.ExposeOTP = true, true
 	var xid int64
 	if e := s.DB.SQL().QueryRow(`SELECT txid_current()`).Scan(&xid); e != nil {
 		t.Fatal(e)

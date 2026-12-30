@@ -1,5 +1,27 @@
 {{define "content"}}
   <div class="p-stack">
+    {{if .Data.Error}}<div class="p-alert err" role="alert">{{.Data.Error}}</div>{{end}}
+    {{if .Data.Success}}<div class="p-alert ok" role="status">{{.Data.Success}}</div>{{end}}
+    <section class="p-card" aria-labelledby="sec-email-title">
+      <h2 id="sec-email-title">اتصال ایمیل به همین حساب</h2>
+      {{if .Data.CurrentEmail}}<p class="p-hint">ایمیل تأییدشده: <strong dir="ltr">{{.Data.CurrentEmail}}</strong></p>{{else}}<p class="p-hint">ایمیل تأییدشده‌ای ثبت نشده است.</p>{{end}}
+      <p class="p-hint">پس از تأیید مالکیت ایمیل، با همان رمز حساب می‌توانی وارد شوی. اگر حساب رمز ندارد، در مرحله تأیید یک رمز جدید انتخاب کن.</p>
+      {{if .Data.EmailAvailable}}
+      <form method="post" action="/app/security/email" class="p-form">
+        <input type="hidden" name="_csrf" value="{{.CSRF}}">
+        <div class="p-field"><label for="account-email">ایمیل</label><input class="p-input" type="email" name="email" id="account-email" value="{{.Data.Email}}" maxlength="254" required></div>
+        <button class="p-btn primary" type="submit">ارسال کد تأیید</button>
+      </form>
+      {{if .Data.EmailPending}}<form method="post" action="/app/security/email/verify" class="p-form">
+        <input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="email" value="{{.Data.Email}}">
+        <div class="p-field"><label for="email-code">کد ارسال‌شده</label><input class="p-input" name="code" id="email-code" inputmode="numeric" maxlength="6" required></div>
+        <p class="p-hint">فقط اگر حساب فعلی رمز ندارد، رمز جدید انتخاب کن؛ رمز حسابی که رمز دارد تغییر نمی‌کند.</p>
+        <div class="p-field"><label for="email-password">رمز جدید (برای حساب بدون رمز)</label><input class="p-input" type="password" name="password" id="email-password" minlength="8" maxlength="128" autocomplete="new-password"></div>
+        <div class="p-field"><label for="email-password2">تکرار رمز جدید</label><input class="p-input" type="password" name="password2" id="email-password2" minlength="8" maxlength="128" autocomplete="new-password"></div>
+        <button class="p-btn primary" type="submit">تأیید و اتصال</button>
+      </form>{{end}}
+      {{else}}<p class="p-hint">ارسال ایمیل در حال حاضر فعال نیست.</p>{{end}}
+    </section>
     <section class="p-card" aria-labelledby="sec-phone-title">
       <div class="p-card-head">
         <h2 id="sec-phone-title">شماره تلفن حساب</h2>
@@ -14,8 +36,6 @@
 
     <section class="p-card" aria-labelledby="sec-recovery-title">
       <h2 id="sec-recovery-title">کدهای بازیابی رمز</h2>
-      {{if .Data.Error}}<div class="p-alert err" role="alert">{{.Data.Error}}</div>{{end}}
-      {{if .Data.Success}}<div class="p-alert ok" role="status">{{.Data.Success}}</div>{{end}}
       {{if .Data.Codes}}
       <p>این کدها فقط همین یک بار نمایش داده می‌شوند. آنها را در جای امن و جدا از این دستگاه ذخیره کن. هر کد یک‌بار مصرف است. اگر این صفحه را ترک کنی، باید مجموعه جدید بسازی.</p>
       <ul dir="ltr" class="account-recovery-codes">{{range .Data.Codes}}<li><code>{{.}}</code></li>{{end}}</ul>

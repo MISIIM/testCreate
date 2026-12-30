@@ -487,7 +487,7 @@ func configureOTP(s *auth.Service, cfg *config.Config, log *slog.Logger) {
 		}
 	}
 	s.SuperPhone = cfg.SuperAdminPhone
-	s.OTPEnabled = cfg.SMSEnabled || s.ExposeOTP
+	s.OTPEnabled = cfg.SMSEnabled
 	if cfg.SMSEnabled && !s.OTPAvailable() {
 		log.Error("SMS login disabled: no SMS provider is configured")
 	}
@@ -540,6 +540,14 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	authSvc := auth.New(database, log, cfg.Secret, secureCookies)
 	authSvc.RequireAuthForMultipart = allowLargeRequestBody
 	configureOTP(authSvc, cfg, log)
+	if cfg.SMTPHost != "" || cfg.SMTPFrom != "" {
+		mailer, err := auth.NewSMTPSender(auth.SMTPConfig{Host: cfg.SMTPHost, Port: cfg.SMTPPort, Username: cfg.SMTPUsername, Password: cfg.SMTPPassword, From: cfg.SMTPFrom, Mode: cfg.SMTPMode})
+		if err != nil {
+			log.Error("SMTP configuration invalid; email verification disabled")
+		} else {
+			authSvc.Mailer = mailer
+		}
+	}
 	mux.Handle("GET /metrics", authSvc.RequireSuper(m.Handler()))
 	if cfg.TrustedProxies {
 		if err := authSvc.SetTrustedProxyCIDRs(cfg.TrustedProxyCIDRs); err != nil {
@@ -571,13 +579,22 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 		_, _ = w.Write([]byte(b.String()))
 	}
 
+	mux.HandleFunc("POST /login/email", authSvc.EmailLogin(renderAuth))
+	mux.HandleFunc("POST /login/email/signup", authSvc.EmailSignup(renderAuth))
+	mux.HandleFunc("POST /login/email/verify", authSvc.EmailSignupVerify(renderAuth))
 	mux.HandleFunc("GET /login", authSvc.LoginGet(renderAuth))
 	mux.HandleFunc("POST /login", authSvc.PasswordLogin(renderAuth))
-	mux.HandleFunc("POST /login/new", authSvc.PasswordCreate(renderAuth))
+	// Phone signup must use SMS verification, not the legacy unverified form.
 	mux.HandleFunc("POST /login/code", authSvc.LoginSend(renderAuth))
 	mux.HandleFunc("POST /login/verify", authSvc.LoginVerify(renderAuth))
 	mux.HandleFunc("POST /logout", authSvc.LogoutHandler)
 	securityRender := func(w http.ResponseWriter, req *http.Request, d auth.RecoveryData) {
+		if user := auth.From(req.Context()); user != nil {
+			_ = database.InPlainTx(req.Context(), func(ctx context.Context, tx *sql.Tx) error {
+				return tx.QueryRowContext(ctx, `SELECT COALESCE(email,'') FROM users WHERE id=$1 AND email_verified_at IS NOT NULL`, user.ID).Scan(&d.CurrentEmail)
+			})
+		}
+		d.EmailAvailable = authSvc.Mailer != nil
 		p := &panel.App{DB: database, Log: log, R: r, Auth: authSvc}
 		p.Render(w, req, "panel", "account_security", "امنیت حساب", "کدهای بازیابی حساب", d)
 	}
@@ -590,6 +607,8 @@ func newServer(cfg *config.Config, log *slog.Logger, database *db.DB, r *web.Ren
 	mux.HandleFunc("GET /recovery/sms", authSvc.SMSRecoveryForm(recoveryRender))
 	mux.HandleFunc("POST /recovery/sms/send", authSvc.SMSRecoverySend(recoveryRender))
 	mux.HandleFunc("POST /recovery/sms/reset", authSvc.SMSRecoveryReset(recoveryRender))
+	mux.Handle("POST /app/security/email", authSvc.RequireUser(authSvc.EmailLinkSend(securityRender)))
+	mux.Handle("POST /app/security/email/verify", authSvc.RequireUser(authSvc.EmailLinkVerify(securityRender)))
 	mux.Handle("GET /app/security", authSvc.RequireUser(authSvc.RecoverySettings(securityRender)))
 	mux.Handle("POST /app/security/generate", authSvc.RequireUser(authSvc.RecoveryGenerate(securityRender)))
 	mux.Handle("POST /app/security/confirm", authSvc.RequireUser(authSvc.RecoveryConfirm(securityRender)))

@@ -15,13 +15,17 @@ import (
 
 // RecoveryData never contains a password or a previously displayed code.
 type RecoveryData struct {
-	Error        string
-	Success      string
-	Codes        []string
-	Batch        string
-	SMS          bool
-	SMSSent      bool
-	SMSAvailable bool
+	Error          string
+	Success        string
+	Codes          []string
+	Batch          string
+	SMS            bool
+	SMSSent        bool
+	SMSAvailable   bool
+	Email          string
+	EmailAvailable bool
+	CurrentEmail   string
+	EmailPending   bool
 }
 
 type RecoveryRenderer func(http.ResponseWriter, *http.Request, RecoveryData)
@@ -57,7 +61,10 @@ func normalizeRecoveryCode(v string) string {
 func (s *Service) RecoverySettings(render RecoveryRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		recoveryNoStore(w)
-		d := RecoveryData{}
+		d := RecoveryData{EmailAvailable: s.Mailer != nil}
+		if r.URL.Query().Get("email_saved") == "1" {
+			d.Success = "ایمیل تأیید و به حساب متصل شد."
+		}
 		if r.URL.Query().Get("saved") == "1" {
 			d.Success = "کدهای جدید فعال شدند؛ کدهای قبلی دیگر معتبر نیستند."
 		}
@@ -73,7 +80,7 @@ func (s *Service) RecoveryGenerate(render RecoveryRenderer) http.HandlerFunc {
 			http.Error(w, "Unauthorized", http.StatusUnauthorized)
 			return
 		}
-		if !s.allowPair(r, "recovery-generate", u.Mobile, 30, 5) {
+		if !s.allowPair(r, "recovery-generate", strconv.FormatInt(u.ID, 10), 30, 5) {
 			render(w, r, RecoveryData{Error: "تلاش‌های زیاد؛ چند دقیقه بعد دوباره امتحان کن."})
 			return
 		}
@@ -181,7 +188,18 @@ func (s *Service) RecoveryForm(render RecoveryRenderer) http.HandlerFunc {
 func (s *Service) RecoveryReset(render RecoveryRenderer) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		recoveryNoStore(w)
-		mobile := NormalizeMobile(r.FormValue("mobile"))
+		identifier := strings.TrimSpace(r.FormValue("mobile"))
+		mobile := NormalizeMobile(identifier)
+		email := normalizeEmail(identifier)
+		// Select exactly one identifier type. Email addresses can contain enough
+		// digits to also look like a phone after NormalizeMobile strips text.
+		if validEmail(email) {
+			mobile = ""
+			identifier = email
+		} else {
+			email = ""
+			identifier = mobile
+		}
 		code := normalizeRecoveryCode(r.FormValue("code"))
 		password := r.FormValue("password")
 		if msg := ValidatePassword(password); msg != "" {
@@ -192,14 +210,15 @@ func (s *Service) RecoveryReset(render RecoveryRenderer) http.HandlerFunc {
 			render(w, r, RecoveryData{Error: "دو رمز یکسان نیستند."})
 			return
 		}
-		if !ValidMobile(mobile) || !s.allowPair(r, "recovery-reset", mobile, 30, 8) {
+		if (!ValidMobile(mobile) && !validEmail(email)) || !s.allowPair(r, "recovery-reset", identifier, 30, 8) {
 			render(w, r, RecoveryData{Error: "اطلاعات نامعتبر است یا تلاش‌ها بیش از حد مجاز است."})
 			return
 		}
 		invalid := errors.New("invalid recovery credentials")
 		err := s.DB.InPlainTx(r.Context(), func(ctx context.Context, tx *sql.Tx) error {
 			var uid int64
-			if e := tx.QueryRowContext(ctx, `SELECT id FROM users WHERE mobile=$1 AND is_active AND deleted_at IS NULL FOR UPDATE`, mobile).Scan(&uid); errors.Is(e, sql.ErrNoRows) {
+			var actualMobile string
+			if e := tx.QueryRowContext(ctx, `SELECT id, COALESCE(mobile,'') FROM users WHERE (mobile=$1 OR (lower(email)=$2 AND email_verified_at IS NOT NULL)) AND is_active AND deleted_at IS NULL FOR UPDATE`, mobile, email).Scan(&uid, &actualMobile); errors.Is(e, sql.ErrNoRows) {
 				return invalid
 			} else if e != nil {
 				return e
@@ -215,10 +234,10 @@ func (s *Service) RecoveryReset(render RecoveryRenderer) http.HandlerFunc {
 			if e != nil {
 				return e
 			}
-			return s.finishRecoveryTx(ctx, tx, uid, mobile, hash)
+			return s.finishRecoveryTx(ctx, tx, uid, actualMobile, hash)
 		})
 		if errors.Is(err, invalid) {
-			render(w, r, RecoveryData{Error: "شماره یا کد بازیابی نامعتبر است."})
+			render(w, r, RecoveryData{Error: "ایمیل، شماره یا کد بازیابی نامعتبر است."})
 			return
 		}
 		if err != nil {

@@ -22,10 +22,10 @@
   <p class="auth-alt"><a href="/recovery">بازیابی با کد پشتیبان</a></p>
 {{else}}
   {{if not .Data.Success}}
-  <p>شماره حساب و یکی از کدهای بازیابی ذخیره‌شده را وارد کن. پس از تغییر رمز، تمام کدها و نشست‌های قبلی باطل می‌شوند.</p>
+  <p>ایمیل یا شماره حساب و یکی از کدهای بازیابی ذخیره‌شده را وارد کن. پس از تغییر رمز، تمام کدها و نشست‌های قبلی باطل می‌شوند.</p>
   <form method="post" action="/recovery" class="auth-form">
     <input type="hidden" name="_csrf" value="{{.CSRF}}">
-    <div class="auth-field"><label for="mobile">شماره موبایل</label><input class="auth-input is-ltr" id="mobile" name="mobile" type="tel" autocomplete="username" required></div>
+    <div class="auth-field"><label for="mobile">ایمیل یا شماره موبایل</label><input class="auth-input is-ltr" id="mobile" name="mobile" type="text" autocomplete="username" required></div>
     <div class="auth-field"><label for="code">کد بازیابی</label><input class="auth-input is-ltr" id="code" name="code" required autocomplete="off" maxlength="40" spellcheck="false"></div>
     <div class="auth-field"><label for="password">رمز جدید</label><input class="auth-input is-ltr" id="password" name="password" type="password" autocomplete="new-password" minlength="8" required></div>
     <div class="auth-field"><label for="password2">تکرار رمز جدید</label><input class="auth-input is-ltr" id="password2" name="password2" type="password" autocomplete="new-password" minlength="8" required></div>
